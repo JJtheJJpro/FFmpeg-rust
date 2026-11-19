@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ffmpeg-rust-avutil",
+    "crates/ffmpeg-rust-avcodec",
+    "crates/ffmpeg-rust-avformat",
+    "crates/ffmpeg-rust-avfilter",
+    "crates/ffmpeg-rust-swresample",
+    "crates/ffmpeg-rust-swscale",
+    "crates/ffmpeg-rust-avdevice",
+    "crates/ffmpeg-rust-fftools",
+    "crates/ffmpeg-rust-support",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
