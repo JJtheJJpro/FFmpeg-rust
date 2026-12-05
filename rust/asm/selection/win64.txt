@@ -1,0 +1,10 @@
+# Assembly sources the Rust build assembles for the win64 (x86_64 COFF) format.
+#
+# Paths are relative to rust/asm/. A source is listed once its owning Rust
+# module declares and exercises its symbols; add files as those bindings land.
+# The selection mirrors what ffbuild/common.mak builds for this target with
+# nasm; the original tree is never touched.
+libavutil/x86/cpuid.asm
+libavutil/x86/emms.asm
+libavutil/x86/lls.asm
+libavutil/x86/crc.asm

@@ -1,3 +1,16 @@
-//! Scaffold for the future Rust counterpart to `libavutil`.
+//! Rust counterpart of FFmpeg's `libavutil`.
 //!
-//! No FFmpeg behavior is implemented or exposed by this crate yet.
+//! Each module here corresponds to a file under `libavutil/` in the original
+//! tree. The original sources are read-only and remain authoritative; see
+//! `RUST.md` at the repository root.
+//!
+//! Only modules whose behavior has actually been ported are declared here.
+
+pub mod cpu;
+pub mod lls;
+
+/// CPU detection and the retained x86 assembly bindings, present on x86
+/// targets. The assembly itself needs a selection file, which the build
+/// script reports as `cfg(ffmpeg_rust_asm)`.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub mod x86;
