@@ -22,14 +22,14 @@ scripts here, run locally and in review.
 | --- | --- |
 | `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `common`, `cpu`, `crc`, `error`, `intmath`, `lls`, `mathematics`, `rational` | Ported, 78 unit tests and 30 compiled-C reference tests passing, 25 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,245 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,255 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,926 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
 | `libavutil/{cpu.c,cpu.h,x86/cpu.c,x86/cpu.h,x86/lls_init.c}` | CPU flag detection and parsing, core count, alignment, the SSE2/AVX/FMA3 lls dispatch and the x86 CPUEXT predicate families; `verified` |
 | `libavutil/{error.c,error.h,rational.c,rational.h,mathematics.c,mathematics.h}` | AVERROR codes and `av_strerror`, exact rational arithmetic, and the gcd/rescale/timebase helpers with `av_bessel_i0`; `verified` |
 | `libavutil/{common.h,intmath.h,intmath.c}` | Clipping, saturation and rounding helpers, popcount/parity, integer logarithms and bit counts, and the UTF-8/UTF-16 conversions; `verified` |
-| `libavutil/{avstring.c,avstring.h}` | String prefixes, searches, copies, tokenizing, path helpers, escaping and UTF-8 decoding with the recorded DOS path rules; `verified` |
+| `libavutil/{avstring.c,avstring.h}` | String prefixes, searches, copies, tokenizing, path helpers, escaping and UTF-8 decoding with the recorded DOS path rules; `verified` (`av_sscanf` stays with the unported `avsscanf.c`) |
 | Everything else in the manifest | `not_started` (4,827 rows) |
 
 ## Check the workspace

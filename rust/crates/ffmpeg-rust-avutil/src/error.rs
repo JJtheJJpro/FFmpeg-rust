@@ -5,6 +5,8 @@
 //! The original files are licensed under the GNU Lesser General Public License;
 //! see `libavutil/error.c` in the original tree for the full notice.
 
+use crate::avstring::av_strlcpy;
+
 /// `AV_ERROR_MAX_STRING_SIZE`: the buffer size `av_err2str()` uses.
 pub const AV_ERROR_MAX_STRING_SIZE: usize = 64;
 
@@ -227,20 +229,6 @@ fn error_entry(errnum: i32) -> Option<&'static str> {
         .find_map(|&(code, message)| (code == errnum).then_some(message))
 }
 
-/// `av_strlcpy()` from `libavutil/avstring.c`: copy at most
-/// `dst.len() - 1` bytes and NUL-terminate when there is room.
-///
-/// An empty `dst` is left untouched, which is what `av_strlcpy(dst, src, 0)`
-/// does. The return value of `av_strlcpy()` is not needed here.
-fn copy_cstring(src: &str, dst: &mut [u8]) {
-    if dst.is_empty() {
-        return;
-    }
-    let len = src.len().min(dst.len() - 1);
-    dst[..len].copy_from_slice(&src.as_bytes()[..len]);
-    dst[len] = 0;
-}
-
 /// `av_strerror()`: write a description of `errnum` into `errbuf`.
 ///
 /// The message is truncated to fit and NUL-terminated when the buffer is not
@@ -254,11 +242,12 @@ fn copy_cstring(src: &str, dst: &mut [u8]) {
 /// the table above, so the messages agree there.
 pub fn av_strerror(errnum: i32, errbuf: &mut [u8]) -> i32 {
     if let Some(message) = error_entry(errnum) {
-        copy_cstring(message, errbuf);
+        av_strlcpy(errbuf, message.as_bytes());
         return 0;
     }
 
-    copy_cstring(&format!("Error number {errnum} occurred"), errbuf);
+    // The original uses snprintf() here; both write the same truncated text.
+    av_strlcpy(errbuf, format!("Error number {errnum} occurred").as_bytes());
     -1
 }
 

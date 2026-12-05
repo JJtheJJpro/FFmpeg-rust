@@ -973,7 +973,9 @@ static void avstring_records(void)
     };
     static const struct { const char *name, *names; } name_cases[] = {
         { "H264", "MPEG4,H264" }, { "h264", "MPEG4,h264" },
-        { "anything", "ALL" }, { "H264", "-H264,ALL" },
+        { "anything", "ALL" }, { "anything", "ALLX" },
+        { "anything", "-ALL" }, { "H264", "-H264,H264" },
+        { "", "MPEG4" }, { "", "," }, { "H264", "-H264,ALL" },
         { "H265", "-H264,ALL" }, { "H264", "MPEG4,HEVC" },
         { "H264", "" }, { "h264", "mpeg4,H264,hevc" },
         { "h264", "h263,h264" },
@@ -1023,6 +1025,8 @@ static void avstring_records(void)
         { "d", "a|b|c", '|' }, { "a", "", '|' },
         { "aa", "aa,bb", ',' }, { "a", "aa,bb", ',' },
         { "bc", "ab,bc,cd", ',' }, { "x", "x", ',' },
+        { "", "a", '|' }, { "", "", '|' }, { "a", "a,", ',' },
+        { "a,", "a", ',' }, { "abc", "ab|abc", '|' },
     };
     static const int char_values[] = {
         0, 1, '0', '9', 'a', 'F', 'g', ' ', '\n', 127, 128,

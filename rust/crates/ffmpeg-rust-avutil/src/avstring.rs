@@ -14,6 +14,10 @@
 //! The recorded build has `HAVE_DOS_PATHS` 1, so `av_basename()` and
 //! `av_dirname()` treat `'/'`, `'\\'` and `':'` as separators, and
 //! `av_escape()` uses the same whitespace set as `bprint.c`.
+//!
+//! `av_sscanf()` is declared in `avstring.h` but implemented in
+//! `libavutil/avsscanf.c`, which is not ported yet, so this module does not
+//! expose it. The header's other functions are all provided here.
 
 use crate::error::AVERROR_EILSEQ;
 
@@ -119,9 +123,7 @@ pub const fn av_isxdigit(c: i32) -> bool {
 /// `None` otherwise.
 #[must_use]
 pub fn av_strstart<'a>(s: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
-    let s = cstr(s);
-    let prefix = cstr(prefix);
-    s.starts_with(prefix).then(|| &s[prefix.len()..])
+    cstr(s).strip_prefix(cstr(prefix))
 }
 
 /// `av_stristart()`: ASCII case-insensitive form of [`av_strstart`].
@@ -129,13 +131,7 @@ pub fn av_strstart<'a>(s: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
 pub fn av_stristart<'a>(s: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
     let s = cstr(s);
     let prefix = cstr(prefix);
-    if s.len() < prefix.len() {
-        return None;
-    }
-    s[..prefix.len()]
-        .iter()
-        .zip(prefix)
-        .all(|(&a, &b)| av_toupper(i32::from(a)) == av_toupper(i32::from(b)))
+    (s.len() >= prefix.len() && s[..prefix.len()].eq_ignore_ascii_case(prefix))
         .then(|| &s[prefix.len()..])
 }
 
@@ -161,12 +157,10 @@ pub fn av_strnstr<'a>(haystack: &'a [u8], needle: &[u8], hay_length: usize) -> O
         return Some(haystack);
     }
     let limit = hay_length.min(haystack.len());
-    if needle.len() > limit {
-        return None;
-    }
-    (0..=limit - needle.len())
-        .find(|&i| &haystack[i..i + needle.len()] == needle)
-        .map(|i| &haystack[i..])
+    haystack[..limit]
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map(|offset| &haystack[offset..])
 }
 
 /// `av_strlcpy()`: copy `src`, NUL-terminating when the buffer has room.
@@ -190,12 +184,10 @@ pub fn av_strlcpy(dst: &mut [u8], src: &[u8]) -> usize {
 /// when `dst.len() <= strlen(dst) + 1`, matching the original.
 pub fn av_strlcat(dst: &mut [u8], src: &[u8]) -> usize {
     let dst_len = cstr(dst).len();
-    let src_len = cstr(src).len();
     if dst.len() <= dst_len + 1 {
-        return dst_len + src_len;
+        return dst_len + cstr(src).len();
     }
-    av_strlcpy(&mut dst[dst_len..], &src[..src_len]);
-    dst_len + src_len
+    dst_len + av_strlcpy(&mut dst[dst_len..], src)
 }
 
 /// `av_strlcatf()`: append formatted text, like the original's `vsnprintf()`.
@@ -412,26 +404,19 @@ pub fn av_dirname(path: &mut [u8]) -> &[u8] {
 pub fn av_match_name(name: &[u8], names: &[u8]) -> bool {
     let name = cstr(name);
     let names = cstr(names);
-    let mut pos = 0;
-    while pos < names.len() {
-        let negate = names[pos] == b'-';
-        let entry_start = pos + usize::from(negate);
-        let comma = names[pos..].iter().position(|&byte| byte == b',');
-        let entry_end = comma.map_or(names.len(), |comma| pos + comma);
-        let entry_len = entry_end.saturating_sub(entry_start);
+    if names.is_empty() {
+        return false;
+    }
 
-        if av_strncasecmp(name, &names[entry_start..], entry_len.max(name.len())) == 0 {
-            return !negate;
-        }
-        // The original compares `"ALL"` with `strncmp()`, so the comparison is
-        // case-sensitive and reads the entry plus whatever follows it.
-        if c_strncmp(b"ALL", &names[entry_start..], entry_len.max(3)) == 0 {
-            return !negate;
-        }
-
-        pos = entry_end;
-        if comma.is_some() {
-            pos += 1;
+    for raw in names.split(|&byte| byte == b',') {
+        let (negated, entry) = match raw.strip_prefix(b"-") {
+            Some(entry) => (true, entry),
+            None => (false, raw),
+        };
+        // The original's length argument makes its comparison an equality
+        // test, and its `"ALL"` check is case-sensitive and exact.
+        if name.eq_ignore_ascii_case(entry) || entry == b"ALL" {
+            return !negated;
         }
     }
     false
@@ -543,14 +528,12 @@ pub fn av_utf8_decode(codep: &mut i32, buf: &mut &[u8], flags: u32) -> i32 {
     ];
 
     let input = *buf;
-    let end = input.len();
-    let mut pos = 0;
-    if pos >= end {
+    if input.is_empty() {
         return 0;
     }
 
-    let mut code = u64::from(input[pos]);
-    pos += 1;
+    let mut pos = 1;
+    let mut code = u64::from(input[0]);
 
     // A continuation byte or 0xFE/0xFF cannot start a sequence.
     if (code & 0xc0) == 0x80 || code >= 0xfe {
@@ -562,7 +545,7 @@ pub fn av_utf8_decode(codep: &mut i32, buf: &mut &[u8], flags: u32) -> i32 {
     let mut tail_len = 0;
     while code & u64::from(top) != 0 {
         tail_len += 1;
-        if pos >= end {
+        if pos >= input.len() {
             *buf = &input[1..];
             return AVERROR_EILSEQ; // incomplete sequence
         }
@@ -616,39 +599,14 @@ pub fn av_utf8_decode(codep: &mut i32, buf: &mut &[u8], flags: u32) -> i32 {
 pub fn av_match_list(name: &[u8], list: &[u8], separator: u8) -> bool {
     let name = cstr(name);
     let list = cstr(list);
-
-    let mut p = 0;
-    while p < name.len() && name[p] != 0 {
-        let mut q = 0;
-        while q < list.len() && list[q] != 0 {
-            let mut k = 0;
-            loop {
-                let p_k = name.get(p + k).copied().unwrap_or(0);
-                let q_k = list.get(q + k).copied().unwrap_or(0);
-                let equal = p_k == q_k
-                    || (u16::from(p_k) * u16::from(q_k) == 0
-                        && u16::from(p_k) + u16::from(q_k) == u16::from(separator));
-                if !equal {
-                    break;
-                }
-                if k > 0 && (p_k == 0 || p_k == separator) {
-                    return true;
-                }
-                k += 1;
-            }
-
-            match list[q..].iter().position(|&byte| byte == separator) {
-                Some(offset) => q += offset + 1,
-                None => break,
-            }
-        }
-
-        match name[p..].iter().position(|&byte| byte == separator) {
-            Some(offset) => p += offset + 1,
-            None => break,
-        }
+    if name.is_empty() || list.is_empty() {
+        return false;
     }
-    false
+
+    name.split(|&byte| byte == separator).any(|entry| {
+        list.split(|&byte| byte == separator)
+            .any(|item| item == entry)
+    })
 }
 
 /// `av_stristr()` without the empty-needle special case.
@@ -656,27 +614,9 @@ fn find_ignore_case(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() {
         return Some(0);
     }
-    if needle.len() > haystack.len() {
-        return None;
-    }
-    (0..=haystack.len() - needle.len()).find(|&i| {
-        haystack[i..i + needle.len()]
-            .iter()
-            .zip(needle)
-            .all(|(&a, &b)| av_tolower(i32::from(a)) == av_tolower(i32::from(b)))
-    })
-}
-
-/// `strncmp()` over two NUL-terminated byte strings.
-fn c_strncmp(a: &[u8], b: &[u8], n: usize) -> i32 {
-    for i in 0..n {
-        let ca = i32::from(a.get(i).copied().unwrap_or(0));
-        let cb = i32::from(b.get(i).copied().unwrap_or(0));
-        if ca != cb || ca == 0 {
-            return ca - cb;
-        }
-    }
-    0
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
 }
 
 #[cfg(test)]

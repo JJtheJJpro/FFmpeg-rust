@@ -62,7 +62,7 @@ Only files in the temporary build directory are edited; the source tree is not.
   process-spawn cost of the source check and is unrelated to the Rust tree,
   which the check does not scan (it greps the Git index).
 - `rust/scripts/gen_avutil_reference.sh /tmp/ffbuild`: compiled the reference
-  driver against the produced `libavutil.a` and wrote 2,245 records to
+  driver against the produced `libavutil.a` and wrote 2,255 records to
   `rust/tests/data/avutil-reference.txt`.
 
 ## Differential reference
