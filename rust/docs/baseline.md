@@ -1,0 +1,120 @@
+# Baseline and toolchain
+
+Recorded 2026-12-04 at revision
+`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`, the revision the inventory and
+manifest were measured at: 4,852 tracked C/C++ paths (3,552 `.c`, 6 `.cpp`,
+1,292 `.h`, 2 `.hpp`) and 430 retained assembly sources (240 `.S`, 190 `.asm`).
+
+Rebuilt 2026-12-04 to extend the reference with LLS, CPU and flag records, then
+with error-string, rational, timestamp-math, intmath and common.h records. The
+merge into the fork changed no ported source and no assembly; the regenerated
+reference matched the previous records exactly and appended the new families.
+
+## Host toolchain
+
+| Tool | Version | Role |
+| --- | --- | --- |
+| rustc | 1.100.0, host `x86_64-pc-windows-msvc` | Rust workspace |
+| cargo | 1.100.0 | Rust workspace |
+| NASM | 3.02 | retained `.asm` |
+| gcc | 16.2.0 (MSYS2 UCRT64) | original build, `.S`, C reference |
+| GNU Make | 4.4.1 (MSYS2) | original build |
+| Python | 3.14.7 | manifest and inventory scripts |
+| Git Bash | MSYS2-based shell | all commands |
+
+No MSVC `cl.exe` is on `PATH` in this shell, so an original build with
+`--toolchain=msvc` was not attempted. The Rust host links with the toolchain
+rustc was installed with.
+
+## Original build, out of tree
+
+The original build is never run in the source tree. The recorded configuration
+command is:
+
+```sh
+mkdir -p /tmp/ffbuild && cd /tmp/ffbuild
+C:/path/to/FFmpeg-rust/configure --disable-everything --disable-programs \
+    --disable-doc --disable-network --disable-autodetect
+```
+
+`configure` exits 0 and writes `config.h`, `config.asm` (23,467 bytes),
+`ffbuild/config.mak`, and `ffbuild/config.fate`. `config.asm` is recorded as
+`rust/asm/config/win64.asm` and is what the Rust assembly build consumes.
+
+Windows/MSYS note: `configure` records the source directory as a POSIX path
+(`/c/...`), both as `SRC_PATH` and on the first line of the generated `Makefile`
+(`include /c/.../Makefile`). MSYS2 `make`, launched from Git Bash, cannot open
+that form. Rewriting the `/c/` prefix to `C:/` in the generated `Makefile`,
+`ffbuild/config.mak`, and `ffbuild/config.fate` makes the out-of-tree build work.
+Only files in the temporary build directory are edited; the source tree is not.
+
+### Results
+
+- `configure`: exit 0; wrote `config.h`, `config.asm` (23,467 bytes),
+  `ffbuild/config.mak`, and `ffbuild/config.fate`.
+- `make -j8`: exit 0; produced `libavutil/libavutil.a`,
+  `libavcodec/libavcodec.a`, and the other libraries. The configuration builds
+  no programs.
+- `make fate`: 104 checkasm tests ran against that build with no failure. The
+  run then reached `fate-source`, which launches one `git grep` per tracked
+  header (1,292 processes at this baseline) and was stopped after several
+  minutes; no content failure was reported before the stop. This is a Windows
+  process-spawn cost of the source check and is unrelated to the Rust tree,
+  which the check does not scan (it greps the Git index).
+- `rust/scripts/gen_avutil_reference.sh /tmp/ffbuild`: compiled the reference
+  driver against the produced `libavutil.a` and wrote 2,009 records to
+  `rust/tests/data/avutil-reference.txt`.
+
+## Differential reference
+
+`rust/tests/data/avutil-reference.txt` holds adler32, base64 encode/decode, CRC,
+LLS solve, CPU detection, error-string, rational and timestamp-math results
+produced by the compiled original: empty inputs, group boundaries, a short
+output buffer, invalid characters, an embedded NUL, least-squares models from
+order 0 to 32 with different thresholds, and `av_get_cpu_flags()` /
+`av_cpu_max_align()` next to the CPUID signature they were derived from, every
+`AV_CPU_FLAG_*` value from `cpu.h`, the return value and flags of a corpus of
+`av_parse_cpu_caps()` inputs, the 77 `X86_*`, `EXTERNAL_*` and `INLINE_*`
+predicates from `x86/cpu.h` on ten flag vectors that separate each base bit,
+every SLOW bit, the SLOW-bits-only case and the AVXSLOW-without-AVX case, every
+`AVERROR_*` description on five buffer sizes (including truncation, the empty
+buffer and the unknown-code fallback), gcd results, rescaling across the
+clamping, rounding and 128-bit-product paths, `av_reduce`/`av_d2q`/`av_cmp_q`
+and the other rational helpers, stateful `av_rescale_delta` runs,
+`av_add_stable`, `av_compare_ts`/`av_compare_mod`, `av_bessel_i0`, the integer
+logarithm and bit-count helpers, and the `common.h` clipping, saturation,
+rounding and UTF-8/UTF-16 conversions. The Rust
+port recomputes every record in
+`crates/ffmpeg-rust-avutil/tests/c_reference.rs` and requires an exact match; LLS
+coefficients, variances and Bessel results are compared as raw `f64` bit
+patterns, and the CPU record is only compared on the CPU it was recorded from.
+The C driver is written to a temporary directory and never into this
+repository; regenerate with `rust/scripts/gen_avutil_reference.sh [build-dir]`.
+
+## Rust checks
+
+Run from `rust/`:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+`cargo test` runs 94 libavutil tests: 66 unit tests, 22 records replayed from the
+compiled original (`tests/c_reference.rs`), and 6 assembly tests
+(`tests/x86_asm.rs`) that check CPUID against `core::arch`,
+`update_lls`/`evaluate_lls` against scalar references, and the kernels each set
+of forced CPU flags selects.
+
+## Supported matrix
+
+| Target | Assembly | Status |
+| --- | --- | --- |
+| `x86_64-pc-windows-msvc` | nasm, `win64` | assembled and tested |
+| other x86_64/x86 targets | none yet | no selection/config file; builds without assembly |
+| non-x86 targets | none | out of assembly scope |
+
+Absence from this table is not support. A target is added by recording its
+configure-generated `config.asm` and a selection file, then exercising the
+symbols, exactly as win64 was.

@@ -1,0 +1,1008 @@
+#!/bin/sh
+# Regenerate the compiled-C reference vectors for the ported libavutil functions.
+#
+# The driver below is written to a temporary directory, never into this
+# repository, and links the libavutil.a produced by an out-of-tree build of the
+# original tree (see docs/baseline.md):
+#
+#   mkdir -p /tmp/ffbuild && cd /tmp/ffbuild
+#   C:/path/to/FFmpeg-rust/configure --disable-everything --disable-programs \
+#       --disable-doc --disable-network --disable-autodetect
+#   make -j8
+#
+# Usage: rust/scripts/gen_avutil_reference.sh [/tmp/ffbuild]
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+build=${1:-/tmp/ffbuild}
+source_tree=${FFMPEG_SOURCE:-$root}
+cc=${CC:-gcc}
+output=$root/rust/tests/data/avutil-reference.txt
+
+if [ ! -f "$build/libavutil/libavutil.a" ]; then
+    echo "no libavutil.a in $build; configure and build the original tree there first" >&2
+    exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+cat > "$tmp/reference.c" <<'EOF'
+#include <cpuid.h>
+#include <inttypes.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "libavutil/adler32.h"
+#include "libavutil/avutil.h"
+#include "libavutil/base64.h"
+#include "libavutil/common.h"
+#include "libavutil/cpu.h"
+#include "libavutil/intmath.h"
+#include "libavutil/x86/cpu.h"
+#include "libavutil/crc.h"
+#include "libavutil/error.h"
+#include "libavutil/lls.h"
+#include "libavutil/mathematics.h"
+#include "libavutil/rational.h"
+
+static uint8_t data[512];
+
+static void print_hex(const uint8_t *data, int size)
+{
+    for (int i = 0; i < size; i++)
+        printf("%02x", data[i]);
+}
+
+static uint64_t bits_of(double value)
+{
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+static void print_f64(double value)
+{
+    printf(" %016" PRIx64, bits_of(value));
+}
+
+/* Record the detected CPU flags together with the CPUID signature they were
+ * derived from, so the Rust test can tell whether the record applies. */
+static void cpu_record(void)
+{
+    unsigned int eax, ebx, ecx, edx;
+    int family = 0, model = 0;
+
+    __cpuid(0, eax, ebx, ecx, edx);
+    if (eax >= 1) {
+        unsigned int a, b, c, d;
+        __cpuid(1, a, b, c, d);
+        family = ((a >> 8) & 0xf) + ((a >> 20) & 0xff);
+        model = ((a >> 4) & 0xf) + ((a >> 12) & 0xf0);
+    }
+
+    printf("cpu %08x %08x %08x %d %d %d %d\n", ebx, edx, ecx, family, model,
+           av_get_cpu_flags(), (int)av_cpu_max_align());
+}
+
+/* Every AV_CPU_FLAG_* value from libavutil/cpu.h, so the port's constants can
+ * be compared with the header they were taken from. AV_CPU_FLAG_FORCE is
+ * 0x80000000, so the cast to int records it the way the port stores it. */
+static void cpu_flag_values(void)
+{
+#define FLAG(name) printf("flag %s %d\n", #name, (int)AV_CPU_FLAG_##name)
+    FLAG(FORCE);
+    FLAG(MMX);
+    FLAG(MMXEXT);
+    FLAG(MMX2);
+    FLAG(3DNOW);
+    FLAG(SSE);
+    FLAG(SSE2);
+    FLAG(SSE2SLOW);
+    FLAG(3DNOWEXT);
+    FLAG(SSE3);
+    FLAG(SSE3SLOW);
+    FLAG(SSSE3);
+    FLAG(SSSE3SLOW);
+    FLAG(ATOM);
+    FLAG(SSE4);
+    FLAG(SSE42);
+    FLAG(AESNI);
+    FLAG(CLMUL);
+    FLAG(AVX);
+    FLAG(AVXSLOW);
+    FLAG(XOP);
+    FLAG(FMA4);
+    FLAG(CMOV);
+    FLAG(AVX2);
+    FLAG(FMA3);
+    FLAG(BMI1);
+    FLAG(BMI2);
+    FLAG(AVX512);
+    FLAG(AVX512ICL);
+    FLAG(AVXVNNI);
+    FLAG(SLOW_GATHER);
+    FLAG(ALTIVEC);
+    FLAG(VSX);
+    FLAG(POWER8);
+    FLAG(ARMV5TE);
+    FLAG(ARMV6);
+    FLAG(ARMV6T2);
+    FLAG(VFP);
+    FLAG(VFPV3);
+    FLAG(NEON);
+    FLAG(ARMV8);
+    FLAG(VFP_VM);
+    FLAG(DOTPROD);
+    FLAG(I8MM);
+    FLAG(SVE);
+    FLAG(SVE2);
+    FLAG(SME);
+    FLAG(ARM_CRC);
+    FLAG(SME2);
+    FLAG(SME_I16I64);
+    FLAG(SETEND);
+    FLAG(PMULL);
+    FLAG(EOR3);
+    FLAG(ARM_AES);
+    FLAG(MMI);
+    FLAG(MSA);
+    FLAG(LSX);
+    FLAG(LASX);
+    FLAG(RVI);
+    FLAG(RVV_I32);
+    FLAG(RVV_F32);
+    FLAG(RVV_I64);
+    FLAG(RVV_F64);
+    FLAG(RVB_BASIC);
+    FLAG(RV_ZVBB);
+    FLAG(RV_MISALIGNED);
+    FLAG(RVB);
+    FLAG(SIMD128);
+#undef FLAG
+}
+
+/* Parse a corpus of -cpuflags strings, recording the return value and the
+ * resulting flags. Expressions from av_expr_parse_and_eval() are deliberately
+ * not exercised: the port documents that it accepts names and literals only. */
+static void cpu_caps_records(void)
+{
+    static const char *const cases[] = {
+        "mmx", "+mmx", "-mmx", "mmx+avx2-avx", "sse2+avx", "avx2-sse2",
+        "pentium4-sse2", "pentium3", "pentium2", "k6", "k62", "athlon",
+        "athlonxp", "k8", "sse4.1", "sse4.2", "avx512icl", "avxvnni",
+        "slowgather", "3dnowext", "all", "none", "default", "min", "max",
+        "all+mmx", "none+avx", "default+sse", "0", "16", "0x10", "0X1f",
+        "4294967295", "4294967296", "1.5", "0.001", "-1", "+1", "16+1",
+        "1+sse2", "sse2+1", "", "+", "-", "sse2+", "bogus", "sse2+bogus",
+        "sse2,sse3", "SSE2", "flags",
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        unsigned flags = 0;
+        int ret = av_parse_cpu_caps(&flags, cases[i]);
+        printf("caps %s %d %08x\n", cases[i][0] ? cases[i] : "\"\"", ret, flags);
+    }
+}
+
+/* Every CPUEXT predicate from libavutil/x86/cpu.h, in header order. */
+#define X86_CPU_EXTS(X) \
+    X(X86_MMX) X(X86_MMXEXT) X(X86_SSE) \
+    X(X86_SSE2) X(X86_SSE2_FAST) X(X86_SSE2_SLOW) \
+    X(X86_SSE3) X(X86_SSE3_FAST) X(X86_SSE3_SLOW) \
+    X(X86_SSSE3) X(X86_SSSE3_FAST) X(X86_SSSE3_SLOW) \
+    X(X86_SSE4) X(X86_SSE42) \
+    X(X86_AVX) X(X86_AVX_FAST) X(X86_AVX_SLOW) \
+    X(X86_XOP) X(X86_FMA3) X(X86_FMA4) X(X86_AVX2) \
+    X(X86_AESNI) X(X86_CLMUL) X(X86_AVX512) X(X86_AVXVNNI) \
+    X(EXTERNAL_MMX) X(EXTERNAL_MMXEXT) X(EXTERNAL_SSE) \
+    X(EXTERNAL_SSE2) X(EXTERNAL_SSE2_FAST) X(EXTERNAL_SSE2_SLOW) \
+    X(EXTERNAL_SSE3) X(EXTERNAL_SSE3_FAST) X(EXTERNAL_SSE3_SLOW) \
+    X(EXTERNAL_SSSE3) X(EXTERNAL_SSSE3_FAST) X(EXTERNAL_SSSE3_SLOW) \
+    X(EXTERNAL_SSE4) X(EXTERNAL_SSE42) \
+    X(EXTERNAL_AVX) X(EXTERNAL_AVX_FAST) X(EXTERNAL_AVX_SLOW) \
+    X(EXTERNAL_XOP) X(EXTERNAL_FMA3) X(EXTERNAL_FMA3_FAST) X(EXTERNAL_FMA3_SLOW) \
+    X(EXTERNAL_FMA4) \
+    X(EXTERNAL_AVX2) X(EXTERNAL_AVX2_FAST) X(EXTERNAL_AVX2_SLOW) \
+    X(EXTERNAL_AESNI) X(EXTERNAL_CLMUL) X(EXTERNAL_AVX512) \
+    X(EXTERNAL_AVX512ICL) X(EXTERNAL_AVXVNNI) \
+    X(INLINE_MMX) X(INLINE_MMXEXT) X(INLINE_SSE) \
+    X(INLINE_SSE2) X(INLINE_SSE2_FAST) X(INLINE_SSE2_SLOW) \
+    X(INLINE_SSE3) X(INLINE_SSE3_FAST) X(INLINE_SSE3_SLOW) \
+    X(INLINE_SSSE3) X(INLINE_SSSE3_FAST) X(INLINE_SSSE3_SLOW) \
+    X(INLINE_SSE4) X(INLINE_SSE42) \
+    X(INLINE_AVX) X(INLINE_AVX_FAST) X(INLINE_AVX_SLOW) \
+    X(INLINE_XOP) X(INLINE_FMA3) X(INLINE_FMA4) X(INLINE_AVX2) X(INLINE_AESNI)
+
+/* Evaluate every predicate on vectors that separate the base bits, each SLOW
+ * bit, the SLOW-bits-only case, and the FMA3/AVX2 case with AVXSLOW but no AVX. */
+static void x86_cpu_ext_records(void)
+{
+    static const unsigned bases =
+        AV_CPU_FLAG_MMX | AV_CPU_FLAG_MMXEXT | AV_CPU_FLAG_SSE |
+        AV_CPU_FLAG_SSE2 | AV_CPU_FLAG_SSE3 | AV_CPU_FLAG_SSSE3 |
+        AV_CPU_FLAG_SSE4 | AV_CPU_FLAG_SSE42 | AV_CPU_FLAG_AVX |
+        AV_CPU_FLAG_XOP | AV_CPU_FLAG_FMA3 | AV_CPU_FLAG_FMA4 |
+        AV_CPU_FLAG_AVX2 | AV_CPU_FLAG_AESNI | AV_CPU_FLAG_CLMUL |
+        AV_CPU_FLAG_AVX512 | AV_CPU_FLAG_AVX512ICL | AV_CPU_FLAG_AVXVNNI;
+    static const unsigned slowdowns =
+        AV_CPU_FLAG_SSE2SLOW | AV_CPU_FLAG_SSE3SLOW |
+        AV_CPU_FLAG_SSSE3SLOW | AV_CPU_FLAG_AVXSLOW;
+    static const unsigned vectors[] = {
+        0,
+        bases,
+        bases | AV_CPU_FLAG_SSE2SLOW,
+        bases | AV_CPU_FLAG_SSE3SLOW,
+        bases | AV_CPU_FLAG_SSSE3SLOW,
+        bases | AV_CPU_FLAG_AVXSLOW,
+        bases | slowdowns,
+        slowdowns,
+        AV_CPU_FLAG_FMA3 | AV_CPU_FLAG_AVX2 | AV_CPU_FLAG_AVXSLOW,
+        0xFFFFFFFFu,
+    };
+
+    for (unsigned i = 0; i < sizeof(vectors) / sizeof(*vectors); i++) {
+#define X86_CPU_EXT_RECORD(name) \
+        printf("x86ext %s %08x %d\n", #name, vectors[i], !!(name(vectors[i])));
+        X86_CPU_EXTS(X86_CPU_EXT_RECORD);
+#undef X86_CPU_EXT_RECORD
+    }
+}
+
+/* Every AVERROR_* tag and the errno values the error table describes, on
+ * buffer sizes that exercise truncation, the empty buffer and the generic
+ * "Error number" fallback. The untouched 0xAA bytes are printed too, so the
+ * port's write behavior is compared and not only the text. */
+static void error_records(void)
+{
+    static const int codes[] = {
+        AVERROR_BSF_NOT_FOUND, AVERROR_BUG, AVERROR_BUG2,
+        AVERROR_BUFFER_TOO_SMALL, AVERROR_DECODER_NOT_FOUND,
+        AVERROR_DEMUXER_NOT_FOUND, AVERROR_ENCODER_NOT_FOUND, AVERROR_EOF,
+        AVERROR_EXIT, AVERROR_EXTERNAL, AVERROR_FILTER_NOT_FOUND,
+        AVERROR_INPUT_CHANGED, AVERROR_INVALIDDATA, AVERROR_MUXER_NOT_FOUND,
+        AVERROR_OPTION_NOT_FOUND, AVERROR_OUTPUT_CHANGED, AVERROR_PATCHWELCOME,
+        AVERROR_PROTOCOL_NOT_FOUND, AVERROR_STREAM_NOT_FOUND, AVERROR_UNKNOWN,
+        AVERROR_EXPERIMENTAL,
+        AVERROR_INPUT_CHANGED | AVERROR_OUTPUT_CHANGED,
+        AVERROR_HTTP_BAD_REQUEST, AVERROR_HTTP_UNAUTHORIZED,
+        AVERROR_HTTP_FORBIDDEN, AVERROR_HTTP_NOT_FOUND,
+        AVERROR_HTTP_TOO_MANY_REQUESTS, AVERROR_HTTP_OTHER_4XX,
+        AVERROR_HTTP_SERVER_ERROR,
+        -E2BIG, -EACCES, -EAGAIN, -EBADF, -EBUSY, -ECHILD, -EDEADLK, -EDOM,
+        -EEXIST, -EFAULT, -EFBIG, -EILSEQ, -EINTR, -EINVAL, -EIO, -EISDIR,
+        -EMFILE, -EMLINK, -ENAMETOOLONG, -ENFILE, -ENODEV, -ENOENT, -ENOEXEC,
+        -ENOLCK, -ENOMEM, -ENOSPC, -ENOSYS, -ENOTDIR, -ENOTEMPTY, -ENOTTY,
+        -ENXIO, -EPERM, -EPIPE, -ERANGE, -EROFS, -ESPIPE, -ESRCH, -EXDEV,
+        -12345, 12345, 0,
+    };
+    static const size_t sizes[] = { 64, 1, 0, 4, 16 };
+
+    for (unsigned i = 0; i < sizeof(codes) / sizeof(*codes); i++) {
+        for (unsigned j = 0; j < sizeof(sizes) / sizeof(*sizes); j++) {
+            uint8_t buf[64];
+            memset(buf, 0xAA, sizeof(buf));
+            int ret = av_strerror(codes[i], (char *)buf, sizes[j]);
+            printf("err %d %d %d ", codes[i], (int)sizes[j], ret);
+            print_hex(buf, sizeof(buf));
+            printf("\n");
+        }
+    }
+}
+
+/* GCD, rescaling and the rational helpers, with the extreme values that take
+ * each internal path. */
+static void mathematics_records(void)
+{
+    typedef struct { int64_t a, b; } GCDCase;
+    typedef struct { int64_t a, b, c; int rnd; } RescaleCase;
+    typedef struct { int64_t a; int bn, bd, cn, cd, rnd; } RescaleQCase;
+    typedef struct { int64_t ts_a; int an, ad; int64_t ts_b; int bn, bd; } CompareTsCase;
+    typedef struct { uint64_t a, b, mod; } CompareModCase;
+    typedef struct { int64_t num, den, max; } ReduceCase;
+    typedef struct { AVRational q, q1, q2; } NearerCase;
+    typedef struct { const char *name; AVRational q; AVRational list[6]; } NearestCase;
+    typedef struct { AVRational a, b, def; int max_den; } GcdQCase;
+    typedef struct { int tsn, tsd; int64_t ts; int incn, incd; int64_t inc; } AddStableCase;
+
+    static const GCDCase gcd_cases[] = {
+        { 0, 0 }, { 0, 7 }, { 7, 0 }, { 12, 18 }, { -12, 18 }, { 12, -18 },
+        { -12, -18 }, { 1, 1 }, { 1, INT64_MAX }, { INT64_MAX, 1 },
+        { INT64_MIN, 1 }, { 1, INT64_MIN }, { INT64_MIN, INT64_MIN },
+        { 1LL << 40, 1LL << 20 },
+        { 0x0123456789ABCDEFLL, 0x0F0F0F0F0F0F0F0FLL },
+    };
+    static const RescaleCase rescale_cases[] = {
+        { 3, 1, 2, AV_ROUND_ZERO }, { 3, 1, 2, AV_ROUND_INF },
+        { 3, 1, 2, AV_ROUND_DOWN }, { 3, 1, 2, AV_ROUND_UP },
+        { 3, 1, 2, AV_ROUND_NEAR_INF },
+        { -3, 1, 2, AV_ROUND_ZERO }, { -3, 1, 2, AV_ROUND_INF },
+        { -3, 1, 2, AV_ROUND_DOWN }, { -3, 1, 2, AV_ROUND_UP },
+        { -3, 1, 2, AV_ROUND_NEAR_INF },
+        { 7, 3, 2, AV_ROUND_ZERO }, { 7, 3, 2, AV_ROUND_INF },
+        { 7, 3, 2, AV_ROUND_DOWN }, { 7, 3, 2, AV_ROUND_UP },
+        { 7, 3, 2, AV_ROUND_NEAR_INF },
+        { 0, 7, 3, AV_ROUND_NEAR_INF }, { 1, 0, 1, AV_ROUND_NEAR_INF },
+        { 1, 1, 0, AV_ROUND_NEAR_INF }, { 1, 1, -1, AV_ROUND_NEAR_INF },
+        { 1, -1, 1, AV_ROUND_NEAR_INF }, { 1, 1, 1, 4 }, { 1, 1, 1, 6 },
+        { INT64_MAX, 1, 2, AV_ROUND_NEAR_INF },
+        { INT64_MIN, 1, 2, AV_ROUND_NEAR_INF },
+        { INT64_MAX, 1, 2, AV_ROUND_NEAR_INF | AV_ROUND_PASS_MINMAX },
+        { INT64_MIN, 1, 2, AV_ROUND_NEAR_INF | AV_ROUND_PASS_MINMAX },
+        { INT64_MAX, 1, 2, AV_ROUND_ZERO | AV_ROUND_PASS_MINMAX },
+        { (int64_t)INT_MAX, 2, 3, AV_ROUND_NEAR_INF },
+        { (int64_t)INT_MAX + 1, 2, 3, AV_ROUND_NEAR_INF },
+        { (int64_t)INT_MAX + 1, INT_MAX, INT_MAX, AV_ROUND_NEAR_INF },
+        { 5000000000LL, 3, 7, AV_ROUND_NEAR_INF },
+        { 123456789012345LL, 4000000007LL, 4000000000LL, AV_ROUND_NEAR_INF },
+        { 123456789012345LL, 4000000007LL, 3LL, AV_ROUND_NEAR_INF },
+        { -123456789012345LL, 4000000007LL, 4000000000LL, AV_ROUND_ZERO },
+        { -123456789012345LL, 4000000007LL, 4000000000LL, AV_ROUND_DOWN },
+        { INT64_MAX, INT64_MAX, 1, AV_ROUND_NEAR_INF },
+        { INT64_MAX, INT64_MAX, INT64_MAX, AV_ROUND_NEAR_INF },
+    };
+    static const RescaleQCase rescale_q_cases[] = {
+        { 1, 1, 1000, 1, 1, AV_ROUND_NEAR_INF },
+        { 1000, 1, 1000, 1, 1, AV_ROUND_NEAR_INF },
+        { 1, 1001, 30000, 1, 1000, AV_ROUND_NEAR_INF },
+        { 30000, 1, 30000, 1, 1000, AV_ROUND_DOWN },
+        { -1, 1, 1000, 1, 1, AV_ROUND_ZERO },
+        { 1000000, 1, 1, 1, 90000, AV_ROUND_NEAR_INF },
+        { 3, 0, 1, 1, 1, AV_ROUND_NEAR_INF },
+        { 3, 1, 1, 0, 1, AV_ROUND_NEAR_INF },
+    };
+    static const CompareTsCase compare_ts_cases[] = {
+        { 0, 1, 1000, 0, 1, 1000 },
+        { 1, 1, 1000, 2, 1, 1000 },
+        { 2, 1, 1000, 1, 1, 1000 },
+        { 30000, 1, 30000, 1000, 1, 1000 },
+        { 1, 1001, 30000, 1, 1, 30 },
+        { -1, 1, 1, 1, 1, 1 },
+        { INT64_MAX, 1, 1, 0, 1, 1 },
+        { 0, 1, 1, INT64_MAX, 1, 1 },
+    };
+    static const CompareModCase compare_mod_cases[] = {
+        { 0x11, 0x02, 0x10 }, { 0x11, 0x02, 0x20 }, { 0, 0, 16 },
+        { UINT64_MAX, 0, 16 }, { 1000, 900, 1024 },
+        { UINT64_MAX, UINT64_MAX, 1ULL << 32 },
+    };
+    static const ReduceCase reduce_cases[] = {
+        { 1, 2, INT_MAX }, { 2, 4, INT_MAX }, { 3, 7, 10 },
+        { 30000, 1001, INT_MAX }, { 1, 3, 1 }, { -1, 3, INT_MAX },
+        { 1, -3, INT_MAX }, { -1, -3, INT_MAX }, { 0, 0, INT_MAX },
+        { INT_MAX, INT_MAX, INT_MAX }, { INT64_MAX, 3, INT_MAX },
+        { 3, INT64_MAX, INT_MAX }, { 123456789, 987654321, 1000 },
+        { 1, 0, INT_MAX },
+    };
+    static const AVRational q_pairs[][2] = {
+        { { 1, 2 }, { 1, 3 } }, { { -1, 2 }, { 1, 3 } },
+        { { 1, 2 }, { -1, 3 } }, { { 0, 1 }, { 5, 7 } },
+        { { INT_MAX, 1 }, { 1, INT_MAX } },
+        { { 1, INT_MAX }, { INT_MAX, 1 } },
+        { { INT_MAX, 1 }, { 2, 1 } }, { { 30000, 1001 }, { 1001, 30000 } },
+        { { 3, 4 }, { 3, 4 } }, { { -3, 4 }, { 4, 3 } },
+    };
+    static const NearerCase nearer_cases[] = {
+        { { 1, 3 }, { 2, 5 }, { 3, 7 } },
+        { { 1, 3 }, { 3, 7 }, { 2, 5 } },
+        { { 1, 2 }, { 1, 3 }, { 2, 3 } },
+        { { 0, 1 }, { -1, 2 }, { 1, 2 } },
+        { { 30000, 1001 }, { 2997, 100 }, { 2997, 101 } },
+    };
+    static const NearestCase nearest_cases[] = {
+        { "thirds", { 1, 3 }, { { 1, 2 }, { 2, 5 }, { 3, 7 }, { 5, 12 }, { 0, 0 } } },
+        { "fps", { 24000, 1001 }, { { 24, 1 }, { 25, 1 }, { 30000, 1001 }, { 24000, 1001 }, { 0, 0 } } },
+        { "zeros", { 0, 1 }, { { -1, 2 }, { 0, 1 }, { 1, 2 }, { 0, 0 } } },
+        { "tie", { 1, 2 }, { { 1, 3 }, { 2, 3 }, { 0, 0 } } },
+    };
+    static const AVRational q2intfloat_cases[] = {
+        { 0, 0 }, { 0, 1 }, { 1, 0 }, { -1, 0 }, { 1, 1 }, { -1, 1 },
+        { 1, 2 }, { 1, 3 }, { 30000, 1001 }, { -30000, 1001 },
+        { INT_MAX, 1 }, { 1, INT_MAX }, { 123456, 789 }, { 2, 3 },
+    };
+    static const GcdQCase gcd_q_cases[] = {
+        { { 1, 3 }, { 1, 6 }, { 0, 1 }, 100 },
+        { { 1, 3 }, { 1, 6 }, { 9, 9 }, 4 },
+        { { 2, 4 }, { 3, 6 }, { 0, 1 }, 100 },
+        { { 0, 1 }, { 0, 1 }, { 0, 1 }, 100 },
+        { { 30000, 1001 }, { 30000, 1001 }, { 0, 1 }, 100000 },
+    };
+    static const double d2q_values[] = {
+        0.0, -0.0, 0.5, -0.5, 1.0, 1.0 / 3.0, 29.97, -29.97, 23.976,
+        1e9, 2147483646.0, 1e-9, 1e-30, 123.456789, 1e30, -1e30,
+    };
+    static const int d2q_maxima[] = { 1, 10, 1000, INT_MAX };
+    static const double bessel_values[] = {
+        0.0, -0.0, 0.5, -0.5, 1.0, 3.75, 14.999999, 15.0, 15.000001,
+        100.0, -100.0, 1e-8,
+    };
+    static const AddStableCase add_stable_cases[] = {
+        { 1, 1000, 0, 1, 3, 1 },
+        { 1, 1000, 333, 1, 3, 1 },
+        { 1, 1000, 667, 1, 3, 1 },
+        { 1, 1000, 0, 1, 1000, 7 },
+        { 1, 90000, 0, 1001, 30000, 1 },
+        { 1, 90000, 90000, 1001, 30000, 2 },
+        { 1, 1000, 0, 1, 1000, -1 },
+    };
+
+    for (unsigned i = 0; i < sizeof(gcd_cases) / sizeof(*gcd_cases); i++)
+        printf("gcd %" PRId64 " %" PRId64 " %" PRId64 "\n",
+               gcd_cases[i].a, gcd_cases[i].b,
+               av_gcd(gcd_cases[i].a, gcd_cases[i].b));
+
+    for (unsigned i = 0; i < sizeof(rescale_cases) / sizeof(*rescale_cases); i++) {
+        const RescaleCase *c = &rescale_cases[i];
+        printf("rescale %" PRId64 " %" PRId64 " %" PRId64 " %d %" PRId64 "\n",
+               c->a, c->b, c->c, c->rnd,
+               av_rescale_rnd(c->a, c->b, c->c, (enum AVRounding)c->rnd));
+    }
+
+    for (unsigned i = 0; i < sizeof(rescale_q_cases) / sizeof(*rescale_q_cases); i++) {
+        const RescaleQCase *c = &rescale_q_cases[i];
+        printf("rescaleq %" PRId64 " %d %d %d %d %d %" PRId64 "\n",
+               c->a, c->bn, c->bd, c->cn, c->cd, c->rnd,
+               av_rescale_q_rnd(c->a, (AVRational){ c->bn, c->bd },
+                                (AVRational){ c->cn, c->cd },
+                                (enum AVRounding)c->rnd));
+    }
+
+    for (unsigned i = 0; i < sizeof(compare_ts_cases) / sizeof(*compare_ts_cases); i++) {
+        const CompareTsCase *c = &compare_ts_cases[i];
+        printf("comparets %" PRId64 " %d %d %" PRId64 " %d %d %d\n",
+               c->ts_a, c->an, c->ad, c->ts_b, c->bn, c->bd,
+               av_compare_ts(c->ts_a, (AVRational){ c->an, c->ad }, c->ts_b,
+                             (AVRational){ c->bn, c->bd }));
+    }
+
+    for (unsigned i = 0; i < sizeof(compare_mod_cases) / sizeof(*compare_mod_cases); i++) {
+        const CompareModCase *c = &compare_mod_cases[i];
+        printf("comparemod %016" PRIx64 " %016" PRIx64 " %016" PRIx64
+               " %" PRId64 "\n", c->a, c->b, c->mod,
+               av_compare_mod(c->a, c->b, c->mod));
+    }
+
+    for (unsigned i = 0; i < sizeof(reduce_cases) / sizeof(*reduce_cases); i++) {
+        const ReduceCase *c = &reduce_cases[i];
+        int num = 0, den = 0;
+        int exact = av_reduce(&num, &den, c->num, c->den, c->max);
+        printf("reduce %" PRId64 " %" PRId64 " %" PRId64 " %d %d %d\n",
+               c->num, c->den, c->max, exact, num, den);
+    }
+
+    for (unsigned i = 0; i < sizeof(q_pairs) / sizeof(*q_pairs); i++) {
+        AVRational a = q_pairs[i][0], b = q_pairs[i][1];
+        AVRational results[4] = {
+            av_mul_q(a, b), av_div_q(a, b), av_add_q(a, b), av_sub_q(a, b),
+        };
+        static const char *const names[4] = { "mul", "div", "add", "sub" };
+        for (int j = 0; j < 4; j++)
+            printf("qop %s %d %d %d %d %d %d\n", names[j], a.num, a.den,
+                   b.num, b.den, results[j].num, results[j].den);
+    }
+
+    for (unsigned i = 0; i < sizeof(q_pairs) / sizeof(*q_pairs); i++)
+        printf("cmpq %d %d %d %d %d\n", q_pairs[i][0].num, q_pairs[i][0].den,
+               q_pairs[i][1].num, q_pairs[i][1].den,
+               av_cmp_q(q_pairs[i][0], q_pairs[i][1]));
+
+    for (unsigned i = 0; i < sizeof(q_pairs) / sizeof(*q_pairs); i++)
+        printf("q2d %d %d %016" PRIx64 "\n", q_pairs[i][0].num,
+               q_pairs[i][0].den,
+               bits_of(av_q2d(q_pairs[i][0])));
+
+    for (unsigned i = 0; i < sizeof(d2q_values) / sizeof(*d2q_values); i++) {
+        for (unsigned j = 0; j < sizeof(d2q_maxima) / sizeof(*d2q_maxima); j++) {
+            AVRational q = av_d2q(d2q_values[i], d2q_maxima[j]);
+            printf("d2q %016" PRIx64 " %d %d %d\n", bits_of(d2q_values[i]),
+                   d2q_maxima[j], q.num, q.den);
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(nearer_cases) / sizeof(*nearer_cases); i++) {
+        const NearerCase *c = &nearer_cases[i];
+        printf("nearer %d %d %d %d %d %d %d\n", c->q.num, c->q.den,
+               c->q1.num, c->q1.den, c->q2.num, c->q2.den,
+               av_nearer_q(c->q, c->q1, c->q2));
+    }
+
+    for (unsigned i = 0; i < sizeof(nearest_cases) / sizeof(*nearest_cases); i++) {
+        const NearestCase *c = &nearest_cases[i];
+        printf("nearest %s %d %d %d\n", c->name, c->q.num, c->q.den,
+               av_find_nearest_q_idx(c->q, c->list));
+    }
+
+    for (unsigned i = 0; i < sizeof(q2intfloat_cases) / sizeof(*q2intfloat_cases); i++)
+        printf("q2intfloat %d %d %08" PRIx32 "\n", q2intfloat_cases[i].num,
+               q2intfloat_cases[i].den, av_q2intfloat(q2intfloat_cases[i]));
+
+    for (unsigned i = 0; i < sizeof(gcd_q_cases) / sizeof(*gcd_q_cases); i++) {
+        const GcdQCase *c = &gcd_q_cases[i];
+        AVRational q = av_gcd_q(c->a, c->b, c->max_den, c->def);
+        printf("gcdq %d %d %d %d %d %d %d %d %d\n", c->a.num, c->a.den,
+               c->b.num, c->b.den, c->max_den, c->def.num, c->def.den,
+               q.num, q.den);
+    }
+
+    for (unsigned i = 0; i < sizeof(add_stable_cases) / sizeof(*add_stable_cases); i++) {
+        const AddStableCase *c = &add_stable_cases[i];
+        printf("addstable %d %d %" PRId64 " %d %d %" PRId64 " %" PRId64 "\n",
+               c->tsn, c->tsd, c->ts, c->incn, c->incd, c->inc,
+               av_add_stable((AVRational){ c->tsn, c->tsd }, c->ts,
+                             (AVRational){ c->incn, c->incd }, c->inc));
+    }
+
+    for (unsigned i = 0; i < sizeof(bessel_values) / sizeof(*bessel_values); i++)
+        printf("bessel %016" PRIx64 " %016" PRIx64 "\n",
+               bits_of(bessel_values[i]), bits_of(av_bessel_i0(bessel_values[i])));
+}
+
+/* intmath.h: logarithms, bit counts and parity. */
+static void intmath_records(void)
+{
+    static const unsigned log2_values[] = {
+        0, 1, 2, 3, 4, 7, 8, 15, 16, 255, 256, 257, 65535, 65536,
+        0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff,
+    };
+    static const unsigned clz_values[] = {
+        1, 2, 3, 4, 7, 8, 255, 256, 65535, 65536,
+        0x7fffffff, 0x80000000, 0xffffffff,
+    };
+    static const int ctz_values[] = {
+        1, 2, 3, 4, 6, 8, 12, 0x40, 0x8000, 0x40000000, INT_MIN,
+    };
+    static const int64_t ctzll_values[] = {
+        1, 2, 3, 1LL << 32, 1LL << 40, INT64_MIN, INT64_MAX,
+    };
+    static const uint32_t parity_values[] = {
+        0, 1, 2, 3, 7, 0xffff, 0x80000000, 0xffffffff,
+    };
+
+    for (unsigned i = 0; i < sizeof(log2_values) / sizeof(*log2_values); i++) {
+        unsigned v = log2_values[i];
+        printf("log2 %08x %d\n", v, av_log2(v));
+        printf("log2_16 %08x %d\n", v, av_log2_16bit(v));
+    }
+    for (unsigned i = 0; i < sizeof(clz_values) / sizeof(*clz_values); i++)
+        printf("clz %08x %u\n", clz_values[i], ff_clz(clz_values[i]));
+    for (unsigned i = 0; i < sizeof(ctz_values) / sizeof(*ctz_values); i++)
+        printf("ctz %08x %d\n", (unsigned)ctz_values[i], ff_ctz(ctz_values[i]));
+    for (unsigned i = 0; i < sizeof(ctzll_values) / sizeof(*ctzll_values); i++)
+        printf("ctzll %016" PRIx64 " %d\n", (uint64_t)ctzll_values[i],
+               ff_ctzll(ctzll_values[i]));
+    for (unsigned i = 0; i < sizeof(parity_values) / sizeof(*parity_values); i++)
+        printf("parity %08x %d\n", parity_values[i], av_parity(parity_values[i]));
+}
+
+static uint32_t float_bits(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+/* common.h: clipping, saturation, rounding, bit counts and UTF conversion. */
+static void common_records(void)
+{
+    static const int clip_cases[][3] = {
+        { INT_MIN, -10, 10 }, { -20, -10, 10 }, { -10, -10, 10 },
+        { 0, -10, 10 }, { 10, -10, 10 }, { 20, -10, 10 },
+        { INT_MAX, -10, 10 }, { 5, 10, -10 },
+    };
+    static const int64_t clip64_cases[][3] = {
+        { INT64_MIN, -10, 10 }, { -20, -10, 10 }, { 0, -10, 10 },
+        { 20, -10, 10 }, { INT64_MAX, -10, 10 },
+    };
+    static const int clip8_values[] = {
+        INT_MIN, -300, -129, -128, -1, 0, 1, 127, 128, 255, 256, 300, INT_MAX,
+    };
+    static const int clip16_values[] = {
+        INT_MIN, -70000, -32769, -32768, -1, 0, 1, 32767, 32768, 65535,
+        65536, 70000, INT_MAX,
+    };
+    static const int64_t clipl_values[] = {
+        INT64_MIN, -2147483649LL, -2147483648LL, -1, 0, 1,
+        2147483647LL, 2147483648LL, INT64_MAX, 1LL << 40,
+    };
+    static const struct { int a, p; } intp2_cases[] = {
+        { INT_MIN, 0 }, { -9, 3 }, { -8, 3 }, { -1, 3 }, { 0, 3 },
+        { 7, 3 }, { 8, 3 }, { INT_MAX, 0 }, { INT_MAX, 30 }, { -1, 30 },
+    };
+    static const struct { int a, p; } uintp2_cases[] = {
+        { INT_MIN, 0 }, { -1, 3 }, { 0, 3 }, { 7, 3 }, { 8, 3 },
+        { INT_MAX, 30 }, { -1, 31 }, { INT_MAX, 31 },
+    };
+    static const struct { unsigned a, p; } zero_extend_cases[] = {
+        { 0xffffffffu, 0 }, { 0xffffffffu, 1 }, { 0xffffffffu, 8 },
+        { 0x12345678u, 16 }, { 0xffffffffu, 31 },
+    };
+    static const struct { int a, b; } sat32_cases[] = {
+        { 0, 0 }, { 1, 2 }, { INT_MAX, 1 }, { INT_MAX, INT_MAX },
+        { INT_MIN, -1 }, { INT_MIN, INT_MIN }, { INT_MAX, INT_MIN },
+    };
+    static const struct { int a, b; } satd32_cases[] = {
+        { 0, 0 }, { 0, INT_MAX }, { 0, INT_MIN }, { INT_MAX, 1 },
+        { INT_MIN, -1 }, { 1, 1 },
+    };
+    static const struct { int64_t a, b; } sat64_cases[] = {
+        { 0, 0 }, { INT64_MAX, 1 }, { INT64_MIN, -1 }, { 1, 2 },
+        { INT64_MAX, INT64_MIN }, { INT64_MIN, INT64_MAX },
+    };
+    static const float clipf_cases[][3] = {
+        { 0.0f, -1.0f, 1.0f }, { 2.0f, -1.0f, 1.0f },
+        { -2.0f, -1.0f, 1.0f }, { NAN, -1.0f, 1.0f },
+        { INFINITY, -1.0f, 1.0f }, { -INFINITY, -1.0f, 1.0f },
+        { 0.0f, 10.0f, -10.0f }, { 0.0f, NAN, 1.0f },
+    };
+    static const double clipd_cases[][3] = {
+        { 0.0, -1.0, 1.0 }, { 2.0, -1.0, 1.0 }, { -2.0, -1.0, 1.0 },
+        { 1e300, -1.0, 1.0 }, { -1e300, -1.0, 1.0 },
+        { 0.0, 10.0, -10.0 },
+    };
+    static const int ceillog2_values[] = {
+        0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 17, 1024, 1025, INT_MAX,
+    };
+    static const uint32_t popcount_values[] = {
+        0, 1, 2, 3, 7, 0xffff, 0x80000000, 0xffffffff,
+    };
+    static const uint64_t popcount64_values[] = {
+        0, 1, 0x8000000000000001ULL, 0xffffffffffffffffULL,
+    };
+    static const struct { int a, b; } rshift_cases[] = {
+        { 7, 1 }, { 3, 1 }, { -3, 1 }, { -4, 1 }, { -7, 0 },
+        { 12345, 7 }, { -12345, 7 },
+    };
+    static const struct { int a, b; } rounded_div_cases[] = {
+        { 7, 2 }, { -7, 2 }, { 1, 1 }, { -1, 2 }, { 12345, 7 }, { -12345, 7 },
+    };
+    static const struct { int a, b; } ceil_rshift_cases[] = {
+        { 7, 1 }, { -7, 1 }, { 0, 0 }, { -1, 0 }, { 12345, 7 }, { -12345, 7 },
+    };
+    static const struct { int a, b; } ffudiv_cases[] = {
+        { 5, 3 }, { -5, 3 }, { 6, 3 }, { -6, 3 }, { 12345, 7 }, { -12345, 7 },
+    };
+    static const int abs_values[] = { -7, 0, 7, INT_MAX };
+    static const int sign_values[] = { -7, 0, 7, INT_MAX };
+    static const int nabs_values[] = { INT_MIN, -7, 0, 7 };
+    static const int absu_values[] = { INT_MIN, -7, 0, 7 };
+    static const int64_t abs64u_values[] = { INT64_MIN, -7, 0, 7, INT64_MAX };
+    static const struct { int len; uint8_t bytes[8]; } utf8_cases[] = {
+        { 1, { 0x41 } },
+        { 2, { 0xC3, 0xA9 } },
+        { 3, { 0xE2, 0x82, 0xAC } },
+        { 4, { 0xF0, 0x9F, 0x98, 0x80 } },
+        { 1, { 0x80 } },
+        { 1, { 0xFE } },
+        { 2, { 0xC3, 0x28 } },
+        { 2, { 0xE2, 0x82 } },
+        { 2, { 0xC0, 0x80 } },
+        { 5, { 0xF8, 0x88, 0x80, 0x80, 0x80 } },
+    };
+    static const struct { int len; uint16_t words[4]; } utf16_cases[] = {
+        { 1, { 0x0041 } },
+        { 1, { 0xFFFF } },
+        { 2, { 0xD83D, 0xDE00 } },
+        { 1, { 0xD800 } },
+        { 1, { 0xDC00 } },
+        { 2, { 0xD800, 0x0041 } },
+    };
+    static const uint32_t put_utf8_values[] = {
+        0, 0x41, 0x7F, 0x80, 0xE9, 0x20AC, 0x800, 0xFFFF, 0x10000,
+        0x1F600, 0x10FFFF, 0x7FFFFFFF,
+    };
+    static const uint32_t put_utf16_values[] = {
+        0, 0x41, 0xFFFF, 0x10000, 0x1F600, 0x10FFFF,
+    };
+
+    for (unsigned i = 0; i < sizeof(clip_cases) / sizeof(*clip_cases); i++) {
+        const int *c = clip_cases[i];
+        printf("clip %d %d %d %d\n", c[0], c[1], c[2], av_clip(c[0], c[1], c[2]));
+    }
+    for (unsigned i = 0; i < sizeof(clip64_cases) / sizeof(*clip64_cases); i++) {
+        const int64_t *c = clip64_cases[i];
+        printf("clip64 %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 "\n",
+               c[0], c[1], c[2], av_clip64(c[0], c[1], c[2]));
+    }
+    for (unsigned i = 0; i < sizeof(clip8_values) / sizeof(*clip8_values); i++) {
+        int v = clip8_values[i];
+        printf("clipu8 %d %d\n", v, (int)av_clip_uint8(v));
+        printf("clipi8 %d %d\n", v, (int)av_clip_int8(v));
+    }
+    for (unsigned i = 0; i < sizeof(clip16_values) / sizeof(*clip16_values); i++) {
+        int v = clip16_values[i];
+        printf("clipu16 %d %d\n", v, (int)av_clip_uint16(v));
+        printf("clipi16 %d %d\n", v, (int)av_clip_int16(v));
+    }
+    for (unsigned i = 0; i < sizeof(clipl_values) / sizeof(*clipl_values); i++)
+        printf("clipl %" PRId64 " %d\n", clipl_values[i],
+               av_clipl_int32(clipl_values[i]));
+    for (unsigned i = 0; i < sizeof(intp2_cases) / sizeof(*intp2_cases); i++)
+        printf("clipintp2 %d %d %d\n", intp2_cases[i].a, intp2_cases[i].p,
+               av_clip_intp2(intp2_cases[i].a, intp2_cases[i].p));
+    for (unsigned i = 0; i < sizeof(uintp2_cases) / sizeof(*uintp2_cases); i++)
+        printf("clipuintp2 %d %d %u\n", uintp2_cases[i].a, uintp2_cases[i].p,
+               av_clip_uintp2(uintp2_cases[i].a, uintp2_cases[i].p));
+    for (unsigned i = 0; i < sizeof(zero_extend_cases) / sizeof(*zero_extend_cases); i++)
+        printf("zeroextend %08x %u %08x\n", zero_extend_cases[i].a,
+               zero_extend_cases[i].p,
+               av_zero_extend(zero_extend_cases[i].a, zero_extend_cases[i].p));
+    for (unsigned i = 0; i < sizeof(sat32_cases) / sizeof(*sat32_cases); i++) {
+        int a = sat32_cases[i].a, b = sat32_cases[i].b;
+        printf("satadd32 %d %d %d\n", a, b, av_sat_add32(a, b));
+        printf("satsub32 %d %d %d\n", a, b, av_sat_sub32(a, b));
+    }
+    for (unsigned i = 0; i < sizeof(satd32_cases) / sizeof(*satd32_cases); i++) {
+        int a = satd32_cases[i].a, b = satd32_cases[i].b;
+        printf("satdadd32 %d %d %d\n", a, b, av_sat_dadd32(a, b));
+        printf("satdsub32 %d %d %d\n", a, b, av_sat_dsub32(a, b));
+    }
+    for (unsigned i = 0; i < sizeof(sat64_cases) / sizeof(*sat64_cases); i++) {
+        int64_t a = sat64_cases[i].a, b = sat64_cases[i].b;
+        printf("satadd64 %" PRId64 " %" PRId64 " %" PRId64 "\n",
+               a, b, av_sat_add64(a, b));
+        printf("satsub64 %" PRId64 " %" PRId64 " %" PRId64 "\n",
+               a, b, av_sat_sub64(a, b));
+    }
+    for (unsigned i = 0; i < sizeof(clipf_cases) / sizeof(*clipf_cases); i++) {
+        const float *c = clipf_cases[i];
+        float result = av_clipf(c[0], c[1], c[2]);
+        printf("clipf %08x %08x %08x %08x\n", float_bits(c[0]),
+               float_bits(c[1]), float_bits(c[2]), float_bits(result));
+    }
+    for (unsigned i = 0; i < sizeof(clipd_cases) / sizeof(*clipd_cases); i++) {
+        const double *c = clipd_cases[i];
+        double result = av_clipd(c[0], c[1], c[2]);
+        printf("clipd %016" PRIx64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n",
+               bits_of(c[0]), bits_of(c[1]), bits_of(c[2]), bits_of(result));
+    }
+    for (unsigned i = 0; i < sizeof(ceillog2_values) / sizeof(*ceillog2_values); i++)
+        printf("ceillog2 %d %d\n", ceillog2_values[i],
+               av_ceil_log2(ceillog2_values[i]));
+    for (unsigned i = 0; i < sizeof(popcount_values) / sizeof(*popcount_values); i++)
+        printf("popcount %08x %d\n", popcount_values[i],
+               av_popcount(popcount_values[i]));
+    for (unsigned i = 0; i < sizeof(popcount64_values) / sizeof(*popcount64_values); i++)
+        printf("popcount64 %016" PRIx64 " %d\n", popcount64_values[i],
+               av_popcount64(popcount64_values[i]));
+    for (unsigned i = 0; i < sizeof(popcount_values) / sizeof(*popcount_values); i++)
+        printf("parity32 %08x %d\n", popcount_values[i],
+               av_parity(popcount_values[i]));
+    for (unsigned i = 0; i < sizeof(rshift_cases) / sizeof(*rshift_cases); i++)
+        printf("rshift %d %d %d\n", rshift_cases[i].a, rshift_cases[i].b,
+               RSHIFT(rshift_cases[i].a, rshift_cases[i].b));
+    for (unsigned i = 0; i < sizeof(rounded_div_cases) / sizeof(*rounded_div_cases); i++)
+        printf("roundeddiv %d %d %d\n", rounded_div_cases[i].a, rounded_div_cases[i].b,
+               ROUNDED_DIV(rounded_div_cases[i].a, rounded_div_cases[i].b));
+    for (unsigned i = 0; i < sizeof(ceil_rshift_cases) / sizeof(*ceil_rshift_cases); i++)
+        printf("ceilrshift %d %d %d\n", ceil_rshift_cases[i].a, ceil_rshift_cases[i].b,
+               AV_CEIL_RSHIFT(ceil_rshift_cases[i].a, ceil_rshift_cases[i].b));
+    for (unsigned i = 0; i < sizeof(ffudiv_cases) / sizeof(*ffudiv_cases); i++) {
+        int a = ffudiv_cases[i].a, b = ffudiv_cases[i].b;
+        printf("ffudiv %d %d %d\n", a, b, FFUDIV(a, b));
+        printf("ffumod %d %d %d\n", a, b, FFUMOD(a, b));
+    }
+    for (unsigned i = 0; i < sizeof(abs_values) / sizeof(*abs_values); i++)
+        printf("ffabs %d %d\n", abs_values[i], FFABS(abs_values[i]));
+    for (unsigned i = 0; i < sizeof(sign_values) / sizeof(*sign_values); i++)
+        printf("ffsign %d %d\n", sign_values[i], FFSIGN(sign_values[i]));
+    for (unsigned i = 0; i < sizeof(nabs_values) / sizeof(*nabs_values); i++)
+        printf("ffnabs %d %d\n", nabs_values[i], FFNABS(nabs_values[i]));
+    for (unsigned i = 0; i < sizeof(absu_values) / sizeof(*absu_values); i++)
+        printf("ffabsu %d %u\n", absu_values[i], FFABSU(absu_values[i]));
+    for (unsigned i = 0; i < sizeof(abs64u_values) / sizeof(*abs64u_values); i++)
+        printf("ffabs64u %" PRId64 " %" PRIu64 "\n", abs64u_values[i],
+               FFABS64U(abs64u_values[i]));
+    for (unsigned i = 0; i < sizeof(utf8_cases) / sizeof(*utf8_cases); i++) {
+        uint32_t value = 0;
+        int pos = 0, ok = 1;
+        GET_UTF8(value, pos < utf8_cases[i].len ? utf8_cases[i].bytes[pos++] : 0,
+                 ok = 0; goto utf8_done;);
+utf8_done:
+        printf("utf8 ");
+        print_hex(utf8_cases[i].bytes, utf8_cases[i].len);
+        printf(" %d %d %08" PRIx32 "\n", ok, pos, value);
+    }
+    for (unsigned i = 0; i < sizeof(utf16_cases) / sizeof(*utf16_cases); i++) {
+        uint32_t value = 0;
+        int pos = 0, ok = 1;
+        GET_UTF16(value, pos < utf16_cases[i].len ? utf16_cases[i].words[pos++] : 0,
+                  ok = 0; goto utf16_done;);
+utf16_done:
+        printf("utf16 %d", utf16_cases[i].len);
+        for (int j = 0; j < utf16_cases[i].len; j++)
+            printf(" %04x", (unsigned)utf16_cases[i].words[j]);
+        printf(" %d %d %08" PRIx32 "\n", ok, pos, value);
+    }
+    for (unsigned i = 0; i < sizeof(put_utf8_values) / sizeof(*put_utf8_values); i++) {
+        uint8_t out[8];
+        uint8_t tmp;
+        int len = 0;
+        PUT_UTF8(put_utf8_values[i], tmp, out[len++] = tmp;);
+        printf("pututf8 %08" PRIx32 " %d ", put_utf8_values[i], len);
+        print_hex(out, len);
+        printf("\n");
+    }
+    for (unsigned i = 0; i < sizeof(put_utf16_values) / sizeof(*put_utf16_values); i++) {
+        uint16_t out[4];
+        uint16_t tmp;
+        int len = 0;
+        PUT_UTF16(put_utf16_values[i], tmp, out[len++] = tmp;);
+        printf("pututf16 %08" PRIx32 " %d", put_utf16_values[i], len);
+        for (int j = 0; j < len; j++)
+            printf(" %04x", (unsigned)out[j]);
+        printf("\n");
+    }
+}
+
+/* A stateful av_rescale_delta() run: one line per call, with the value of the
+ * `last` state variable afterwards. */
+static void delta_sequence(const char *name, AVRational in_tb,
+                           AVRational fs_tb, AVRational out_tb,
+                           int64_t first_last)
+{
+    static const struct { int64_t ts; int duration; } steps[] = {
+        { 0, 480 }, { 480, 480 }, { 960, 441 }, { 1401, 480 }, { 1881, 960 },
+    };
+    int64_t last = first_last;
+
+    for (unsigned i = 0; i < sizeof(steps) / sizeof(*steps); i++) {
+        int64_t out = av_rescale_delta(in_tb, steps[i].ts, fs_tb,
+                                       steps[i].duration, &last, out_tb);
+        printf("delta %s %u %" PRId64 " %d %" PRId64 " %" PRId64 "\n",
+               name, i, steps[i].ts, steps[i].duration, out, last);
+    }
+}
+
+static void delta_records(void)
+{
+    delta_sequence("audio", (AVRational){ 1, 48000 }, (AVRational){ 1, 48000 },
+                   (AVRational){ 1, 1000 }, AV_NOPTS_VALUE);
+    delta_sequence("audio0", (AVRational){ 1, 48000 }, (AVRational){ 1, 48000 },
+                   (AVRational){ 1, 1000 }, 0);
+    delta_sequence("same", (AVRational){ 1, 1000 }, (AVRational){ 1, 1000 },
+                   (AVRational){ 1, 1000 }, AV_NOPTS_VALUE);
+    delta_sequence("coarse", (AVRational){ 1, 100 }, (AVRational){ 1, 1000 },
+                   (AVRational){ 1, 1000 }, AV_NOPTS_VALUE);
+    delta_sequence("video", (AVRational){ 1001, 30000 }, (AVRational){ 1, 90000 },
+                   (AVRational){ 1, 90000 }, AV_NOPTS_VALUE);
+}
+
+/* Solve one model whose covariance comes from deterministic samples, and print
+ * the coefficients and residual variances as bit patterns. */
+static void lls_case(const char *name, int count, double threshold,
+                     int min_order, int samples)
+{
+    LLSModel model;
+    memset(&model, 0, sizeof(model));
+    model.indep_count = count;
+
+    for (int s = 0; s < samples; s++) {
+        double var[MAX_VARS + 1];
+        for (int i = 0; i <= count; i++)
+            var[i] = (double)((s * 37 + i * 13 + 7) % 29) * 0.125 - 1.5;
+        for (int i = 0; i <= count; i++)
+            for (int j = i; j <= count; j++)
+                model.covariance[i][j] += var[i] * var[j];
+    }
+
+    avpriv_solve_lls(&model, threshold, (unsigned short)min_order);
+
+    printf("lls %s %d %d %d %016" PRIx64, name, count, min_order, samples,
+           bits_of(threshold));
+    for (int j = 0; j < count; j++)
+        for (int i = 0; i <= j; i++)
+            print_f64(model.coeff[j][i]);
+    for (int j = 0; j < count; j++)
+        print_f64(model.variance[j]);
+    printf("\n");
+}
+
+int main(void)
+{
+    static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
+    static const struct { AVCRCId id; const char *name; } checksums[] = {
+        { AV_CRC_8_ATM,      "crc8_atm"      },
+        { AV_CRC_16_ANSI,    "crc16_ansi"    },
+        { AV_CRC_16_CCITT,   "crc16_ccitt"   },
+        { AV_CRC_32_IEEE,    "crc32_ieee"    },
+        { AV_CRC_32_IEEE_LE, "crc32_ieee_le" },
+        { AV_CRC_16_ANSI_LE, "crc16_ansi_le" },
+        { AV_CRC_24_IEEE,    "crc24_ieee"    },
+        { AV_CRC_8_EBU,      "crc8_ebu"      },
+    };
+    static const struct { const char *text; int size; int out_size; } decodes[] = {
+        { "",                  0,  0  },
+        { "",                  0,  8  },
+        { "Zg==",              4,  8  },
+        { "Zm8=",              4,  8  },
+        { "Zm9v",              4,  8  },
+        { "Zm9vYmFy",          8,  8  },
+        { "Zm9vYmFy",          8,  2  },
+        { "AAECAwQFBgcICQ==", 16, 16  },
+        { "Zm9v!",             5,  8  },
+        { "!!!!",              4,  8  },
+        { "A",                 1,  8  },
+        { "AA=A",              4,  8  },
+        { "Zm9v\0YmFy",        9,  8  },
+    };
+
+    for (int i = 0; i < 512; i++)
+        data[i] = (uint8_t)(i * 37 + 11);
+
+    for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+        int len = lengths[i];
+        printf("adler %d %08x\n", len, av_adler32_update(1, data, len));
+    }
+
+    for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+        char encoded[1024];
+        int len = lengths[i];
+        printf("encode %d %s\n", len,
+               av_base64_encode(encoded, sizeof(encoded), data, len));
+    }
+
+    for (unsigned i = 0; i < sizeof(decodes) / sizeof(*decodes); i++) {
+        uint8_t decoded[256];
+        int size = decodes[i].out_size;
+        memset(decoded, 0, sizeof(decoded));
+        int written = av_base64_decode(decoded, decodes[i].text, size);
+        printf("decode ");
+        if (decodes[i].size)
+            print_hex((const uint8_t *)decodes[i].text, decodes[i].size);
+        else
+            printf("-");
+        printf(" %d %d ", size, written);
+        if (written > 0)
+            print_hex(decoded, written);
+        else
+            printf("-");
+        printf("\n");
+    }
+
+    for (unsigned i = 0; i < sizeof(checksums) / sizeof(*checksums); i++) {
+        const AVCRC *table = av_crc_get_table(checksums[i].id);
+        for (unsigned j = 0; j < sizeof(lengths) / sizeof(*lengths); j++) {
+            int len = lengths[j];
+            printf("crc %s %d %08x\n", checksums[i].name, len,
+                   av_crc(table, 0, data, len));
+        }
+    }
+
+    static const struct { const char *name; int count; double threshold;
+                          int min_order; int samples; } lls_cases[] = {
+        { "order0",       0, 1e-12, 0,  0 },
+        { "order1",       1, 1e-12, 0,  8 },
+        { "order4",       4, 1e-12, 0, 16 },
+        { "order8",       8, 1e-12, 0, 32 },
+        { "order8_min2",  8, 1e-12, 2, 32 },
+        { "order2_clamp", 2, 10.0,  0,  8 },
+        { "order16",     16, 1e-12, 1, 64 },
+        { "order32",     32, 1e-9,  0, 96 },
+    };
+
+    for (unsigned i = 0; i < sizeof(lls_cases) / sizeof(*lls_cases); i++)
+        lls_case(lls_cases[i].name, lls_cases[i].count, lls_cases[i].threshold,
+                 lls_cases[i].min_order, lls_cases[i].samples);
+
+    cpu_record();
+    cpu_flag_values();
+    cpu_caps_records();
+    x86_cpu_ext_records();
+    error_records();
+    mathematics_records();
+    delta_records();
+    intmath_records();
+    common_records();
+
+    return 0;
+}
+EOF
+
+"$cc" -O2 -ffp-contract=off -I"$build" -I"$source_tree" "$tmp/reference.c" \
+    "$build/libavutil/libavutil.a" -o "$tmp/reference" \
+    -lm -lws2_32 -lbcrypt -lole32 -luuid
+
+mkdir -p "$(dirname -- "$output")"
+"$tmp/reference" > "$output"
+echo "wrote $output ($(wc -l < "$output") lines)"

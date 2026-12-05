@@ -1,9 +1,35 @@
 # Rust workspace
 
-This is an opt-in Rust workspace for the parallel FFmpeg port described in
-[`../RUST.md`](../RUST.md). It does not participate in the existing
-`configure`/Make build. The crate skeletons intentionally expose no FFmpeg
-functionality; they are organizational boundaries, not completed ports.
+This is the workspace for the parallel Rust implementation described in
+[`../RUST.md`](../RUST.md). The original C/C++ tree is the source of truth and is
+read-only: Rust here is an alternative implementation of the same behavior, not a
+replacement for it, and nothing outside `rust/` (and `../RUST.md`) may be
+modified, renamed, or deleted.
+
+The goal is full coverage: every tracked `.c`, `.cpp`, `.h`, and `.hpp` file has
+a Rust counterpart under this workspace that serves the same role.
+
+Assembly stays assembly. `asm/` holds byte-identical copies of the 430 tracked
+`.S` and `.asm` sources; the Rust build assembles them and calls them through
+`extern "C"`. They are never translated into portable Rust and never edited.
+
+Repository CI configuration is not modified: the checks this workspace needs are
+scripts here, run locally and in review.
+
+## Status
+
+| Area | State |
+| --- | --- |
+| `ffmpeg-rust-avutil` — `adler32`, `base64`, `common`, `cpu`, `crc`, `error`, `intmath`, `lls`, `mathematics`, `rational` | Ported, 66 unit tests and 22 compiled-C reference tests passing, 23 manifest rows `verified` |
+| Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,009 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
+| `DEPENDENCY-MAP.csv` | 10,926 cross-subsystem includes at the baseline |
+| All other crates | Organizational boundaries only, no ported behavior |
+| `libavutil/{cpu.c,cpu.h,x86/cpu.c,x86/cpu.h,x86/lls_init.c}` | CPU flag detection and parsing, core count, alignment, the SSE2/AVX/FMA3 lls dispatch and the x86 CPUEXT predicate families; `verified` |
+| `libavutil/{error.c,error.h,rational.c,rational.h,mathematics.c,mathematics.h}` | AVERROR codes and `av_strerror`, exact rational arithmetic, and the gcd/rescale/timebase helpers with `av_bessel_i0`; `verified` |
+| `libavutil/{common.h,intmath.h,intmath.c}` | Clipping, saturation and rounding helpers, popcount/parity, integer logarithms and bit counts, and the UTF-8/UTF-16 conversions; `verified` |
+| Everything else in the manifest | `not_started` (4,829 rows) |
 
 ## Check the workspace
 
@@ -15,19 +41,96 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Regenerate the initial source mapping from the Git index after changing the
-tracked C/C++ source or header inventory:
+The assembly build needs NASM on `PATH` (or in `NASM`; tested with 3.02). It
+assembles only the sources listed in `asm/selection/<nasm format>.txt`, using the
+configure-generated `asm/config/<nasm format>.asm`; see
+[`docs/architecture.md`](docs/architecture.md) and
+[`asm/config/README.md`](asm/config/README.md). A target with a selection but no
+assembler fails the build rather than silently dropping the assembly.
+
+The compiled-C reference vectors are regenerated from an out-of-tree build of
+the original tree (see [`docs/baseline.md`](docs/baseline.md)):
 
 ```sh
-python scripts/update_manifest.py
+rust/scripts/gen_avutil_reference.sh /tmp/ffbuild
 ```
 
-The manifest records planned Rust locations and `not_started` status only.
-It does not claim that any source has been translated or validated.
+It writes the driver to a temporary directory, never into this repository.
 
-## Initial inventory
+## Check the read-only rule
 
-The initial mapping was generated from the Git index at revision
-`0b952386a08b626e8e5807761499cb8d1c4763b3`. It contains 4,715 paths:
-3,454 `.c`, 6 `.cpp`, 1,253 `.h`, and 2 `.hpp` files. Regenerate the manifest
-from the current index when the tracked source/header inventory changes.
+Before every commit, from anywhere:
+
+```sh
+rust/scripts/check_readonly.sh
+```
+
+It exits non-zero naming anything that changed outside `rust/` and `RUST.md`.
+Untracked files outside those paths count as violations. Build into
+`rust/target` or outside the repository; run the original build out of tree so
+`configure` and FATE write nothing into the source tree.
+
+## Mapping manifest
+
+`PORTING-MANIFEST.csv` records one row per in-scope legacy path: its Rust
+destination, subsystem, the in-scope headers it includes, status, validation, and
+notes. Regenerate it from the Git index after the tracked C/C++ inventory
+changes:
+
+```sh
+python scripts/update_manifest.py --merge
+python scripts/update_manifest.py --check
+```
+
+`--merge` keeps the recorded status, validation, and notes of paths that are
+already listed, so regenerating after an upstream merge keeps the `verified` rows
+and any other progress. Without it, every row is reset to `not_started`.
+`--check` verifies that the rows still match the Git index and exits non-zero on
+a missing, stale, or duplicate row.
+
+Cross-subsystem includes are also written to `DEPENDENCY-MAP.csv`, which is the
+evidence for the crate boundaries:
+
+```sh
+python scripts/gen_dependency_map.py
+```
+
+## Documentation
+
+- [`docs/baseline.md`](docs/baseline.md) — toolchain, out-of-tree configure
+  command, supported matrix.
+- [`docs/architecture.md`](docs/architecture.md) — crate graph, ABI and `unsafe`
+  policy, assembly integration, feature selection.
+- [`asm/README.md`](asm/README.md) — provenance of the assembly copy and how it
+  is kept honest.
+- [`asm/config/README.md`](asm/config/README.md) — how `config.asm` was produced.
+
+## Inventory baseline
+
+The manifest and this section were generated from the Git index at revision
+`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`: 4,852 C/C++ paths (3,552 `.c`, 6
+`.cpp`, 1,292 `.h`, 2 `.hpp`), one manifest row each. The 430 assembly sources
+(240 `.S`, 190 `.asm`) are retained and appear only as dependencies in the
+manifest.
+
+The original tree keeps moving: this baseline is a net 27 C/C++ paths and 2
+assembly files above revision `8531b6f` (40 sources added, 13 removed or renamed
+by the Ogg demuxer/muxer split, the `vc1dsp`/x86 cleanup, and the DTS generator
+plus two API tests from the latest merge). Re-run the inventory, refresh these
+counts, and regenerate the manifest whenever the original branch is merged.
+
+## Working on a slice
+
+1. Read the original implementation and its headers; reproduce their behavior and
+   error codes, and leave the originals untouched.
+2. Call retained assembly through `extern "C"` bindings in the owning crate, keep
+   CPU dispatch behaving as it does today, and do not edit the assembly.
+3. Validate with the tests that cover the behavior, plus FATE or differential
+   checks against the original build where the output must be bit-exact.
+4. Set the manifest row to `verified` with the validation that proves it, then
+   regenerate with `python scripts/update_manifest.py --merge`.
+5. Run `scripts/check_readonly.sh` from the repository root.
+
+Anything that still gets behavior from the original C is `in_progress`, not done.
+Assembly-backed behavior is expected and is recorded in the `dependencies`
+column.

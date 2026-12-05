@@ -1,0 +1,1196 @@
+//! Differential test against the compiled original implementation.
+//!
+//! `rust/tests/data/avutil-reference.txt` is produced by
+//! `rust/scripts/gen_avutil_reference.sh`, which builds a small driver against
+//! the `libavutil.a` of an out-of-tree build of the original tree and records
+//! adler32, base64, CRC, LLS, CPU detection, CPU-cap parsing and x86 CPUEXT
+//! predicate results. Nothing here links the original code:
+//! the file is a recorded reference, and the Rust port must reproduce it.
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+use ffmpeg_rust_avutil::cpu;
+use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
+use ffmpeg_rust_avutil::lls::{self, LlsModel};
+use ffmpeg_rust_avutil::{adler32, base64, common, crc, intmath, mathematics, rational};
+
+const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
+
+/// The deterministic input the reference driver uses: `data[i] = i * 37 + 11`.
+fn data() -> [u8; 512] {
+    let mut data = [0u8; 512];
+    for (i, byte) in data.iter_mut().enumerate() {
+        *byte = (i * 37 + 11) as u8;
+    }
+    data
+}
+
+/// Arguments of every reference line with the given record kind.
+fn cases(kind: &'static str) -> Vec<Vec<&'static str>> {
+    REFERENCE
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            (parts.next()? == kind).then(|| parts.collect())
+        })
+        .collect()
+}
+
+fn hex_decode(text: &str) -> Vec<u8> {
+    text.as_bytes()
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect()
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn crc_id(name: &str) -> AvCrcId {
+    match name {
+        "crc8_atm" => AvCrcId::Crc8Atm,
+        "crc16_ansi" => AvCrcId::Crc16Ansi,
+        "crc16_ccitt" => AvCrcId::Crc16Ccitt,
+        "crc32_ieee" => AvCrcId::Crc32Ieee,
+        "crc32_ieee_le" => AvCrcId::Crc32IeeeLe,
+        "crc16_ansi_le" => AvCrcId::Crc16AnsiLe,
+        "crc24_ieee" => AvCrcId::Crc24Ieee,
+        "crc8_ebu" => AvCrcId::Crc8Ebu,
+        other => panic!("unknown CRC in the reference file: {other}"),
+    }
+}
+
+#[test]
+fn adler32_matches_the_compiled_original() {
+    let data = data();
+    let lines = cases("adler");
+    assert!(
+        !lines.is_empty(),
+        "no adler32 records in the reference file"
+    );
+
+    for fields in lines {
+        let len: usize = fields[0].parse().unwrap();
+        let expected = u32::from_str_radix(fields[1], 16).unwrap();
+        assert_eq!(
+            adler32::adler32_update(1, &data[..len]),
+            expected,
+            "adler32 of {len} bytes"
+        );
+    }
+}
+
+#[test]
+fn base64_encode_matches_the_compiled_original() {
+    let data = data();
+    let lines = cases("encode");
+    assert!(!lines.is_empty(), "no encode records in the reference file");
+
+    for fields in lines {
+        let len: usize = fields[0].parse().unwrap();
+        let expected = fields.get(1).copied().unwrap_or("");
+        let mut out = vec![0u8; base64::base64_encode_size(len)];
+        let written =
+            base64::base64_encode(&mut out, &data[..len]).expect("buffer sized for the input");
+        assert_eq!(
+            core::str::from_utf8(&out[..written]).unwrap(),
+            expected,
+            "base64 of {len} bytes"
+        );
+        assert_eq!(out[written], 0, "NUL terminator for {len} bytes");
+    }
+}
+
+#[test]
+fn base64_decode_matches_the_compiled_original() {
+    let lines = cases("decode");
+    assert!(!lines.is_empty(), "no decode records in the reference file");
+
+    for fields in lines {
+        let input = if fields[0] == "-" {
+            Vec::new()
+        } else {
+            hex_decode(fields[0])
+        };
+        let out_size: usize = fields[1].parse().unwrap();
+        let expected_written: i32 = fields[2].parse().unwrap();
+        let expected_out = fields[3];
+
+        let mut out = vec![0u8; out_size];
+        let written = base64::base64_decode(&mut out, &input);
+
+        assert_eq!(
+            written,
+            expected_written,
+            "decode of {} bytes into {out_size}",
+            input.len()
+        );
+        if written > 0 {
+            assert_eq!(
+                hex_encode(&out[..written as usize]),
+                expected_out,
+                "decoded bytes of {:?}",
+                core::str::from_utf8(&input)
+            );
+        }
+    }
+}
+
+#[test]
+fn solve_lls_matches_the_compiled_original() {
+    let lines = cases("lls");
+    assert!(!lines.is_empty(), "no lls records in the reference file");
+
+    for fields in lines {
+        let name = fields[0];
+        let count: usize = fields[1].parse().unwrap();
+        let min_order: u16 = fields[2].parse().unwrap();
+        let samples: usize = fields[3].parse().unwrap();
+        let threshold = f64::from_bits(u64::from_str_radix(fields[4], 16).unwrap());
+        let expected: Vec<u64> = fields[5..]
+            .iter()
+            .map(|value| u64::from_str_radix(value, 16).unwrap())
+            .collect();
+
+        // The same samples and the same accumulation order as the driver.
+        let mut model = LlsModel::zeroed();
+        model.indep_count = count as i32;
+        for s in 0..samples {
+            let var: Vec<f64> = (0..=count)
+                .map(|i| (((s * 37 + i * 13 + 7) % 29) as f64) * 0.125 - 1.5)
+                .collect();
+            for (i, &vi) in var.iter().enumerate() {
+                for (cell, &vj) in model.covariance[i][i..].iter_mut().zip(&var[i..]) {
+                    *cell += vi * vj;
+                }
+            }
+        }
+
+        lls::solve_lls(&mut model, threshold, min_order);
+
+        let mut actual = Vec::with_capacity(expected.len());
+        for (j, row) in model.coeff[..count].iter().enumerate() {
+            actual.extend(row[..=j].iter().map(|value| value.to_bits()));
+        }
+        actual.extend(model.variance[..count].iter().map(|value| value.to_bits()));
+
+        assert_eq!(actual, expected, "lls case {name}");
+    }
+}
+
+#[test]
+fn crc_matches_the_compiled_original() {
+    let data = data();
+    let lines = cases("crc");
+    assert!(!lines.is_empty(), "no CRC records in the reference file");
+
+    for fields in lines {
+        let id = crc_id(fields[0]);
+        let len: usize = fields[1].parse().unwrap();
+        let expected = u32::from_str_radix(fields[2], 16).unwrap();
+        assert_eq!(
+            crc::crc(CrcTable::for_id(id), 0, &data[..len]),
+            expected,
+            "{id:?} of {len} bytes"
+        );
+    }
+}
+
+/// CPUID leaves as `(eax, ebx, ecx, edx)`.
+#[cfg(target_arch = "x86_64")]
+fn cpuid_registers(leaf: u32, subleaf: u32) -> (u32, u32, u32, u32) {
+    let registers = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+    (registers.eax, registers.ebx, registers.ecx, registers.edx)
+}
+
+/// CPUID leaves as `(eax, ebx, ecx, edx)`.
+#[cfg(target_arch = "x86")]
+fn cpuid_registers(leaf: u32, subleaf: u32) -> (u32, u32, u32, u32) {
+    let registers = core::arch::x86::__cpuid_count(leaf, subleaf);
+    (registers.eax, registers.ebx, registers.ecx, registers.edx)
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[test]
+fn cpu_flags_match_the_compiled_original() {
+    let lines = cases("cpu");
+    assert!(!lines.is_empty(), "no cpu record in the reference file");
+
+    for fields in lines {
+        let vendor = (
+            u32::from_str_radix(fields[0], 16).unwrap(),
+            u32::from_str_radix(fields[1], 16).unwrap(),
+            u32::from_str_radix(fields[2], 16).unwrap(),
+        );
+        let family: u32 = fields[3].parse().unwrap();
+        let model: u32 = fields[4].parse().unwrap();
+        let flags: i32 = fields[5].parse().unwrap();
+        let align: usize = fields[6].parse().unwrap();
+
+        // The recorded flags describe one CPU, so the comparison only means
+        // something on the CPU they were recorded from.
+        let leaf0 = cpuid_registers(0, 0);
+        let leaf1 = cpuid_registers(1, 0);
+        let host_vendor = (leaf0.1, leaf0.3, leaf0.2);
+        let host_family = ((leaf1.0 >> 8) & 0xf) + ((leaf1.0 >> 20) & 0xff);
+        let host_model = ((leaf1.0 >> 4) & 0xf) + ((leaf1.0 >> 12) & 0xf0);
+        if host_vendor != vendor || host_family != family || host_model != model {
+            eprintln!("skipping the cpu record: it was recorded on a different CPU");
+            continue;
+        }
+
+        assert_eq!(cpu::get_cpu_flags(), flags, "cpu flags");
+        assert_eq!(cpu::cpu_max_align(), align, "cpu max align");
+    }
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[test]
+fn cpu_flag_values_match_the_original_header() {
+    let mut recorded: Vec<(&str, i64)> = cases("flag")
+        .iter()
+        .map(|fields| (fields[0], fields[1].parse().unwrap()))
+        .collect();
+    assert!(
+        !recorded.is_empty(),
+        "no flag records in the reference file"
+    );
+
+    let mut expected: Vec<(&str, i64)> = vec![
+        ("FORCE", cpu::AV_CPU_FLAG_FORCE as i64),
+        ("MMX", cpu::AV_CPU_FLAG_MMX as i64),
+        ("MMXEXT", cpu::AV_CPU_FLAG_MMXEXT as i64),
+        ("MMX2", cpu::AV_CPU_FLAG_MMX2 as i64),
+        ("3DNOW", cpu::AV_CPU_FLAG_3DNOW as i64),
+        ("SSE", cpu::AV_CPU_FLAG_SSE as i64),
+        ("SSE2", cpu::AV_CPU_FLAG_SSE2 as i64),
+        ("SSE2SLOW", cpu::AV_CPU_FLAG_SSE2SLOW as i64),
+        ("3DNOWEXT", cpu::AV_CPU_FLAG_3DNOWEXT as i64),
+        ("SSE3", cpu::AV_CPU_FLAG_SSE3 as i64),
+        ("SSE3SLOW", cpu::AV_CPU_FLAG_SSE3SLOW as i64),
+        ("SSSE3", cpu::AV_CPU_FLAG_SSSE3 as i64),
+        ("SSSE3SLOW", cpu::AV_CPU_FLAG_SSSE3SLOW as i64),
+        ("ATOM", cpu::AV_CPU_FLAG_ATOM as i64),
+        ("SSE4", cpu::AV_CPU_FLAG_SSE4 as i64),
+        ("SSE42", cpu::AV_CPU_FLAG_SSE42 as i64),
+        ("AESNI", cpu::AV_CPU_FLAG_AESNI as i64),
+        ("CLMUL", cpu::AV_CPU_FLAG_CLMUL as i64),
+        ("AVX", cpu::AV_CPU_FLAG_AVX as i64),
+        ("AVXSLOW", cpu::AV_CPU_FLAG_AVXSLOW as i64),
+        ("XOP", cpu::AV_CPU_FLAG_XOP as i64),
+        ("FMA4", cpu::AV_CPU_FLAG_FMA4 as i64),
+        ("CMOV", cpu::AV_CPU_FLAG_CMOV as i64),
+        ("AVX2", cpu::AV_CPU_FLAG_AVX2 as i64),
+        ("FMA3", cpu::AV_CPU_FLAG_FMA3 as i64),
+        ("BMI1", cpu::AV_CPU_FLAG_BMI1 as i64),
+        ("BMI2", cpu::AV_CPU_FLAG_BMI2 as i64),
+        ("AVX512", cpu::AV_CPU_FLAG_AVX512 as i64),
+        ("AVX512ICL", cpu::AV_CPU_FLAG_AVX512ICL as i64),
+        ("AVXVNNI", cpu::AV_CPU_FLAG_AVXVNNI as i64),
+        ("SLOW_GATHER", cpu::AV_CPU_FLAG_SLOW_GATHER as i64),
+        ("ALTIVEC", cpu::AV_CPU_FLAG_ALTIVEC as i64),
+        ("VSX", cpu::AV_CPU_FLAG_VSX as i64),
+        ("POWER8", cpu::AV_CPU_FLAG_POWER8 as i64),
+        ("ARMV5TE", cpu::AV_CPU_FLAG_ARMV5TE as i64),
+        ("ARMV6", cpu::AV_CPU_FLAG_ARMV6 as i64),
+        ("ARMV6T2", cpu::AV_CPU_FLAG_ARMV6T2 as i64),
+        ("VFP", cpu::AV_CPU_FLAG_VFP as i64),
+        ("VFPV3", cpu::AV_CPU_FLAG_VFPV3 as i64),
+        ("NEON", cpu::AV_CPU_FLAG_NEON as i64),
+        ("ARMV8", cpu::AV_CPU_FLAG_ARMV8 as i64),
+        ("VFP_VM", cpu::AV_CPU_FLAG_VFP_VM as i64),
+        ("DOTPROD", cpu::AV_CPU_FLAG_DOTPROD as i64),
+        ("I8MM", cpu::AV_CPU_FLAG_I8MM as i64),
+        ("SVE", cpu::AV_CPU_FLAG_SVE as i64),
+        ("SVE2", cpu::AV_CPU_FLAG_SVE2 as i64),
+        ("SME", cpu::AV_CPU_FLAG_SME as i64),
+        ("ARM_CRC", cpu::AV_CPU_FLAG_ARM_CRC as i64),
+        ("SME2", cpu::AV_CPU_FLAG_SME2 as i64),
+        ("SME_I16I64", cpu::AV_CPU_FLAG_SME_I16I64 as i64),
+        ("SETEND", cpu::AV_CPU_FLAG_SETEND as i64),
+        ("PMULL", cpu::AV_CPU_FLAG_PMULL as i64),
+        ("EOR3", cpu::AV_CPU_FLAG_EOR3 as i64),
+        ("ARM_AES", cpu::AV_CPU_FLAG_ARM_AES as i64),
+        ("MMI", cpu::AV_CPU_FLAG_MMI as i64),
+        ("MSA", cpu::AV_CPU_FLAG_MSA as i64),
+        ("LSX", cpu::AV_CPU_FLAG_LSX as i64),
+        ("LASX", cpu::AV_CPU_FLAG_LASX as i64),
+        ("RVI", cpu::AV_CPU_FLAG_RVI as i64),
+        ("RVV_I32", cpu::AV_CPU_FLAG_RVV_I32 as i64),
+        ("RVV_F32", cpu::AV_CPU_FLAG_RVV_F32 as i64),
+        ("RVV_I64", cpu::AV_CPU_FLAG_RVV_I64 as i64),
+        ("RVV_F64", cpu::AV_CPU_FLAG_RVV_F64 as i64),
+        ("RVB_BASIC", cpu::AV_CPU_FLAG_RVB_BASIC as i64),
+        ("RV_ZVBB", cpu::AV_CPU_FLAG_RV_ZVBB as i64),
+        ("RV_MISALIGNED", cpu::AV_CPU_FLAG_RV_MISALIGNED as i64),
+        ("RVB", cpu::AV_CPU_FLAG_RVB as i64),
+        ("SIMD128", cpu::AV_CPU_FLAG_SIMD128 as i64),
+    ];
+
+    recorded.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(recorded, expected);
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[test]
+fn x86_cpu_ext_predicates_match_the_compiled_original() {
+    use ffmpeg_rust_avutil::x86::cpu as x;
+
+    type Predicate = (&'static str, fn(i32) -> bool);
+    let predicates: &[Predicate] = &[
+        ("X86_MMX", x::x86_mmx),
+        ("X86_MMXEXT", x::x86_mmxext),
+        ("X86_SSE", x::x86_sse),
+        ("X86_SSE2", x::x86_sse2),
+        ("X86_SSE2_FAST", x::x86_sse2_fast),
+        ("X86_SSE2_SLOW", x::x86_sse2_slow),
+        ("X86_SSE3", x::x86_sse3),
+        ("X86_SSE3_FAST", x::x86_sse3_fast),
+        ("X86_SSE3_SLOW", x::x86_sse3_slow),
+        ("X86_SSSE3", x::x86_ssse3),
+        ("X86_SSSE3_FAST", x::x86_ssse3_fast),
+        ("X86_SSSE3_SLOW", x::x86_ssse3_slow),
+        ("X86_SSE4", x::x86_sse4),
+        ("X86_SSE42", x::x86_sse42),
+        ("X86_AVX", x::x86_avx),
+        ("X86_AVX_FAST", x::x86_avx_fast),
+        ("X86_AVX_SLOW", x::x86_avx_slow),
+        ("X86_XOP", x::x86_xop),
+        ("X86_FMA3", x::x86_fma3),
+        ("X86_FMA4", x::x86_fma4),
+        ("X86_AVX2", x::x86_avx2),
+        ("X86_AESNI", x::x86_aesni),
+        ("X86_CLMUL", x::x86_clmul),
+        ("X86_AVX512", x::x86_avx512),
+        ("X86_AVXVNNI", x::x86_avxvnni),
+        ("EXTERNAL_MMX", x::external_mmx),
+        ("EXTERNAL_MMXEXT", x::external_mmxext),
+        ("EXTERNAL_SSE", x::external_sse),
+        ("EXTERNAL_SSE2", x::external_sse2),
+        ("EXTERNAL_SSE2_FAST", x::external_sse2_fast),
+        ("EXTERNAL_SSE2_SLOW", x::external_sse2_slow),
+        ("EXTERNAL_SSE3", x::external_sse3),
+        ("EXTERNAL_SSE3_FAST", x::external_sse3_fast),
+        ("EXTERNAL_SSE3_SLOW", x::external_sse3_slow),
+        ("EXTERNAL_SSSE3", x::external_ssse3),
+        ("EXTERNAL_SSSE3_FAST", x::external_ssse3_fast),
+        ("EXTERNAL_SSSE3_SLOW", x::external_ssse3_slow),
+        ("EXTERNAL_SSE4", x::external_sse4),
+        ("EXTERNAL_SSE42", x::external_sse42),
+        ("EXTERNAL_AVX", x::external_avx),
+        ("EXTERNAL_AVX_FAST", x::external_avx_fast),
+        ("EXTERNAL_AVX_SLOW", x::external_avx_slow),
+        ("EXTERNAL_XOP", x::external_xop),
+        ("EXTERNAL_FMA3", x::external_fma3),
+        ("EXTERNAL_FMA3_FAST", x::external_fma3_fast),
+        ("EXTERNAL_FMA3_SLOW", x::external_fma3_slow),
+        ("EXTERNAL_FMA4", x::external_fma4),
+        ("EXTERNAL_AVX2", x::external_avx2),
+        ("EXTERNAL_AVX2_FAST", x::external_avx2_fast),
+        ("EXTERNAL_AVX2_SLOW", x::external_avx2_slow),
+        ("EXTERNAL_AESNI", x::external_aesni),
+        ("EXTERNAL_CLMUL", x::external_clmul),
+        ("EXTERNAL_AVX512", x::external_avx512),
+        ("EXTERNAL_AVX512ICL", x::external_avx512icl),
+        ("EXTERNAL_AVXVNNI", x::external_avxvnni),
+        ("INLINE_MMX", x::inline_mmx),
+        ("INLINE_MMXEXT", x::inline_mmxext),
+        ("INLINE_SSE", x::inline_sse),
+        ("INLINE_SSE2", x::inline_sse2),
+        ("INLINE_SSE2_FAST", x::inline_sse2_fast),
+        ("INLINE_SSE2_SLOW", x::inline_sse2_slow),
+        ("INLINE_SSE3", x::inline_sse3),
+        ("INLINE_SSE3_FAST", x::inline_sse3_fast),
+        ("INLINE_SSE3_SLOW", x::inline_sse3_slow),
+        ("INLINE_SSSE3", x::inline_ssse3),
+        ("INLINE_SSSE3_FAST", x::inline_ssse3_fast),
+        ("INLINE_SSSE3_SLOW", x::inline_ssse3_slow),
+        ("INLINE_SSE4", x::inline_sse4),
+        ("INLINE_SSE42", x::inline_sse42),
+        ("INLINE_AVX", x::inline_avx),
+        ("INLINE_AVX_FAST", x::inline_avx_fast),
+        ("INLINE_AVX_SLOW", x::inline_avx_slow),
+        ("INLINE_XOP", x::inline_xop),
+        ("INLINE_FMA3", x::inline_fma3),
+        ("INLINE_FMA4", x::inline_fma4),
+        ("INLINE_AVX2", x::inline_avx2),
+        ("INLINE_AESNI", x::inline_aesni),
+    ];
+
+    let lines = cases("x86ext");
+    assert!(!lines.is_empty(), "no x86ext records in the reference file");
+
+    let mut covered: Vec<&str> = lines.iter().map(|fields| fields[0]).collect();
+    covered.sort_unstable();
+    covered.dedup();
+    assert_eq!(
+        covered.len(),
+        predicates.len(),
+        "the reference must cover every predicate"
+    );
+
+    for fields in lines {
+        let name = fields[0];
+        let flags = u32::from_str_radix(fields[1], 16).unwrap() as i32;
+        let expected = fields[2] == "1";
+        let predicate = predicates
+            .iter()
+            .find_map(|&(candidate, predicate)| (candidate == name).then_some(predicate))
+            .unwrap_or_else(|| panic!("unknown predicate in the reference file: {name}"));
+        assert_eq!(predicate(flags), expected, "{name} with flags {flags:#x}");
+    }
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[test]
+fn cpu_caps_parsing_matches_the_compiled_original() {
+    let lines = cases("caps");
+    assert!(
+        !lines.is_empty(),
+        "no cpu caps records in the reference file"
+    );
+
+    for fields in lines {
+        // The driver prints the empty input as `""` so the line keeps three
+        // fields.
+        let input = if fields[0] == "\"\"" { "" } else { fields[0] };
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_flags = u32::from_str_radix(fields[2], 16).unwrap();
+
+        let mut flags = 0;
+        let ret = cpu::parse_cpu_caps(&mut flags, input);
+        assert_eq!(ret, expected_ret, "{input:?}: return value");
+        assert_eq!(flags, expected_flags, "{input:?}: flags");
+    }
+}
+
+/// Parse the `a b` fields of a rational record.
+fn rational_fields(fields: &[&str], offset: usize) -> rational::Rational {
+    rational::make_q(
+        fields[offset].parse().unwrap(),
+        fields[offset + 1].parse().unwrap(),
+    )
+}
+
+#[test]
+fn intmath_matches_the_compiled_original() {
+    for fields in cases("log2") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(intmath::av_log2(value), expected, "av_log2({value:#x})");
+    }
+
+    for fields in cases("log2_16") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            intmath::av_log2_16bit(value),
+            expected,
+            "av_log2_16bit({value:#x})"
+        );
+    }
+
+    for fields in cases("clz") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: u32 = fields[1].parse().unwrap();
+        assert_eq!(intmath::ff_clz(value), expected, "ff_clz({value:#x})");
+    }
+
+    for fields in cases("ctz") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            intmath::ff_ctz(value as i32),
+            expected,
+            "ff_ctz({value:#x})"
+        );
+    }
+
+    for fields in cases("ctzll") {
+        let value = u64::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            intmath::ff_ctzll(value as i64),
+            expected,
+            "ff_ctzll({value:#x})"
+        );
+    }
+
+    for fields in cases("parity") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(intmath::av_parity(value), expected, "av_parity({value:#x})");
+    }
+}
+
+#[test]
+fn common_integer_helpers_match_the_compiled_original() {
+    for fields in cases("clip") {
+        let a: i32 = fields[0].parse().unwrap();
+        let amin: i32 = fields[1].parse().unwrap();
+        let amax: i32 = fields[2].parse().unwrap();
+        let expected: i32 = fields[3].parse().unwrap();
+        assert_eq!(
+            common::av_clip(a, amin, amax),
+            expected,
+            "av_clip({a}, {amin}, {amax})"
+        );
+    }
+
+    for fields in cases("clip64") {
+        let a: i64 = fields[0].parse().unwrap();
+        let amin: i64 = fields[1].parse().unwrap();
+        let amax: i64 = fields[2].parse().unwrap();
+        let expected: i64 = fields[3].parse().unwrap();
+        assert_eq!(
+            common::av_clip64(a, amin, amax),
+            expected,
+            "av_clip64({a}, {amin}, {amax})"
+        );
+    }
+
+    for fields in cases("clipu8") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: u8 = fields[1].parse().unwrap();
+        assert_eq!(common::av_clip_uint8(a), expected, "av_clip_uint8({a})");
+    }
+    for fields in cases("clipi8") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: i8 = fields[1].parse().unwrap();
+        assert_eq!(common::av_clip_int8(a), expected, "av_clip_int8({a})");
+    }
+    for fields in cases("clipu16") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: u16 = fields[1].parse().unwrap();
+        assert_eq!(common::av_clip_uint16(a), expected, "av_clip_uint16({a})");
+    }
+    for fields in cases("clipi16") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: i16 = fields[1].parse().unwrap();
+        assert_eq!(common::av_clip_int16(a), expected, "av_clip_int16({a})");
+    }
+    for fields in cases("clipl") {
+        let a: i64 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(common::av_clipl_int32(a), expected, "av_clipl_int32({a})");
+    }
+    for fields in cases("clipintp2") {
+        let a: i32 = fields[0].parse().unwrap();
+        let p: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_clip_intp2(a, p),
+            expected,
+            "av_clip_intp2({a}, {p})"
+        );
+    }
+    for fields in cases("clipuintp2") {
+        let a: i32 = fields[0].parse().unwrap();
+        let p: i32 = fields[1].parse().unwrap();
+        let expected: u32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_clip_uintp2(a, p),
+            expected,
+            "av_clip_uintp2({a}, {p})"
+        );
+    }
+    for fields in cases("zeroextend") {
+        let a = u32::from_str_radix(fields[0], 16).unwrap();
+        let p: u32 = fields[1].parse().unwrap();
+        let expected = u32::from_str_radix(fields[2], 16).unwrap();
+        assert_eq!(
+            common::av_zero_extend(a, p),
+            expected,
+            "av_zero_extend({a:#x}, {p})"
+        );
+    }
+
+    for fields in cases("satadd32") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_add32(a, b),
+            expected,
+            "av_sat_add32({a}, {b})"
+        );
+    }
+    for fields in cases("satsub32") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_sub32(a, b),
+            expected,
+            "av_sat_sub32({a}, {b})"
+        );
+    }
+    for fields in cases("satdadd32") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_dadd32(a, b),
+            expected,
+            "av_sat_dadd32({a}, {b})"
+        );
+    }
+    for fields in cases("satdsub32") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_dsub32(a, b),
+            expected,
+            "av_sat_dsub32({a}, {b})"
+        );
+    }
+    for fields in cases("satadd64") {
+        let a: i64 = fields[0].parse().unwrap();
+        let b: i64 = fields[1].parse().unwrap();
+        let expected: i64 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_add64(a, b),
+            expected,
+            "av_sat_add64({a}, {b})"
+        );
+    }
+    for fields in cases("satsub64") {
+        let a: i64 = fields[0].parse().unwrap();
+        let b: i64 = fields[1].parse().unwrap();
+        let expected: i64 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_sat_sub64(a, b),
+            expected,
+            "av_sat_sub64({a}, {b})"
+        );
+    }
+
+    for fields in cases("ceillog2") {
+        let value: i32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            common::av_ceil_log2(value),
+            expected,
+            "av_ceil_log2({value})"
+        );
+    }
+    for fields in cases("popcount") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            common::av_popcount(value),
+            expected,
+            "av_popcount({value:#x})"
+        );
+    }
+    for fields in cases("popcount64") {
+        let value = u64::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            common::av_popcount64(value),
+            expected,
+            "av_popcount64({value:#x})"
+        );
+    }
+    for fields in cases("parity32") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(common::av_parity(value), expected, "av_parity({value:#x})");
+    }
+
+    for fields in cases("rshift") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(common::rshift(a, b), expected, "rshift({a}, {b})");
+    }
+    for fields in cases("roundeddiv") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(common::rounded_div(a, b), expected, "rounded_div({a}, {b})");
+    }
+    for fields in cases("ceilrshift") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            common::av_ceil_rshift(a, b),
+            expected,
+            "av_ceil_rshift({a}, {b})"
+        );
+    }
+    for fields in cases("ffudiv") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(common::ffudiv(a, b), expected, "ffudiv({a}, {b})");
+    }
+    for fields in cases("ffumod") {
+        let a: i32 = fields[0].parse().unwrap();
+        let b: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(common::ffumod(a, b), expected, "ffumod({a}, {b})");
+    }
+
+    for fields in cases("ffabs") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(common::ffabs(a), expected, "ffabs({a})");
+    }
+    for fields in cases("ffsign") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(common::ffsign(a), expected, "ffsign({a})");
+    }
+    for fields in cases("ffnabs") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(common::ffnabs(a), expected, "ffnabs({a})");
+    }
+    for fields in cases("ffabsu") {
+        let a: i32 = fields[0].parse().unwrap();
+        let expected: u32 = fields[1].parse().unwrap();
+        assert_eq!(common::ffabsu(a), expected, "ffabsu({a})");
+    }
+    for fields in cases("ffabs64u") {
+        let a: i64 = fields[0].parse().unwrap();
+        let expected: u64 = fields[1].parse().unwrap();
+        assert_eq!(common::ffabs64u(a), expected, "ffabs64u({a})");
+    }
+}
+
+#[test]
+fn common_float_and_utf_helpers_match_the_compiled_original() {
+    for fields in cases("clipf") {
+        let a = f32::from_bits(u32::from_str_radix(fields[0], 16).unwrap());
+        let amin = f32::from_bits(u32::from_str_radix(fields[1], 16).unwrap());
+        let amax = f32::from_bits(u32::from_str_radix(fields[2], 16).unwrap());
+        let expected = u32::from_str_radix(fields[3], 16).unwrap();
+        assert_eq!(
+            common::av_clipf(a, amin, amax).to_bits(),
+            expected,
+            "av_clipf({a}, {amin}, {amax})"
+        );
+    }
+
+    for fields in cases("clipd") {
+        let a = f64::from_bits(u64::from_str_radix(fields[0], 16).unwrap());
+        let amin = f64::from_bits(u64::from_str_radix(fields[1], 16).unwrap());
+        let amax = f64::from_bits(u64::from_str_radix(fields[2], 16).unwrap());
+        let expected = u64::from_str_radix(fields[3], 16).unwrap();
+        assert_eq!(
+            common::av_clipd(a, amin, amax).to_bits(),
+            expected,
+            "av_clipd({a}, {amin}, {amax})"
+        );
+    }
+
+    for fields in cases("utf8") {
+        let input = hex_decode(fields[0]);
+        let mut remaining = &input[..];
+        let result = common::get_utf8(&mut remaining);
+        let expected_ok = fields[1] == "1";
+        let expected_pos: usize = fields[2].parse().unwrap();
+        assert_eq!(result.is_some(), expected_ok, "validity of {}", fields[0]);
+        assert_eq!(
+            input.len() - remaining.len(),
+            expected_pos,
+            "consumed bytes of {}",
+            fields[0]
+        );
+        if let Some(value) = result {
+            assert_eq!(
+                value,
+                u32::from_str_radix(fields[3], 16).unwrap(),
+                "value of {}",
+                fields[0]
+            );
+        }
+    }
+
+    for fields in cases("utf16") {
+        let count: usize = fields[0].parse().unwrap();
+        let words: Vec<u16> = fields[1..=count]
+            .iter()
+            .map(|word| u16::from_str_radix(word, 16).unwrap())
+            .collect();
+        let expected_ok = fields[count + 1] == "1";
+        let expected_pos: usize = fields[count + 2].parse().unwrap();
+        let mut remaining = &words[..];
+        let result = common::get_utf16(&mut remaining);
+        assert_eq!(result.is_some(), expected_ok, "validity of {words:?}");
+        assert_eq!(
+            words.len() - remaining.len(),
+            expected_pos,
+            "consumed words of {words:?}"
+        );
+        if let Some(value) = result {
+            assert_eq!(
+                value,
+                u32::from_str_radix(fields[count + 3], 16).unwrap(),
+                "value of {words:?}"
+            );
+        }
+    }
+
+    for fields in cases("pututf8") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected_len: usize = fields[1].parse().unwrap();
+        let mut out = Vec::new();
+        common::put_utf8(value, |byte| out.push(byte));
+        assert_eq!(out.len(), expected_len, "encoded length of {value:#x}");
+        assert_eq!(hex_encode(&out), fields[2], "encoding of {value:#x}");
+    }
+
+    for fields in cases("pututf16") {
+        let value = u32::from_str_radix(fields[0], 16).unwrap();
+        let expected_len: usize = fields[1].parse().unwrap();
+        let mut out = Vec::new();
+        common::put_utf16(value, |word| out.push(word));
+        assert_eq!(out.len(), expected_len, "encoded length of {value:#x}");
+        let actual: Vec<String> = out.iter().map(|word| format!("{word:04x}")).collect();
+        assert_eq!(
+            actual.join(" "),
+            fields[2..].join(" "),
+            "encoding of {value:#x}"
+        );
+    }
+}
+
+#[test]
+fn error_strings_match_the_compiled_original() {
+    let lines = cases("err");
+    assert!(
+        !lines.is_empty(),
+        "no error string records in the reference file"
+    );
+
+    for fields in lines {
+        let errnum: i32 = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected = fields[3];
+
+        // The driver fills the rest of the buffer with 0xAA, so the comparison
+        // covers the bytes the original leaves untouched as well.
+        let mut buf = [0xAAu8; 64];
+        let ret = ffmpeg_rust_avutil::error::av_strerror(errnum, &mut buf[..size]);
+        assert_eq!(ret, expected_ret, "av_strerror({errnum}, size {size})");
+        assert_eq!(
+            hex_encode(&buf),
+            expected,
+            "av_strerror({errnum}, size {size}) buffer"
+        );
+    }
+}
+
+#[test]
+fn gcd_matches_the_compiled_original() {
+    let lines = cases("gcd");
+    assert!(!lines.is_empty(), "no gcd records in the reference file");
+
+    for fields in lines {
+        let a: i64 = fields[0].parse().unwrap();
+        let b: i64 = fields[1].parse().unwrap();
+        let expected: i64 = fields[2].parse().unwrap();
+        assert_eq!(mathematics::gcd(a, b), expected, "gcd({a}, {b})");
+    }
+}
+
+#[test]
+fn rescaling_matches_the_compiled_original() {
+    let lines = cases("rescale");
+    assert!(
+        !lines.is_empty(),
+        "no rescale records in the reference file"
+    );
+
+    for fields in lines {
+        let a: i64 = fields[0].parse().unwrap();
+        let b: i64 = fields[1].parse().unwrap();
+        let c: i64 = fields[2].parse().unwrap();
+        let rnd: i32 = fields[3].parse().unwrap();
+        let expected: i64 = fields[4].parse().unwrap();
+        assert_eq!(
+            mathematics::rescale_rnd(a, b, c, rnd),
+            expected,
+            "rescale_rnd({a}, {b}, {c}, {rnd})"
+        );
+    }
+
+    for fields in cases("rescaleq") {
+        let a: i64 = fields[0].parse().unwrap();
+        let bq = rational_fields(&fields, 1);
+        let cq = rational_fields(&fields, 3);
+        let rnd: i32 = fields[5].parse().unwrap();
+        let expected: i64 = fields[6].parse().unwrap();
+        assert_eq!(
+            mathematics::rescale_q_rnd(a, bq, cq, rnd),
+            expected,
+            "rescale_q_rnd({a}, {bq:?}, {cq:?}, {rnd})"
+        );
+    }
+}
+
+#[test]
+fn reduce_and_rational_arithmetic_match_the_compiled_original() {
+    let lines = cases("reduce");
+    assert!(!lines.is_empty(), "no reduce records in the reference file");
+
+    for fields in lines {
+        let num: i64 = fields[0].parse().unwrap();
+        let den: i64 = fields[1].parse().unwrap();
+        let max: i64 = fields[2].parse().unwrap();
+        let expected_exact = fields[3] == "1";
+        let expected_num: i32 = fields[4].parse().unwrap();
+        let expected_den: i32 = fields[5].parse().unwrap();
+
+        let mut result_num = 0;
+        let mut result_den = 0;
+        let exact = rational::reduce(&mut result_num, &mut result_den, num, den, max);
+        assert_eq!(exact, expected_exact, "reduce({num}, {den}, {max}) exact");
+        assert_eq!(
+            (result_num, result_den),
+            (expected_num, expected_den),
+            "reduce({num}, {den}, {max})"
+        );
+    }
+
+    for fields in cases("qop") {
+        let a = rational_fields(&fields, 1);
+        let b = rational_fields(&fields, 3);
+        let expected_num: i32 = fields[5].parse().unwrap();
+        let expected_den: i32 = fields[6].parse().unwrap();
+        let result = match fields[0] {
+            "mul" => rational::mul_q(a, b),
+            "div" => rational::div_q(a, b),
+            "add" => rational::add_q(a, b),
+            "sub" => rational::sub_q(a, b),
+            other => panic!("unknown rational operation: {other}"),
+        };
+        assert_eq!(
+            (result.num, result.den),
+            (expected_num, expected_den),
+            "{} of {a:?} and {b:?}",
+            fields[0]
+        );
+    }
+
+    for fields in cases("cmpq") {
+        let a = rational_fields(&fields, 0);
+        let b = rational_fields(&fields, 2);
+        let expected: i32 = fields[4].parse().unwrap();
+        assert_eq!(rational::cmp_q(a, b), expected, "cmp_q({a:?}, {b:?})");
+    }
+
+    for fields in cases("q2d") {
+        let a = rational_fields(&fields, 0);
+        let expected = u64::from_str_radix(fields[2], 16).unwrap();
+        assert_eq!(rational::q2d(a).to_bits(), expected, "q2d({a:?})");
+    }
+}
+
+#[test]
+fn double_to_rational_matches_the_compiled_original() {
+    let lines = cases("d2q");
+    assert!(!lines.is_empty(), "no d2q records in the reference file");
+
+    for fields in lines {
+        let value = f64::from_bits(u64::from_str_radix(fields[0], 16).unwrap());
+        let max: i32 = fields[1].parse().unwrap();
+        let expected_num: i32 = fields[2].parse().unwrap();
+        let expected_den: i32 = fields[3].parse().unwrap();
+        let result = rational::d2q(value, max);
+        assert_eq!(
+            (result.num, result.den),
+            (expected_num, expected_den),
+            "d2q({value:e}, {max})"
+        );
+    }
+}
+
+#[test]
+fn nearest_rationals_match_the_compiled_original() {
+    for fields in cases("nearer") {
+        let q = rational_fields(&fields, 0);
+        let q1 = rational_fields(&fields, 2);
+        let q2 = rational_fields(&fields, 4);
+        let expected: i32 = fields[6].parse().unwrap();
+        assert_eq!(
+            rational::nearer_q(q, q1, q2),
+            expected,
+            "nearer_q({q:?}, {q1:?}, {q2:?})"
+        );
+    }
+
+    for fields in cases("nearest") {
+        let name = fields[0];
+        let q = rational_fields(&fields, 1);
+        let expected: usize = fields[3].parse().unwrap();
+        let list = nearest_list(name);
+        assert_eq!(
+            rational::find_nearest_q_idx(q, &list),
+            expected,
+            "find_nearest_q_idx({q:?}) in {name}"
+        );
+    }
+}
+
+/// The lists `nearest_cases` in the reference driver uses, in order.
+fn nearest_list(name: &str) -> Vec<rational::Rational> {
+    let q = rational::make_q;
+    match name {
+        "thirds" => vec![q(1, 2), q(2, 5), q(3, 7), q(5, 12), q(0, 0)],
+        "fps" => vec![q(24, 1), q(25, 1), q(30000, 1001), q(24000, 1001), q(0, 0)],
+        "zeros" => vec![q(-1, 2), q(0, 1), q(1, 2), q(0, 0)],
+        "tie" => vec![q(1, 3), q(2, 3), q(0, 0)],
+        other => panic!("unknown nearest list: {other}"),
+    }
+}
+
+#[test]
+fn integer_float_and_gcd_q_match_the_compiled_original() {
+    for fields in cases("q2intfloat") {
+        let q = rational_fields(&fields, 0);
+        let expected = u32::from_str_radix(fields[2], 16).unwrap();
+        assert_eq!(rational::q2intfloat(q), expected, "q2intfloat({q:?})");
+    }
+
+    for fields in cases("gcdq") {
+        let a = rational_fields(&fields, 0);
+        let b = rational_fields(&fields, 2);
+        let max_den: i32 = fields[4].parse().unwrap();
+        let def = rational_fields(&fields, 5);
+        let expected = rational_fields(&fields, 7);
+        let result = rational::gcd_q(a, b, max_den, def);
+        assert_eq!(
+            (result.num, result.den),
+            (expected.num, expected.den),
+            "gcd_q({a:?}, {b:?}, {max_den}, {def:?})"
+        );
+    }
+}
+
+#[test]
+fn timestamp_comparison_matches_the_compiled_original() {
+    for fields in cases("comparets") {
+        let ts_a: i64 = fields[0].parse().unwrap();
+        let tb_a = rational_fields(&fields, 1);
+        let ts_b: i64 = fields[3].parse().unwrap();
+        let tb_b = rational_fields(&fields, 4);
+        let expected: i32 = fields[6].parse().unwrap();
+        assert_eq!(
+            mathematics::compare_ts(ts_a, tb_a, ts_b, tb_b),
+            expected,
+            "compare_ts({ts_a}, {tb_a:?}, {ts_b}, {tb_b:?})"
+        );
+    }
+
+    for fields in cases("comparemod") {
+        let a = u64::from_str_radix(fields[0], 16).unwrap();
+        let b = u64::from_str_radix(fields[1], 16).unwrap();
+        let mod_ = u64::from_str_radix(fields[2], 16).unwrap();
+        let expected: i64 = fields[3].parse().unwrap();
+        assert_eq!(
+            mathematics::compare_mod(a, b, mod_),
+            expected,
+            "compare_mod({a:#x}, {b:#x}, {mod_:#x})"
+        );
+    }
+}
+
+/// The stateful runs `delta_sequence()` records, keyed by name.
+fn delta_config(
+    name: &str,
+) -> (
+    rational::Rational,
+    rational::Rational,
+    rational::Rational,
+    i64,
+) {
+    let q = rational::make_q;
+    match name {
+        "audio" => (
+            q(1, 48000),
+            q(1, 48000),
+            q(1, 1000),
+            mathematics::AV_NOPTS_VALUE,
+        ),
+        "audio0" => (q(1, 48000), q(1, 48000), q(1, 1000), 0),
+        "same" => (
+            q(1, 1000),
+            q(1, 1000),
+            q(1, 1000),
+            mathematics::AV_NOPTS_VALUE,
+        ),
+        "coarse" => (
+            q(1, 100),
+            q(1, 1000),
+            q(1, 1000),
+            mathematics::AV_NOPTS_VALUE,
+        ),
+        "video" => (
+            q(1001, 30000),
+            q(1, 90000),
+            q(1, 90000),
+            mathematics::AV_NOPTS_VALUE,
+        ),
+        other => panic!("unknown av_rescale_delta case: {other}"),
+    }
+}
+
+#[test]
+fn rescale_delta_matches_the_compiled_original() {
+    let steps: [(i64, i32); 5] = [(0, 480), (480, 480), (960, 441), (1401, 480), (1881, 960)];
+    let mut last_by_name: std::collections::HashMap<&str, i64> = std::collections::HashMap::new();
+
+    for fields in cases("delta") {
+        let name = fields[0];
+        let index: usize = fields[1].parse().unwrap();
+        let ts: i64 = fields[2].parse().unwrap();
+        let duration: i32 = fields[3].parse().unwrap();
+        let expected_out: i64 = fields[4].parse().unwrap();
+        let expected_last: i64 = fields[5].parse().unwrap();
+
+        let (in_tb, fs_tb, out_tb, first_last) = delta_config(name);
+        let last = last_by_name.entry(name).or_insert(first_last);
+
+        let (expected_ts, expected_duration) = steps[index];
+        assert_eq!((ts, duration), (expected_ts, expected_duration));
+
+        let out = mathematics::rescale_delta(in_tb, ts, fs_tb, duration, last, out_tb);
+        assert_eq!(out, expected_out, "av_rescale_delta {name} step {index}");
+        assert_eq!(*last, expected_last, "av_rescale_delta {name} state");
+    }
+}
+
+#[test]
+fn add_stable_and_bessel_match_the_compiled_original() {
+    for fields in cases("addstable") {
+        let ts_tb = rational_fields(&fields, 0);
+        let ts: i64 = fields[2].parse().unwrap();
+        let inc_tb = rational_fields(&fields, 3);
+        let inc: i64 = fields[5].parse().unwrap();
+        let expected: i64 = fields[6].parse().unwrap();
+        assert_eq!(
+            mathematics::add_stable(ts_tb, ts, inc_tb, inc),
+            expected,
+            "add_stable({ts_tb:?}, {ts}, {inc_tb:?}, {inc})"
+        );
+    }
+
+    let lines = cases("bessel");
+    assert!(!lines.is_empty(), "no bessel records in the reference file");
+    for fields in lines {
+        let input = f64::from_bits(u64::from_str_radix(fields[0], 16).unwrap());
+        let expected = u64::from_str_radix(fields[1], 16).unwrap();
+        assert_eq!(
+            mathematics::bessel_i0(input).to_bits(),
+            expected,
+            "bessel_i0({input:e})"
+        );
+    }
+}
