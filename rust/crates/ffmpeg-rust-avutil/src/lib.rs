@@ -6,8 +6,16 @@
 //!
 //! Only modules whose behavior has actually been ported are declared here.
 
+pub mod adler32;
+pub mod base64;
+pub mod common;
 pub mod cpu;
+pub mod crc;
+pub mod error;
+pub mod intmath;
 pub mod lls;
+pub mod mathematics;
+pub mod rational;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
 /// targets. The assembly itself needs a selection file, which the build
