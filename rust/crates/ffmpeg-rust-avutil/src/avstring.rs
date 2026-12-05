@@ -399,24 +399,31 @@ pub fn av_dirname(path: &mut [u8]) -> &[u8] {
 
 /// `av_match_name()`: match `name` against a comma-separated list of names.
 ///
-/// A leading `-` negates an entry, and `ALL` matches every name.
+/// A leading `-` negates an entry, and `ALL` matches every name. The original
+/// compares `name` with the list from the entry's start over
+/// `max(entry length, name length)` bytes, so a name long enough can span
+/// separators: `"a,b"` matches the list `"a,b"`.
 #[must_use]
 pub fn av_match_name(name: &[u8], names: &[u8]) -> bool {
     let name = cstr(name);
     let names = cstr(names);
-    if names.is_empty() {
-        return false;
-    }
+    let mut pos = 0;
+    while pos < names.len() {
+        let negate = names[pos] == b'-';
+        let start = pos + usize::from(negate);
+        let comma = names[pos..].iter().position(|&byte| byte == b',');
+        let end = comma.map_or(names.len(), |comma| pos + comma);
 
-    for raw in names.split(|&byte| byte == b',') {
-        let (negated, entry) = match raw.strip_prefix(b"-") {
-            Some(entry) => (true, entry),
-            None => (false, raw),
-        };
-        // The original's length argument makes its comparison an equality
-        // test, and its `"ALL"` check is case-sensitive and exact.
-        if name.eq_ignore_ascii_case(entry) || entry == b"ALL" {
-            return !negated;
+        // The tail, not the entry alone: the comparison length is at least the
+        // name's length and may read past this entry's comma.
+        let len = (end - start).max(name.len());
+        if av_strncasecmp(name, &names[start..], len) == 0 || &names[start..end] == b"ALL" {
+            return !negate;
+        }
+
+        pos = end;
+        if comma.is_some() {
+            pos += 1;
         }
     }
     false
@@ -753,6 +760,14 @@ mod tests {
         assert!(!av_match_name(b"H264", b"MPEG4,HEVC"));
         assert!(!av_match_name(b"H264", b""));
         assert!(av_match_name(b"h264", b"mpeg4,H264,hevc"));
+
+        // The comparison runs over the list tail, so a name can span commas.
+        assert!(av_match_name(b"a,b", b"a,b"));
+        assert!(av_match_name(b"b,c", b"a,b,c"));
+        assert!(av_match_name(b"a,b", b"a,bc"));
+        assert!(!av_match_name(b"a,b", b"-a,b"));
+        // An entry longer than the name still does not match.
+        assert!(!av_match_name(b"a", b"ab"));
     }
 
     #[test]

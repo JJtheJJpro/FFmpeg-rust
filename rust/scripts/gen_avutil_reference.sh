@@ -979,6 +979,9 @@ static void avstring_records(void)
         { "H265", "-H264,ALL" }, { "H264", "MPEG4,HEVC" },
         { "H264", "" }, { "h264", "mpeg4,H264,hevc" },
         { "h264", "h263,h264" },
+        { "a,b", "a,b" }, { "b,c", "a,b,c" },
+        { "a,b", "a,bc" }, { "a,b", "-a,b" },
+        { "a", "ab" },
     };
     static const struct { const char *path, *component; } append_cases[] = {
         { "a", "b" }, { "a/", "b" }, { "a", "/b" }, { "a/", "/b" },
