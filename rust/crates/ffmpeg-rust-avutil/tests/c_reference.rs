@@ -11,7 +11,7 @@
 use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
-use ffmpeg_rust_avutil::{adler32, base64, common, crc, intmath, mathematics, rational};
+use ffmpeg_rust_avutil::{adler32, avstring, base64, common, crc, intmath, mathematics, rational};
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
 
@@ -33,6 +33,25 @@ fn cases(kind: &'static str) -> Vec<Vec<&'static str>> {
             (parts.next()? == kind).then(|| parts.collect())
         })
         .collect()
+}
+
+/// A hex field where `-` stands for the empty string.
+fn hex_field(text: &str) -> Vec<u8> {
+    if text == "-" {
+        Vec::new()
+    } else {
+        hex_decode(text)
+    }
+}
+
+/// A field the driver writes as `n` for a NULL pointer, `-` for an empty
+/// string, and hex otherwise.
+fn nullable_field(text: &str) -> Option<Vec<u8>> {
+    if text == "n" {
+        None
+    } else {
+        Some(hex_field(text))
+    }
 }
 
 fn hex_decode(text: &str) -> Vec<u8> {
@@ -1192,5 +1211,317 @@ fn add_stable_and_bessel_match_the_compiled_original() {
             expected,
             "bessel_i0({input:e})"
         );
+    }
+}
+
+#[test]
+fn avstring_prefixes_and_searches_match_the_compiled_original() {
+    for fields in cases("strstart") {
+        let s = hex_field(fields[0]);
+        let prefix = hex_field(fields[1]);
+        let expected = (fields[2] == "1").then(|| hex_field(fields[3]));
+        assert_eq!(
+            avstring::av_strstart(&s, &prefix).map(<[u8]>::to_vec),
+            expected,
+            "strstart({s:?}, {prefix:?})"
+        );
+    }
+
+    for fields in cases("stristart") {
+        let s = hex_field(fields[0]);
+        let prefix = hex_field(fields[1]);
+        let expected = (fields[2] == "1").then(|| hex_field(fields[3]));
+        assert_eq!(
+            avstring::av_stristart(&s, &prefix).map(<[u8]>::to_vec),
+            expected,
+            "stristart({s:?}, {prefix:?})"
+        );
+    }
+
+    for fields in cases("stristr") {
+        let haystack = hex_field(fields[0]);
+        let needle = hex_field(fields[1]);
+        let expected: i32 = fields[2].parse().unwrap();
+        let actual = avstring::av_stristr(&haystack, &needle)
+            .map(|rest| (haystack.len() - rest.len()) as i32)
+            .unwrap_or(-1);
+        assert_eq!(actual, expected, "stristr({haystack:?}, {needle:?})");
+    }
+
+    for fields in cases("strnstr") {
+        let haystack = hex_field(fields[0]);
+        let needle = hex_field(fields[1]);
+        let length: usize = fields[2].parse().unwrap();
+        let expected: i32 = fields[3].parse().unwrap();
+        let actual = avstring::av_strnstr(&haystack, &needle, length)
+            .map(|rest| (haystack.len() - rest.len()) as i32)
+            .unwrap_or(-1);
+        assert_eq!(
+            actual, expected,
+            "strnstr({haystack:?}, {needle:?}, {length})"
+        );
+    }
+}
+
+#[test]
+fn avstring_copies_match_the_compiled_original() {
+    for fields in cases("strlcpy") {
+        let src = hex_field(fields[0]);
+        let size: usize = fields[1].parse().unwrap();
+        let expected = hex_field(fields[2]);
+        let expected_ret: usize = fields[3].parse().unwrap();
+
+        let mut buf = vec![0xaau8; size];
+        let ret = avstring::av_strlcpy(&mut buf, &src);
+
+        assert_eq!(ret, expected_ret, "strlcpy({src:?}, {size})");
+        assert_eq!(buf, expected, "strlcpy({src:?}, {size})");
+    }
+
+    for fields in cases("strlcat") {
+        let dst = hex_field(fields[0]);
+        let src = hex_field(fields[1]);
+        let size: usize = fields[2].parse().unwrap();
+        let expected = hex_field(fields[3]);
+        let expected_ret: usize = fields[4].parse().unwrap();
+
+        // The driver starts from a 16-byte buffer holding `dst`.
+        let mut buf = vec![0xaau8; size.max(dst.len() + 1)];
+        buf[..dst.len()].copy_from_slice(&dst);
+        buf[dst.len()] = 0;
+        let ret = avstring::av_strlcat(&mut buf, &src);
+
+        assert_eq!(ret, expected_ret, "strlcat({dst:?}, {src:?}, {size})");
+        assert_eq!(
+            &buf[..size],
+            &expected[..],
+            "strlcat({dst:?}, {src:?}, {size})"
+        );
+    }
+
+    for fields in cases("strlcatf") {
+        let size: usize = fields[0].parse().unwrap();
+        let expected = hex_field(fields[1]);
+        let expected_ret: usize = fields[2].parse().unwrap();
+
+        let mut buf = vec![0xaau8; size];
+        buf[..3].copy_from_slice(b"ab\0");
+        let ret = avstring::av_strlcatf(&mut buf, format_args!("{}:{}", "c", -7));
+
+        assert_eq!(ret, expected_ret, "strlcatf size {size}");
+        assert_eq!(buf, expected, "strlcatf size {size}");
+    }
+
+    for fields in cases("asprintf") {
+        let expected = hex_field(fields[0]);
+        let actual = avstring::av_asprintf(format_args!("{}:{}", "xy", 42));
+        assert_eq!(actual.as_bytes(), &expected[..]);
+    }
+
+    for fields in cases("strnlen") {
+        let s = hex_field(fields[0]);
+        let len: usize = fields[1].parse().unwrap();
+        let expected: usize = fields[2].parse().unwrap();
+        assert_eq!(
+            avstring::av_strnlen(&s, len),
+            expected,
+            "strnlen({s:?}, {len})"
+        );
+    }
+}
+
+#[test]
+fn avstring_tokenizers_match_the_compiled_original() {
+    for fields in cases("token") {
+        let input = hex_field(fields[0]);
+        let expected_token = hex_field(fields[1]);
+        let expected_rest = hex_field(fields[2]);
+
+        let mut cursor: &[u8] = &input;
+        let token = avstring::av_get_token(&mut cursor, b",");
+
+        assert_eq!(token, expected_token, "get_token({input:?})");
+        assert_eq!(cursor, &expected_rest[..], "get_token({input:?}) rest");
+    }
+
+    for fields in cases("strtok") {
+        let input = hex_field(fields[0]);
+        let expected_final = hex_field(fields[fields.len() - 1]);
+        let expected_tokens: Vec<Vec<u8>> = fields[1..fields.len() - 1]
+            .iter()
+            .map(|field| hex_field(field))
+            .collect();
+
+        let mut buf = input;
+        let mut pos = 0;
+        let mut tokens = Vec::new();
+        while let Some(token) = avstring::av_strtok(&mut buf, b",", &mut pos) {
+            tokens.push(token.to_vec());
+        }
+
+        assert_eq!(tokens, expected_tokens, "strtok tokens");
+        assert_eq!(buf, expected_final, "strtok final buffer");
+    }
+}
+
+#[test]
+fn avstring_case_and_replace_match_the_compiled_original() {
+    for fields in cases("casecmp") {
+        let a = hex_field(fields[0]);
+        let b = hex_field(fields[1]);
+        let expected: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            avstring::av_strcasecmp(&a, &b),
+            expected,
+            "strcasecmp({a:?}, {b:?})"
+        );
+    }
+
+    for fields in cases("ncasecmp") {
+        let a = hex_field(fields[0]);
+        let b = hex_field(fields[1]);
+        let n: usize = fields[2].parse().unwrap();
+        let expected: i32 = fields[3].parse().unwrap();
+        assert_eq!(
+            avstring::av_strncasecmp(&a, &b, n),
+            expected,
+            "strncasecmp({a:?}, {b:?}, {n})"
+        );
+    }
+
+    for fields in cases("strireplace") {
+        let s = hex_field(fields[0]);
+        let from = hex_field(fields[1]);
+        let to = hex_field(fields[2]);
+        let expected = hex_field(fields[3]);
+        assert_eq!(
+            avstring::av_strireplace(&s, &from, &to),
+            expected,
+            "strireplace({s:?}, {from:?}, {to:?})"
+        );
+    }
+}
+
+#[test]
+fn avstring_paths_and_names_match_the_compiled_original() {
+    for fields in cases("basename") {
+        let path = hex_field(fields[0]);
+        let expected = hex_field(fields[1]);
+        assert_eq!(
+            avstring::av_basename(&path),
+            &expected[..],
+            "basename({path:?})"
+        );
+    }
+
+    for fields in cases("dirname") {
+        let path = hex_field(fields[0]);
+        let expected = hex_field(fields[1]);
+        let mut buf = path.clone();
+        assert_eq!(
+            avstring::av_dirname(&mut buf),
+            &expected[..],
+            "dirname({path:?})"
+        );
+    }
+
+    for fields in cases("match_name") {
+        let name = hex_field(fields[0]);
+        let names = hex_field(fields[1]);
+        let expected = fields[2] == "1";
+        assert_eq!(
+            avstring::av_match_name(&name, &names),
+            expected,
+            "match_name({name:?}, {names:?})"
+        );
+    }
+
+    for fields in cases("append_path") {
+        let path = nullable_field(fields[0]);
+        let component = nullable_field(fields[1]);
+        let expected = hex_field(fields[2]);
+        assert_eq!(
+            avstring::av_append_path_component(path.as_deref(), component.as_deref()),
+            expected,
+            "append_path({path:?}, {component:?})"
+        );
+    }
+}
+
+#[test]
+fn avstring_escape_matches_the_compiled_original() {
+    for fields in cases("escape") {
+        let src = hex_field(fields[0]);
+        let special = (fields[1] != "-").then(|| hex_field(fields[1]));
+        let mode: i32 = fields[2].parse().unwrap();
+        let flags: i32 = fields[3].parse().unwrap();
+        let expected = hex_field(fields[4]);
+        let expected_len: usize = fields[5].parse().unwrap();
+
+        let actual = avstring::av_escape(&src, special.as_deref(), mode, flags);
+        assert_eq!(
+            actual, expected,
+            "escape({src:?}, mode {mode}, flags {flags})"
+        );
+        assert_eq!(actual.len(), expected_len, "escape length");
+    }
+}
+
+#[test]
+fn avstring_utf8_decode_matches_the_compiled_original() {
+    for fields in cases("utf8_decode") {
+        let input = hex_field(fields[0]);
+        let flags: u32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_codepoint: i32 = fields[3].parse().unwrap();
+        let expected_offset: usize = fields[4].parse().unwrap();
+
+        let mut codepoint = -12345;
+        let mut rest: &[u8] = &input;
+        let ret = avstring::av_utf8_decode(&mut codepoint, &mut rest, flags);
+
+        assert_eq!(ret, expected_ret, "utf8_decode({input:?}, {flags})");
+        assert_eq!(
+            codepoint, expected_codepoint,
+            "utf8_decode({input:?}, {flags})"
+        );
+        assert_eq!(
+            input.len() - rest.len(),
+            expected_offset,
+            "utf8_decode({input:?}, {flags}) offset"
+        );
+    }
+}
+
+#[test]
+fn avstring_misc_matches_the_compiled_original() {
+    for fields in cases("match_list") {
+        let name = hex_field(fields[0]);
+        let list = hex_field(fields[1]);
+        let separator = fields[2].as_bytes()[0];
+        let expected = fields[3] == "1";
+        assert_eq!(
+            avstring::av_match_list(&name, &list, separator),
+            expected,
+            "match_list({name:?}, {list:?}, {separator})"
+        );
+    }
+
+    for fields in cases("char") {
+        let c: i32 = fields[0].parse().unwrap();
+        assert_eq!(avstring::av_isdigit(c), fields[1] == "1", "isdigit({c})");
+        assert_eq!(avstring::av_isgraph(c), fields[2] == "1", "isgraph({c})");
+        assert_eq!(avstring::av_isspace(c), fields[3] == "1", "isspace({c})");
+        assert_eq!(
+            avstring::av_toupper(c),
+            fields[4].parse::<i32>().unwrap(),
+            "toupper({c})"
+        );
+        assert_eq!(
+            avstring::av_tolower(c),
+            fields[5].parse::<i32>().unwrap(),
+            "tolower({c})"
+        );
+        assert_eq!(avstring::av_isxdigit(c), fields[6] == "1", "isxdigit({c})");
     }
 }

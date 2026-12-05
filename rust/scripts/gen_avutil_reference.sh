@@ -35,6 +35,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include <string.h>
 
 #include "libavutil/adler32.h"
+#include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
 #include "libavutil/common.h"
@@ -45,6 +46,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/error.h"
 #include "libavutil/lls.h"
 #include "libavutil/mathematics.h"
+#include "libavutil/mem.h"
 #include "libavutil/rational.h"
 
 static uint8_t data[512];
@@ -898,6 +900,382 @@ static void lls_case(const char *name, int count, double threshold,
     printf("\n");
 }
 
+static void print_avstring(const char *s)
+{
+    if (!s || !*s) {
+        printf("-");
+        return;
+    }
+    print_hex((const uint8_t *)s, (int)strlen(s));
+}
+
+static void print_nullable(const char *s)
+{
+    if (!s) {
+        printf("n");
+        return;
+    }
+    print_avstring(s);
+}
+
+static void print_hex_or_dash(const uint8_t *data, int size)
+{
+    if (size <= 0) {
+        printf("-");
+        return;
+    }
+    print_hex(data, size);
+}
+
+/* avstring.h: prefixes, searches, copies, tokenizing and path helpers. */
+static void avstring_records(void)
+{
+    static const char *const prefix_cases[][2] = {
+        { "foobar", "foo" }, { "foobar", "bar" }, { "foobar", "" },
+        { "foo", "foobar" }, { "FooBar", "foo" }, { "", "abc" },
+        { "foobar", "FOO" },
+    };
+    static const char *const search_cases[][2] = {
+        { "FooBar", "bar" }, { "FooBar", "" }, { "abcabc", "cab" },
+        { "abc", "abcd" }, { "", "a" }, { "aaaa", "aa" },
+    };
+    static const struct { const char *haystack, *needle; int length; } nstr_cases[] = {
+        { "abcabc", "cab", 5 }, { "abcabc", "cab", 4 },
+        { "abcabc", "", 0 },  { "abcabc", "abc", 3 },
+        { "abcabc", "abc", 2 }, { "abc", "b", 3 },
+    };
+    static const char *const copy_srcs[] = { "hello", "", "abcdefghij" };
+    static const int copy_sizes[] = { 0, 1, 2, 5, 8, 16 };
+    static const char *const cat_dsts[] = { "", "ab", "abcdefg" };
+    static const char *const cat_srcs[] = { "", "cd", "hijklmn" };
+    static const int cat_sizes[] = { 0, 1, 2, 4, 8, 16, 5 };
+    static const int catf_sizes[] = { 4, 8, 16 };
+    static const struct { const char *s; int length; } nlen_cases[] = {
+        { "abc", 8 }, { "abc", 2 }, { "", 0 }, { "abcdef", 4 }, { "", 3 },
+    };
+    static const char *const token_cases[] = {
+        "  a\\ b'c d'  ,rest", "   '  '  ,", "\\  x", "plain",
+        "unterminated'quote", "", ",", "a\\", "'a b'c", "  \\ ,x",
+    };
+    static const char *const case_pairs[][2] = {
+        { "abc", "ABC" }, { "abc", "abd" }, { "", "a" }, { "a", "" },
+        { "aBc", "AbC" }, { "abc", "abcd" }, { "ABC", "abc" },
+    };
+    static const int ncase_ns[] = { 0, 1, 2, 3, 5 };
+    static const struct { const char *s, *from, *to; } replace_cases[] = {
+        { "aBcabc", "AB", "x" }, { "aBcabc", "BC", "xy" },
+        { "abc", "b", "" }, { "abc", "", "x" }, { "", "a", "b" },
+        { "aaaa", "aa", "b" },
+    };
+    static const char *const path_cases[] = {
+        "a/b/c", "a\\b\\c", "C:file", "C:\\dir\\", "plain", "", "/",
+        "\\", "C:",
+    };
+    static const struct { const char *name, *names; } name_cases[] = {
+        { "H264", "MPEG4,H264" }, { "h264", "MPEG4,h264" },
+        { "anything", "ALL" }, { "H264", "-H264,ALL" },
+        { "H265", "-H264,ALL" }, { "H264", "MPEG4,HEVC" },
+        { "H264", "" }, { "h264", "mpeg4,H264,hevc" },
+        { "h264", "h263,h264" },
+    };
+    static const struct { const char *path, *component; } append_cases[] = {
+        { "a", "b" }, { "a/", "b" }, { "a", "/b" }, { "a/", "/b" },
+        { "", "b" }, { "a", "" }, { NULL, "b" }, { "a", NULL },
+    };
+    static const struct { const char *src, *special; int mode, flags; } escape_cases[] = {
+        { "a b", NULL, AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { "a b", NULL, AV_ESCAPE_MODE_BACKSLASH, AV_ESCAPE_FLAG_WHITESPACE },
+        { " a ", NULL, AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { " a ", NULL, AV_ESCAPE_MODE_BACKSLASH, AV_ESCAPE_FLAG_STRICT },
+        { "x,y", ",", AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { "x,y", ",", AV_ESCAPE_MODE_BACKSLASH, AV_ESCAPE_FLAG_STRICT },
+        { "it's", NULL, AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { "it's", NULL, AV_ESCAPE_MODE_QUOTE, 0 },
+        { "a\nb", NULL, AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { "", NULL, AV_ESCAPE_MODE_BACKSLASH, 0 },
+        { "x", NULL, AV_ESCAPE_MODE_AUTO, 0 },
+        { "x", NULL, 99, 0 },
+        { "<a&b>", NULL, AV_ESCAPE_MODE_XML, 0 },
+        { "\"'", NULL, AV_ESCAPE_MODE_XML, 0 },
+        { "\"'", NULL, AV_ESCAPE_MODE_XML,
+          AV_ESCAPE_FLAG_XML_SINGLE_QUOTES | AV_ESCAPE_FLAG_XML_DOUBLE_QUOTES },
+        { "a'b c", "b", AV_ESCAPE_MODE_BACKSLASH, 0 },
+    };
+    static const struct { const char *s; int length; unsigned flags; } utf8_cases[] = {
+        { "\xc3\xa9x", 3, 0 },
+        { "plain", 5, 0 },
+        { "\x80x", 2, 0 },
+        { "\xc3", 1, 0 },
+        { "\xc0\xaf", 2, 0 },
+        { "\xed\xa0\x80", 3, 0 },
+        { "\xed\xa0\x80", 3, AV_UTF8_FLAG_ACCEPT_SURROGATES },
+        { "\xef\xbf\xbf", 3, 0 },
+        { "\x01", 1, 0 },
+        { "\x01", 1, AV_UTF8_FLAG_EXCLUDE_XML_INVALID_CONTROL_CODES },
+        { "\xf4\x90\x80\x80", 4, 0 },
+        { "\xf4\x90\x80\x80", 4, AV_UTF8_FLAG_ACCEPT_ALL },
+        { "", 0, 0 },
+        { "\xfe", 1, 0 },
+        { "\xe2\x82", 2, 0 },
+    };
+    static const struct { const char *name, *list; char separator; } list_cases[] = {
+        { "a", "a|b|c", '|' }, { "b", "a|b|c", '|' },
+        { "d", "a|b|c", '|' }, { "a", "", '|' },
+        { "aa", "aa,bb", ',' }, { "a", "aa,bb", ',' },
+        { "bc", "ab,bc,cd", ',' }, { "x", "x", ',' },
+    };
+    static const int char_values[] = {
+        0, 1, '0', '9', 'a', 'F', 'g', ' ', '\n', 127, 128,
+    };
+
+    for (unsigned i = 0; i < sizeof(prefix_cases) / sizeof(*prefix_cases); i++) {
+        const char *rest = NULL;
+        int ok = av_strstart(prefix_cases[i][0], prefix_cases[i][1], &rest);
+        printf("strstart ");
+        print_avstring(prefix_cases[i][0]);
+        printf(" ");
+        print_avstring(prefix_cases[i][1]);
+        printf(" %d ", !!ok);
+        print_avstring(rest);
+        printf("\n");
+
+        rest = NULL;
+        ok = av_stristart(prefix_cases[i][0], prefix_cases[i][1], &rest);
+        printf("stristart ");
+        print_avstring(prefix_cases[i][0]);
+        printf(" ");
+        print_avstring(prefix_cases[i][1]);
+        printf(" %d ", !!ok);
+        print_avstring(rest);
+        printf("\n");
+    }
+
+    for (unsigned i = 0; i < sizeof(search_cases) / sizeof(*search_cases); i++) {
+        const char *match = av_stristr(search_cases[i][0], search_cases[i][1]);
+        printf("stristr ");
+        print_avstring(search_cases[i][0]);
+        printf(" ");
+        print_avstring(search_cases[i][1]);
+        printf(" %d\n", match ? (int)(match - search_cases[i][0]) : -1);
+    }
+
+    for (unsigned i = 0; i < sizeof(nstr_cases) / sizeof(*nstr_cases); i++) {
+        const char *match = av_strnstr(nstr_cases[i].haystack, nstr_cases[i].needle,
+                                       (size_t)nstr_cases[i].length);
+        printf("strnstr ");
+        print_avstring(nstr_cases[i].haystack);
+        printf(" ");
+        print_avstring(nstr_cases[i].needle);
+        printf(" %d %d\n", nstr_cases[i].length,
+               match ? (int)(match - nstr_cases[i].haystack) : -1);
+    }
+
+    for (unsigned i = 0; i < sizeof(copy_srcs) / sizeof(*copy_srcs); i++) {
+        for (unsigned j = 0; j < sizeof(copy_sizes) / sizeof(*copy_sizes); j++) {
+            char buf[16];
+            memset(buf, 0xAA, sizeof(buf));
+            size_t ret = av_strlcpy(buf, copy_srcs[i], (size_t)copy_sizes[j]);
+            printf("strlcpy ");
+            print_avstring(copy_srcs[i]);
+            printf(" %d ", copy_sizes[j]);
+            print_hex_or_dash((const uint8_t *)buf, copy_sizes[j]);
+            printf(" %d\n", (int)ret);
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(cat_dsts) / sizeof(*cat_dsts); i++) {
+        for (unsigned j = 0; j < sizeof(cat_srcs) / sizeof(*cat_srcs); j++) {
+            for (unsigned k = 0; k < sizeof(cat_sizes) / sizeof(*cat_sizes); k++) {
+                /* The size is the destination buffer size; a NUL-terminated
+                   string cannot occupy more bytes than that. */
+                if (cat_sizes[k] < (int)strlen(cat_dsts[i]) + 1 && cat_dsts[i][0])
+                    continue;
+                char buf[16];
+                memset(buf, 0xAA, sizeof(buf));
+                strcpy(buf, cat_dsts[i]);
+                size_t ret = av_strlcat(buf, cat_srcs[j], (size_t)cat_sizes[k]);
+                printf("strlcat ");
+                print_avstring(cat_dsts[i]);
+                printf(" ");
+                print_avstring(cat_srcs[j]);
+                printf(" %d ", cat_sizes[k]);
+                print_hex_or_dash((const uint8_t *)buf, cat_sizes[k]);
+                printf(" %d\n", (int)ret);
+            }
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(catf_sizes) / sizeof(*catf_sizes); i++) {
+        char buf[16];
+        memset(buf, 0xAA, sizeof(buf));
+        strcpy(buf, "ab");
+        size_t ret = av_strlcatf(buf, (size_t)catf_sizes[i], "%s:%d", "c", -7);
+        printf("strlcatf %d ", catf_sizes[i]);
+        print_hex((const uint8_t *)buf, catf_sizes[i]);
+        printf(" %d\n", (int)ret);
+    }
+
+    {
+        char *formatted = av_asprintf("%s:%d", "xy", 42);
+        printf("asprintf ");
+        print_avstring(formatted);
+        printf("\n");
+        av_free(formatted);
+    }
+
+    for (unsigned i = 0; i < sizeof(nlen_cases) / sizeof(*nlen_cases); i++) {
+        printf("strnlen ");
+        print_avstring(nlen_cases[i].s);
+        printf(" %d %d\n", nlen_cases[i].length,
+               (int)av_strnlen(nlen_cases[i].s, (size_t)nlen_cases[i].length));
+    }
+
+    for (unsigned i = 0; i < sizeof(token_cases) / sizeof(*token_cases); i++) {
+        const char *buf = token_cases[i];
+        char *token = av_get_token(&buf, ",");
+        printf("token ");
+        print_avstring(token_cases[i]);
+        printf(" ");
+        print_avstring(token);
+        printf(" ");
+        print_avstring(buf);
+        printf("\n");
+        av_free(token);
+    }
+
+    {
+        char buf[] = ",,a,bc,,d,";
+        char *save = NULL;
+        printf("strtok ");
+        print_hex((const uint8_t *)buf, (int)sizeof(buf) - 1);
+        printf(" ");
+        for (char *token = av_strtok(buf, ",", &save); token;
+             token = av_strtok(NULL, ",", &save)) {
+            printf(" ");
+            print_avstring(token);
+        }
+        printf(" ");
+        print_hex((const uint8_t *)buf, (int)sizeof(buf) - 1);
+        printf("\n");
+    }
+
+    for (unsigned i = 0; i < sizeof(case_pairs) / sizeof(*case_pairs); i++) {
+        printf("casecmp ");
+        print_avstring(case_pairs[i][0]);
+        printf(" ");
+        print_avstring(case_pairs[i][1]);
+        printf(" %d\n", av_strcasecmp(case_pairs[i][0], case_pairs[i][1]));
+        for (unsigned n = 0; n < sizeof(ncase_ns) / sizeof(*ncase_ns); n++) {
+            printf("ncasecmp ");
+            print_avstring(case_pairs[i][0]);
+            printf(" ");
+            print_avstring(case_pairs[i][1]);
+            printf(" %d %d\n", ncase_ns[n],
+                   av_strncasecmp(case_pairs[i][0], case_pairs[i][1],
+                                  (size_t)ncase_ns[n]));
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(replace_cases) / sizeof(*replace_cases); i++) {
+        char *replaced = av_strireplace(replace_cases[i].s, replace_cases[i].from,
+                                       replace_cases[i].to);
+        printf("strireplace ");
+        print_avstring(replace_cases[i].s);
+        printf(" ");
+        print_avstring(replace_cases[i].from);
+        printf(" ");
+        print_avstring(replace_cases[i].to);
+        printf(" ");
+        print_avstring(replaced);
+        printf("\n");
+        av_free(replaced);
+    }
+
+    for (unsigned i = 0; i < sizeof(path_cases) / sizeof(*path_cases); i++) {
+        printf("basename ");
+        print_avstring(path_cases[i]);
+        printf(" ");
+        print_avstring(av_basename(path_cases[i]));
+        printf("\n");
+    }
+    for (unsigned i = 0; i < sizeof(path_cases) / sizeof(*path_cases); i++) {
+        char buf[64];
+        strcpy(buf, path_cases[i]);
+        printf("dirname ");
+        print_avstring(path_cases[i]);
+        printf(" ");
+        print_avstring(av_dirname(buf));
+        printf("\n");
+    }
+
+    for (unsigned i = 0; i < sizeof(name_cases) / sizeof(*name_cases); i++) {
+        printf("match_name ");
+        print_avstring(name_cases[i].name);
+        printf(" ");
+        print_avstring(name_cases[i].names);
+        printf(" %d\n", !!av_match_name(name_cases[i].name, name_cases[i].names));
+    }
+
+    for (unsigned i = 0; i < sizeof(append_cases) / sizeof(*append_cases); i++) {
+        char *joined = av_append_path_component(append_cases[i].path,
+                                                append_cases[i].component);
+        printf("append_path ");
+        print_nullable(append_cases[i].path);
+        printf(" ");
+        print_nullable(append_cases[i].component);
+        printf(" ");
+        print_nullable(joined);
+        printf("\n");
+        av_free(joined);
+    }
+
+    for (unsigned i = 0; i < sizeof(escape_cases) / sizeof(*escape_cases); i++) {
+        char *escaped = NULL;
+        int ret = av_escape(&escaped, escape_cases[i].src, escape_cases[i].special,
+                            escape_cases[i].mode, escape_cases[i].flags);
+        printf("escape ");
+        print_avstring(escape_cases[i].src);
+        printf(" ");
+        if (escape_cases[i].special)
+            print_avstring(escape_cases[i].special);
+        else
+            printf("-");
+        printf(" %d %d ", escape_cases[i].mode, escape_cases[i].flags);
+        print_avstring(escaped);
+        printf(" %d\n", ret);
+        av_free(escaped);
+    }
+
+    for (unsigned i = 0; i < sizeof(utf8_cases) / sizeof(*utf8_cases); i++) {
+        const uint8_t *start = (const uint8_t *)utf8_cases[i].s;
+        const uint8_t *p = start;
+        int32_t codepoint = -12345;
+        int ret = av_utf8_decode(&codepoint, &p, start + utf8_cases[i].length,
+                                 utf8_cases[i].flags);
+        printf("utf8_decode ");
+        print_hex_or_dash(start, utf8_cases[i].length);
+        printf(" %u %d %d %d\n", utf8_cases[i].flags, ret, (int)codepoint,
+               (int)(p - start));
+    }
+
+    for (unsigned i = 0; i < sizeof(list_cases) / sizeof(*list_cases); i++) {
+        printf("match_list ");
+        print_avstring(list_cases[i].name);
+        printf(" ");
+        print_avstring(list_cases[i].list);
+        printf(" %c %d\n", list_cases[i].separator,
+               !!av_match_list(list_cases[i].name, list_cases[i].list,
+                               list_cases[i].separator));
+    }
+
+    for (unsigned i = 0; i < sizeof(char_values) / sizeof(*char_values); i++) {
+        int c = char_values[i];
+        printf("char %d %d %d %d %d %d %d\n", c, !!av_isdigit(c),
+               !!av_isgraph(c), !!av_isspace(c), av_toupper(c), av_tolower(c),
+               !!av_isxdigit(c));
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -994,6 +1372,7 @@ int main(void)
     delta_records();
     intmath_records();
     common_records();
+    avstring_records();
 
     return 0;
 }

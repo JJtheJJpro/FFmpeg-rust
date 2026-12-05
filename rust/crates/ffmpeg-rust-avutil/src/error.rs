@@ -111,6 +111,12 @@ mod errno {
     pub const EXDEV: i32 = 18;
 }
 
+/// `AVERROR(EILSEQ)`: the invalid-byte-sequence code `av_utf8_decode()` returns.
+///
+/// The recorded Windows build defines `EILSEQ` as 42; `STRERROR_LIST` above
+/// carries the same value.
+pub const AVERROR_EILSEQ: i32 = averror(errno::EILSEQ);
+
 /// `error_entries` from `libavutil/error.c`, in table order.
 ///
 /// `BUG2` reuses `BUG`'s description but has its own code. The entries after
