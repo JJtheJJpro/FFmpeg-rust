@@ -9,6 +9,7 @@
 pub mod adler32;
 pub mod avstring;
 pub mod base64;
+pub mod bprint;
 pub mod common;
 pub mod cpu;
 pub mod crc;

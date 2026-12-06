@@ -30,14 +30,17 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 cat > "$tmp/reference.c" <<'EOF'
 #include <cpuid.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "libavutil/adler32.h"
 #include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
+#include "libavutil/bprint.h"
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
 #include "libavutil/intmath.h"
@@ -1283,6 +1286,233 @@ static void avstring_records(void)
     }
 }
 
+/* bprint.h: growth, truncation, count-only mode, escaping and strftime. */
+static void bprint_records(void)
+{
+    static const struct { unsigned size_init, size_max; } init_cases[] = {
+        { 0, 0 }, { 0, 1 }, { 0, UINT_MAX }, { 0, 8 }, { 0, 100 },
+        { 2000, 1 }, { 2000, 4000 }, { 4000, 1000 },
+    };
+    for (unsigned i = 0; i < sizeof(init_cases) / sizeof(*init_cases); i++) {
+        AVBPrint b;
+        av_bprint_init(&b, init_cases[i].size_init, init_cases[i].size_max);
+        printf("bprint_init %u %u %u %u %u %d\n",
+               init_cases[i].size_init, init_cases[i].size_max,
+               b.len, b.size, b.size_max, !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, NULL);
+    }
+
+    static const struct { unsigned size_max; const char *data; } append_cases[] = {
+        { 8, "abcdefghijklmnopqrst" },
+        { 100, "abcdefghij" },
+        { UINT_MAX, "abcdefghijklmnopqrst" },
+        { 2000, "abcdefghij" },
+    };
+    for (unsigned i = 0; i < sizeof(append_cases) / sizeof(*append_cases); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        unsigned len = (unsigned)strlen(append_cases[i].data);
+        av_bprint_init(&b, 0, append_cases[i].size_max);
+        av_bprint_append_data(&b, append_cases[i].data, len);
+        printf("bprint_append %u ", append_cases[i].size_max);
+        print_hex((const uint8_t *)append_cases[i].data, (int)len);
+        printf(" %u %u %d ", b.len, b.size, !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    static const struct { unsigned size_max; unsigned char c; unsigned n; } char_cases[] = {
+        { UINT_MAX, '-', 3 }, { 8, 'x', 20 }, { 16, 'z', 16 },
+    };
+    for (unsigned i = 0; i < sizeof(char_cases) / sizeof(*char_cases); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        av_bprint_init(&b, 0, char_cases[i].size_max);
+        av_bprint_chars(&b, (char)char_cases[i].c, char_cases[i].n);
+        printf("bprint_chars %u %02x %u %u %u %d ",
+               char_cases[i].size_max, char_cases[i].c, char_cases[i].n,
+               b.len, b.size, !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    static const struct { unsigned size_max; const char *text; int value; } printf_cases[] = {
+        { UINT_MAX, "xy", 42 }, { 8, "abcdefgh", 123456 }, { 0, "count", 7 },
+    };
+    for (unsigned i = 0; i < sizeof(printf_cases) / sizeof(*printf_cases); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        av_bprint_init(&b, 0, printf_cases[i].size_max);
+        av_bprintf(&b, "%s|%d", printf_cases[i].text, printf_cases[i].value);
+        printf("bprint_printf %u ", printf_cases[i].size_max);
+        print_hex((const uint8_t *)printf_cases[i].text,
+                  (int)strlen(printf_cases[i].text));
+        printf(" %d %u %u %d ", printf_cases[i].value, b.len, b.size,
+               !!av_bprint_is_complete(&b));
+        if (printf_cases[i].size_max)
+            av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    {
+        /* A 2000-byte limit equal to the data length: the terminator takes the
+         * last slot, so the string loses its final byte. */
+        uint8_t big[2000];
+        AVBPrint b;
+        char *out = NULL;
+        memset(big, 'x', sizeof(big));
+        av_bprint_init(&b, 0, 2000);
+        av_bprint_append_data(&b, (const char *)big, sizeof(big));
+        printf("bprint_exact %u %u %d ", b.len, b.size,
+               !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        printf("%zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    static const struct { unsigned size_max, request; } get_cases[] = {
+        { 8, 100 }, { 4000, 2000 }, { UINT_MAX, 100 }, { 0, 5 },
+    };
+    for (unsigned i = 0; i < sizeof(get_cases) / sizeof(*get_cases); i++) {
+        AVBPrint b;
+        unsigned char *mem = NULL;
+        unsigned actual = 0;
+        av_bprint_init(&b, 0, get_cases[i].size_max);
+        av_bprint_get_buffer(&b, get_cases[i].request, &mem, &actual);
+        printf("bprint_get %u %u %u %u %u %d %d\n",
+               get_cases[i].size_max, get_cases[i].request, actual,
+               b.size, b.len, !!av_bprint_is_complete(&b), mem != NULL);
+        av_bprint_finalize(&b, NULL);
+    }
+
+    static const struct { unsigned size_max; const char *data; } clear_cases[] = {
+        { UINT_MAX, "abcdef" }, { 8, "abcdefghij" }, { 0, "abc" },
+    };
+    for (unsigned i = 0; i < sizeof(clear_cases) / sizeof(*clear_cases); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        av_bprint_init(&b, 0, clear_cases[i].size_max);
+        av_bprint_append_data(&b, clear_cases[i].data,
+                              (unsigned)strlen(clear_cases[i].data));
+        av_bprint_clear(&b);
+        printf("bprint_clear %u %u %u %d ", clear_cases[i].size_max, b.len,
+               b.size, !!av_bprint_is_complete(&b));
+        if (clear_cases[i].size_max)
+            av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    static const struct { int mode, flags; const char *special, *src; unsigned size_max; } escape_cases[] = {
+        { AV_ESCAPE_MODE_BACKSLASH, 0, NULL, "a b'c", UINT_MAX },
+        { AV_ESCAPE_MODE_QUOTE, 0, NULL, "a'b", 8 },
+        { AV_ESCAPE_MODE_XML, AV_ESCAPE_FLAG_XML_SINGLE_QUOTES, "'", "a'b", 8 },
+        { AV_ESCAPE_MODE_BACKSLASH, AV_ESCAPE_FLAG_WHITESPACE, " ,", "a b,c", 8 },
+    };
+    for (unsigned i = 0; i < sizeof(escape_cases) / sizeof(*escape_cases); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        av_bprint_init(&b, 1, escape_cases[i].size_max);
+        av_bprint_escape(&b, escape_cases[i].src, escape_cases[i].special,
+                         escape_cases[i].mode, escape_cases[i].flags);
+        printf("bprint_escape %u %d %d ", escape_cases[i].size_max,
+               escape_cases[i].mode, escape_cases[i].flags);
+        if (escape_cases[i].special)
+            print_hex((const uint8_t *)escape_cases[i].special,
+                      (int)strlen(escape_cases[i].special));
+        else
+            printf("-");
+        printf(" ");
+        print_hex((const uint8_t *)escape_cases[i].src,
+                  (int)strlen(escape_cases[i].src));
+        printf(" %u %u %d ", b.len, b.size, !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    static const char *const fmts[] = { "%Y-%m-%d %H:%M:%S", "%H:%M", "%Y" };
+    for (unsigned i = 0; i < sizeof(fmts) / sizeof(*fmts); i++) {
+        AVBPrint b;
+        char *out = NULL;
+        struct tm tm = { 0 };
+        tm.tm_year = 124;
+        tm.tm_mon = 1;
+        tm.tm_mday = 29;
+        tm.tm_hour = 13;
+        tm.tm_min = 45;
+        tm.tm_sec = 6;
+        av_bprint_init(&b, 0, UINT_MAX);
+        av_bprint_strftime(&b, fmts[i], &tm);
+        printf("bprint_strftime ");
+        print_hex((const uint8_t *)fmts[i], (int)strlen(fmts[i]));
+        printf(" %u %u %d ", b.len, b.size, !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    {
+        /* Bounded: strftime fails, growth is impossible, so the local 1 KiB
+         * fallback formats the text and the append truncates it. */
+        AVBPrint b;
+        char *out = NULL;
+        struct tm tm = { 0 };
+        tm.tm_year = 124;
+        tm.tm_mon = 0;
+        tm.tm_mday = 2;
+        av_bprint_init(&b, 1, 8);
+        av_bprint_strftime(&b, "%Y-%m-%d", &tm);
+        printf("bprint_strftime_bounded %u %u %d ", b.len, b.size,
+               !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    {
+        /* 300 "%Y" specifiers expand past the local 1 KiB buffer, so the
+         * truncation-marker path runs. */
+        char fmt[601];
+        AVBPrint b;
+        char *out = NULL;
+        struct tm tm = { 0 };
+        for (int i = 0; i < 300; i++)
+            memcpy(fmt + 2 * i, "%Y", 2);
+        fmt[600] = 0;
+        tm.tm_year = 124;
+        av_bprint_init(&b, 1, 8);
+        av_bprint_strftime(&b, fmt, &tm);
+        printf("bprint_strftime_marker %u %u %d ", b.len, b.size,
+               !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, &out);
+        print_avstring(out);
+        printf(" %zu\n", out ? strlen(out) : 0);
+        av_free(out);
+    }
+
+    {
+        AVBPrint b;
+        av_bprint_init(&b, 0, 0);
+        av_bprint_chars(&b, 'x', 0xFFFFFFF0u);
+        unsigned first = b.len;
+        av_bprint_chars(&b, 'x', 0x20);
+        printf("bprint_grow %u %u %u %d\n", first, b.len, b.size,
+               !!av_bprint_is_complete(&b));
+        av_bprint_finalize(&b, NULL);
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -1380,6 +1610,7 @@ int main(void)
     intmath_records();
     common_records();
     avstring_records();
+    bprint_records();
 
     return 0;
 }

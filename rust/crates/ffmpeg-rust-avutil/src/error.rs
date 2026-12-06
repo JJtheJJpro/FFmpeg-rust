@@ -119,6 +119,12 @@ mod errno {
 /// carries the same value.
 pub const AVERROR_EILSEQ: i32 = averror(errno::EILSEQ);
 
+/// `AVERROR(EIO)`: the code `av_bprint_alloc()` returns at `size == size_max`.
+pub const AVERROR_EIO: i32 = averror(errno::EIO);
+
+/// `AVERROR(ENOMEM)`: the allocation-failure code used by the bprint buffer.
+pub const AVERROR_ENOMEM: i32 = averror(errno::ENOMEM);
+
 /// `error_entries` from `libavutil/error.c`, in table order.
 ///
 /// `BUG2` reuses `BUG`'s description but has its own code. The entries after

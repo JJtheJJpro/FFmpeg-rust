@@ -56,11 +56,8 @@ pub const AV_UTF8_FLAG_ACCEPT_ALL: u32 = AV_UTF8_FLAG_ACCEPT_INVALID_BIG_CODES
 /// The whitespace set `av_get_token()` trims: `WHITESPACES` in `avstring.c`.
 const TOKEN_WHITESPACE: &[u8] = b" \n\t\r";
 
-/// The whitespace set `av_escape()` tests: `WHITESPACES` in `bprint.c`.
-const ESCAPE_WHITESPACE: &[u8] = b" \n\t\r";
-
 /// The string a C caller would see: up to the first NUL.
-fn cstr(bytes: &[u8]) -> &[u8] {
+pub(crate) fn cstr(bytes: &[u8]) -> &[u8] {
     match bytes.iter().position(|&byte| byte == 0) {
         Some(len) => &bytes[..len],
         None => bytes,
@@ -456,66 +453,15 @@ pub fn av_append_path_component(path: Option<&[u8]>, component: Option<&[u8]>) -
 
 /// `av_escape()`: escape `src` and return the escaped bytes.
 ///
-/// The original fills an `AVBPrint` and hands back an allocated string; here
-/// the result is owned directly. `special_chars` is `NULL` when `None`, and an
-/// unknown mode behaves like backslash escaping.
+/// The original initializes an `AVBPrint`, calls `av_bprint_escape()` and hands
+/// back the allocated string; the port returns those bytes directly.
+/// `special_chars` is `NULL` when `None`, and an unknown mode behaves like
+/// backslash escaping.
 #[must_use]
 pub fn av_escape(src: &[u8], special_chars: Option<&[u8]>, mode: i32, flags: i32) -> Vec<u8> {
-    let src = cstr(src);
-    let special_chars = special_chars.map(cstr);
-    let mut out = Vec::new();
-
-    match mode {
-        AV_ESCAPE_MODE_QUOTE => {
-            out.push(b'\'');
-            for &byte in src {
-                if byte == b'\'' {
-                    out.extend_from_slice(b"'\\''");
-                } else {
-                    out.push(byte);
-                }
-            }
-            out.push(b'\'');
-        }
-        AV_ESCAPE_MODE_XML => {
-            for &byte in src {
-                match byte {
-                    b'&' => out.extend_from_slice(b"&amp;"),
-                    b'<' => out.extend_from_slice(b"&lt;"),
-                    b'>' => out.extend_from_slice(b"&gt;"),
-                    b'\'' if flags & AV_ESCAPE_FLAG_XML_SINGLE_QUOTES != 0 => {
-                        out.extend_from_slice(b"&apos;");
-                    }
-                    b'"' if flags & AV_ESCAPE_FLAG_XML_DOUBLE_QUOTES != 0 => {
-                        out.extend_from_slice(b"&quot;");
-                    }
-                    _ => out.push(byte),
-                }
-            }
-        }
-        // AV_ESCAPE_MODE_AUTO, AV_ESCAPE_MODE_BACKSLASH and unknown modes.
-        _ => {
-            for (i, &byte) in src.iter().enumerate() {
-                let first_or_last = i == 0 || i + 1 == src.len();
-                let is_whitespace = ESCAPE_WHITESPACE.contains(&byte);
-                let is_strictly_special =
-                    special_chars.is_some_and(|special| special.contains(&byte));
-                let is_special = is_strictly_special
-                    || byte == b'\''
-                    || byte == b'\\'
-                    || (is_whitespace && flags & AV_ESCAPE_FLAG_WHITESPACE != 0);
-                if is_strictly_special
-                    || (flags & AV_ESCAPE_FLAG_STRICT == 0
-                        && (is_special || (is_whitespace && first_or_last)))
-                {
-                    out.push(b'\\');
-                }
-                out.push(byte);
-            }
-        }
-    }
-
-    out
+    let mut dstbuf = crate::bprint::av_bprint_init(1, i32::MAX as u32);
+    crate::bprint::av_bprint_escape(&mut dstbuf, src, special_chars, mode, flags);
+    crate::bprint::av_bprint_finalize(&mut dstbuf)
 }
 
 /// `av_utf8_decode()`: decode one UTF-8 code point and advance `buf`.

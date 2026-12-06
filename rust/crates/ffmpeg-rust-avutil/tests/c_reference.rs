@@ -11,7 +11,9 @@
 use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
-use ffmpeg_rust_avutil::{adler32, avstring, base64, common, crc, intmath, mathematics, rational};
+use ffmpeg_rust_avutil::{
+    adler32, avstring, base64, bprint, common, crc, intmath, mathematics, rational,
+};
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
 
@@ -1523,5 +1525,284 @@ fn avstring_misc_matches_the_compiled_original() {
             "tolower({c})"
         );
         assert_eq!(avstring::av_isxdigit(c), fields[6] == "1", "isxdigit({c})");
+    }
+}
+
+#[test]
+fn bprint_init_and_appends_match_the_compiled_original() {
+    for fields in cases("bprint_init") {
+        let size_init: u32 = fields[0].parse().unwrap();
+        let size_max: u32 = fields[1].parse().unwrap();
+        let buf = bprint::av_bprint_init(size_init, size_max);
+        let expected = (
+            fields[2].parse::<u32>().unwrap(),
+            fields[3].parse::<u32>().unwrap(),
+            fields[4].parse::<u32>().unwrap(),
+            fields[5] == "1",
+        );
+        assert_eq!(
+            (buf.len(), buf.size(), buf.size_max(), buf.is_complete()),
+            expected,
+            "init({size_init}, {size_max})"
+        );
+    }
+
+    for fields in cases("bprint_append") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let data = hex_field(fields[1]);
+        let expected_state = (
+            fields[2].parse::<u32>().unwrap(),
+            fields[3].parse::<u32>().unwrap(),
+            fields[4] == "1",
+        );
+        let expected_out = hex_field(fields[5]);
+        let expected_out_len: usize = fields[6].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(0, size_max);
+        bprint::av_bprint_append_data(&mut buf, &data);
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            expected_state,
+            "append {data:?} with size_max {size_max}"
+        );
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_chars") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let c = u8::from_str_radix(fields[1], 16).unwrap();
+        let n: u32 = fields[2].parse().unwrap();
+        let expected_state = (
+            fields[3].parse::<u32>().unwrap(),
+            fields[4].parse::<u32>().unwrap(),
+            fields[5] == "1",
+        );
+        let expected_out = hex_field(fields[6]);
+        let expected_out_len: usize = fields[7].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(0, size_max);
+        bprint::av_bprint_chars(&mut buf, c, n);
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            expected_state,
+            "chars({c:#04x}, {n}) with size_max {size_max}"
+        );
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_printf") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let text = String::from_utf8(hex_field(fields[1])).unwrap();
+        let value: i32 = fields[2].parse().unwrap();
+        let expected_state = (
+            fields[3].parse::<u32>().unwrap(),
+            fields[4].parse::<u32>().unwrap(),
+            fields[5] == "1",
+        );
+        let expected_out = hex_field(fields[6]);
+        let expected_out_len: usize = fields[7].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(0, size_max);
+        bprint::av_bprintf(&mut buf, format_args!("{text}|{value}"));
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            expected_state,
+            "bprintf {text:?} with size_max {size_max}"
+        );
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_exact") {
+        let expected_state = (
+            fields[0].parse::<u32>().unwrap(),
+            fields[1].parse::<u32>().unwrap(),
+            fields[2] == "1",
+        );
+        let expected_out_len: usize = fields[3].parse().unwrap();
+
+        let data = vec![b'x'; 2000];
+        let mut buf = bprint::av_bprint_init(0, 2000);
+        bprint::av_bprint_append_data(&mut buf, &data);
+        assert_eq!((buf.len(), buf.size(), buf.is_complete()), expected_state);
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out.len(), expected_out_len);
+        assert!(out.iter().all(|&byte| byte == b'x'));
+    }
+}
+
+#[test]
+fn bprint_get_clear_and_escape_match_the_compiled_original() {
+    for fields in cases("bprint_get") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let request: u32 = fields[1].parse().unwrap();
+        let expected_actual: usize = fields[2].parse().unwrap();
+        let expected_state = (
+            fields[3].parse::<u32>().unwrap(),
+            fields[4].parse::<u32>().unwrap(),
+            fields[5] == "1",
+        );
+        let expected_mem = fields[6] == "1";
+
+        let mut buf = bprint::av_bprint_init(0, size_max);
+        let (actual, nonempty) = {
+            let area = bprint::av_bprint_get_buffer(&mut buf, request);
+            (area.len(), !area.is_empty())
+        };
+        assert_eq!(
+            actual, expected_actual,
+            "get_buffer({request}) with size_max {size_max}"
+        );
+        assert_eq!((buf.size(), buf.len(), buf.is_complete()), expected_state);
+        assert_eq!(nonempty, expected_mem);
+    }
+
+    for fields in cases("bprint_clear") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let expected_state = (
+            fields[1].parse::<u32>().unwrap(),
+            fields[2].parse::<u32>().unwrap(),
+            fields[3] == "1",
+        );
+        let expected_out = hex_field(fields[4]);
+        let expected_out_len: usize = fields[5].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(0, size_max);
+        bprint::av_bprint_append_data(&mut buf, b"abcdefghij");
+        bprint::av_bprint_clear(&mut buf);
+        assert_eq!((buf.len(), buf.size(), buf.is_complete()), expected_state);
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_escape") {
+        let size_max: u32 = fields[0].parse().unwrap();
+        let mode: i32 = fields[1].parse().unwrap();
+        let flags: i32 = fields[2].parse().unwrap();
+        let special = (fields[3] != "-").then(|| hex_field(fields[3]));
+        let src = hex_field(fields[4]);
+        let expected_state = (
+            fields[5].parse::<u32>().unwrap(),
+            fields[6].parse::<u32>().unwrap(),
+            fields[7] == "1",
+        );
+        let expected_out = hex_field(fields[8]);
+        let expected_out_len: usize = fields[9].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(1, size_max);
+        bprint::av_bprint_escape(&mut buf, &src, special.as_deref(), mode, flags);
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            expected_state,
+            "bprint_escape({src:?}, mode {mode}, flags {flags}, size_max {size_max})"
+        );
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn bprint_strftime_matches_the_compiled_original() {
+    let tm = bprint::Tm {
+        tm_year: 124,
+        tm_mon: 1,
+        tm_mday: 29,
+        tm_hour: 13,
+        tm_min: 45,
+        tm_sec: 6,
+        ..bprint::Tm::default()
+    };
+    for fields in cases("bprint_strftime") {
+        let fmt = hex_field(fields[0]);
+        let expected_state = (
+            fields[1].parse::<u32>().unwrap(),
+            fields[2].parse::<u32>().unwrap(),
+            fields[3] == "1",
+        );
+        let expected_out = hex_field(fields[4]);
+        let expected_out_len: usize = fields[5].parse().unwrap();
+
+        let mut buf = bprint::av_bprint_init(0, bprint::AV_BPRINT_SIZE_UNLIMITED);
+        bprint::av_bprint_strftime(&mut buf, &fmt, &tm);
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            expected_state,
+            "strftime {fmt:?}"
+        );
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_strftime_bounded") {
+        let expected_state = (
+            fields[0].parse::<u32>().unwrap(),
+            fields[1].parse::<u32>().unwrap(),
+            fields[2] == "1",
+        );
+        let expected_out = hex_field(fields[3]);
+        let expected_out_len: usize = fields[4].parse().unwrap();
+
+        let tm = bprint::Tm {
+            tm_year: 124,
+            tm_mon: 0,
+            tm_mday: 2,
+            ..bprint::Tm::default()
+        };
+        let mut buf = bprint::av_bprint_init(1, 8);
+        bprint::av_bprint_strftime(&mut buf, b"%Y-%m-%d", &tm);
+        assert_eq!((buf.len(), buf.size(), buf.is_complete()), expected_state);
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+
+    for fields in cases("bprint_strftime_marker") {
+        let expected_state = (
+            fields[0].parse::<u32>().unwrap(),
+            fields[1].parse::<u32>().unwrap(),
+            fields[2] == "1",
+        );
+        let expected_out = hex_field(fields[3]);
+        let expected_out_len: usize = fields[4].parse().unwrap();
+
+        let tm = bprint::Tm {
+            tm_year: 124,
+            ..bprint::Tm::default()
+        };
+        let fmt = b"%Y".repeat(300);
+        let mut buf = bprint::av_bprint_init(1, 8);
+        bprint::av_bprint_strftime(&mut buf, &fmt, &tm);
+        assert_eq!((buf.len(), buf.size(), buf.is_complete()), expected_state);
+        let out = bprint::av_bprint_finalize(&mut buf);
+        assert_eq!(out, expected_out);
+        assert_eq!(out.len(), expected_out_len);
+    }
+}
+
+#[test]
+fn bprint_grow_matches_the_compiled_original() {
+    for fields in cases("bprint_grow") {
+        let first: u32 = fields[0].parse().unwrap();
+        let second: u32 = fields[1].parse().unwrap();
+        let size: u32 = fields[2].parse().unwrap();
+        let complete = fields[3] == "1";
+
+        let mut buf = bprint::av_bprint_init(0, bprint::AV_BPRINT_SIZE_COUNT_ONLY);
+        bprint::av_bprint_chars(&mut buf, b'x', 0xFFFF_FFF0);
+        assert_eq!(buf.len(), first);
+        bprint::av_bprint_chars(&mut buf, b'x', 0x20);
+        assert_eq!(
+            (buf.len(), buf.size(), buf.is_complete()),
+            (second, size, complete)
+        );
     }
 }
