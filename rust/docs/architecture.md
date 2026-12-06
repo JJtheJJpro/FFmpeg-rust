@@ -67,6 +67,10 @@ boundary is real:
 
 - call into retained assembly, declared in the owning crate, with the calling
   convention the assembly expects (`cglobal` on win64 uses the x64 C convention);
+- call platform runtime functions that Rust does not provide, behind one safe
+  wrapper per function: `bprint`'s `crt::strftime_into` is the first, taking
+  `&CStr` and `&mut [u8]` so NUL termination and the destination length are
+  enforced by its signature;
 - Phase 6 export of the libraries: `#[unsafe(no_mangle)]` entry points in a
   narrow `src/abi/` module with `#[repr(C)]` types.
 
@@ -75,12 +79,15 @@ Layout-sensitive types get compile-time assertions. `LlsModel` in
 `indep_count`, and the function pointers, plus the total size, against
 `libavutil/lls.h`, because the assembly addresses the arrays with a fixed
 stride. A type is never assumed to match C because both are `repr(C)`; the
-offsets are checked.
+offsets are checked. `bprint::Tm` is the exception that cannot be checked at
+compile time: it mirrors the Windows CRT's `struct tm`, so the compiled-C
+`strftime` records are its layout check.
 
 ## Unsafe policy
 
-- `unsafe` is confined to assembly bindings and, later, the C ABI module. Library
-  logic is safe Rust.
+- `unsafe` is confined to assembly bindings, the safe platform-runtime wrappers
+  (currently `bprint`'s `crt::strftime_into`), and, later, the C ABI module.
+  Library logic is safe Rust, and the bprint buffer logic contains no `unsafe`.
 - The workspace sets `unsafe_op_in_unsafe_fn = "deny"`; every `unsafe` block has
   a `SAFETY:` comment and every `unsafe fn` documents its preconditions under
   `# Safety`.

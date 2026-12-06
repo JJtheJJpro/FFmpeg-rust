@@ -15,7 +15,12 @@
 //! original's finalize would hand to `av_realloc()`).
 //!
 //! `av_bprint_strftime()` calls the C runtime's `strftime()` on Windows, where
-//! [`Tm`] matches the CRT's `struct tm`; other targets do not expose it.
+//! [`Tm`] matches the CRT's `struct tm`, through the single safe wrapper in
+//! `crt`; other targets do not expose it. That wrapper is the module's only
+//! `unsafe` code (see `docs/architecture.md`).
+
+#[cfg(windows)]
+use std::ffi::CString;
 
 use crate::avstring::cstr;
 use crate::avstring::{
@@ -84,7 +89,7 @@ impl AVBPrint {
     /// `av_bprint_room()`: writable room including the terminator's slot.
     #[must_use]
     pub fn room(&self) -> u32 {
-        self.size().wrapping_sub(self.len.min(self.size()))
+        self.size() - self.len.min(self.size())
     }
 
     /// The bytes a C caller would see in the buffer, without the terminator.
@@ -98,8 +103,9 @@ impl AVBPrint {
     fn grow(&mut self, extra: u32) {
         let extra = extra.min(u32::MAX.wrapping_sub(5).wrapping_sub(self.len));
         self.len = self.len.wrapping_add(extra);
-        if let Some(last) = self.size().checked_sub(1) {
-            let index = self.len.min(last) as usize;
+        let size = self.size();
+        if size != 0 {
+            let index = self.len.min(size - 1) as usize;
             self.buffer[index] = 0;
         }
     }
@@ -219,8 +225,7 @@ pub fn av_bprint_append_data(buf: &mut AVBPrint, data: &[u8]) {
     if room > 0 {
         let len = buf.len as usize;
         let real_n = size.min(room - 1) as usize;
-        let n = real_n.min(data.len());
-        buf.buffer[len..len + n].copy_from_slice(&data[..n]);
+        buf.buffer[len..len + real_n].copy_from_slice(&data[..real_n]);
     }
     buf.grow(size);
 }
@@ -253,14 +258,22 @@ pub struct Tm {
 mod crt {
     use super::Tm;
     use core::ffi::c_char;
+    use std::ffi::CStr;
 
     unsafe extern "C" {
-        pub fn strftime(
-            dst: *mut c_char,
-            max: usize,
-            format: *const c_char,
-            tm: *const Tm,
-        ) -> usize;
+        fn strftime(dst: *mut c_char, max: usize, format: *const c_char, tm: *const Tm) -> usize;
+    }
+
+    /// Call the CRT's `strftime()` into `dst`.
+    ///
+    /// `format` is a C string, so its pointer is NUL-terminated by the type,
+    /// and `dst` supplies both the pointer and the maximum size. Returns 0
+    /// when the output is empty or does not fit.
+    pub fn strftime_into(dst: &mut [u8], format: &CStr, tm: &Tm) -> usize {
+        // SAFETY: `dst` is valid for `dst.len()` bytes, `format.as_ptr()` is
+        // NUL-terminated, and `Tm` is `#[repr(C)]` with the Windows CRT's
+        // `struct tm` layout, checked by the compiled-C strftime records.
+        unsafe { strftime(dst.as_mut_ptr().cast(), dst.len(), format.as_ptr(), tm) }
     }
 }
 
@@ -274,30 +287,25 @@ pub fn av_bprint_strftime(buf: &mut AVBPrint, fmt: &[u8], tm: &Tm) {
     if fmt.is_empty() {
         return;
     }
-    let mut format = fmt.to_vec();
-    format.push(0);
+    let format = CString::new(fmt).expect("cstr() leaves no interior NUL");
     let fmt_len = fmt.len() as u32;
-    let mut written = 0usize;
 
     loop {
         let room = buf.room();
         if room > 0 {
-            // SAFETY: the buffer has `room` writable bytes starting at `len`,
-            // `format` is NUL-terminated, and `Tm` is the CRT's `struct tm`.
-            written = unsafe {
-                crt::strftime(
-                    buf.buffer.as_mut_ptr().add(buf.len as usize).cast(),
-                    room as usize,
-                    format.as_ptr().cast(),
-                    tm,
-                )
-            };
+            let len = buf.len as usize;
+            let room_len = room as usize;
+            let written = crt::strftime_into(&mut buf.buffer[len..len + room_len], &format, tm);
             if written > 0 {
-                break;
+                // `written` is smaller than `room`, so this cast is exact.
+                buf.grow(written as u32);
+                return;
             }
         }
         if room >> 8 > fmt_len {
-            break;
+            // The original breaks out and calls av_bprint_grow(buf, 0).
+            buf.grow(0);
+            return;
         }
 
         let retry = if room == 0 {
@@ -312,17 +320,9 @@ pub fn av_bprint_strftime(buf: &mut AVBPrint, fmt: &[u8], tm: &Tm) {
             let room = buf.room();
             if room < 1024 {
                 let mut local = [0u8; 1024];
-                // SAFETY: as above, with the local array as the destination.
-                let local_len = unsafe {
-                    crt::strftime(
-                        local.as_mut_ptr().cast(),
-                        local.len(),
-                        format.as_ptr().cast(),
-                        tm,
-                    )
-                };
+                let local_len = crt::strftime_into(&mut local, &format, tm);
                 if local_len > 0 {
-                    av_bprint_append_data(buf, &local[..local_len.min(local.len() - 1)]);
+                    av_bprint_append_data(buf, &local[..local_len]);
                     return;
                 }
             }
@@ -338,7 +338,6 @@ pub fn av_bprint_strftime(buf: &mut AVBPrint, fmt: &[u8], tm: &Tm) {
             return;
         }
     }
-    buf.grow(written as u32);
 }
 
 /// `av_bprint_get_buffer()`: room for at least `size` bytes of direct writes.
@@ -372,12 +371,6 @@ pub fn av_bprint_clear(buf: &mut AVBPrint) {
         }
         buf.len = 0;
     }
-}
-
-/// `av_bprint_is_complete()`: whether the buffer is not truncated.
-#[must_use]
-pub fn av_bprint_is_complete(buf: &AVBPrint) -> bool {
-    buf.is_complete()
 }
 
 /// `av_bprint_finalize()`: take the string and shrink the buffer to fit.
