@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `common`, `cpu`, `crc`, `error`, `intmath`, `lls`, `mathematics`, `rational` | Ported, 92 unit tests and 34 compiled-C reference tests passing, 27 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `common`, `cpu`, `crc`, `dict`, `error`, `intmath`, `lls`, `mathematics`, `rational` | Ported, 104 unit tests and 37 compiled-C reference tests passing, 29 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,296 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,327 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,926 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -31,7 +31,8 @@ scripts here, run locally and in review.
 | `libavutil/{common.h,intmath.h,intmath.c}` | Clipping, saturation and rounding helpers, popcount/parity, integer logarithms and bit counts, and the UTF-8/UTF-16 conversions; `verified` |
 | `libavutil/{avstring.c,avstring.h}` | String prefixes, searches, copies, tokenizing, path helpers, escaping and UTF-8 decoding with the recorded DOS path rules; `verified` (`av_sscanf` stays with the unported `avsscanf.c`) |
 | `libavutil/{bprint.c,bprint.h}` | Progressive buffers with the original truncation, count-only and automatic modes, escaping, and CRT-backed `strftime` on Windows; `verified` |
-| Everything else in the manifest | `not_started` (4,825 rows) |
+| `libavutil/{dict.c,dict.h}` | Key/value dictionaries with case and suffix matching, overwrite/append/multikey/dedup, deletion order, parsing, copying and escaped serialization; `verified` |
+| Everything else in the manifest | `not_started` (4,823 rows) |
 
 ## Check the workspace
 

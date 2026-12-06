@@ -125,6 +125,9 @@ pub const AVERROR_EIO: i32 = averror(errno::EIO);
 /// `AVERROR(ENOMEM)`: the allocation-failure code used by the bprint buffer.
 pub const AVERROR_ENOMEM: i32 = averror(errno::ENOMEM);
 
+/// `AVERROR(EINVAL)`: the invalid-argument code the dictionary returns.
+pub const AVERROR_EINVAL: i32 = averror(errno::EINVAL);
+
 /// `error_entries` from `libavutil/error.c`, in table order.
 ///
 /// `BUG2` reuses `BUG`'s description but has its own code. The entries after

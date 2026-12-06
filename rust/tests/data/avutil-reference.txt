@@ -2294,3 +2294,34 @@ bprint_strftime 2559 4 1004 1 32303234 4
 bprint_strftime_bounded 10 8 0 323032342d3031 7
 bprint_strftime_marker 8 8 0 5b7472756e6361 7
 bprint_grow 4294967280 4294967290 0 0
+dict order 0 3 61 31 63 33 62 39
+dict append 0 2 62 32 61 3133
+dict overwrite 0 1 61 31
+dict overwrite_delete 0 1 61 31
+dict multi 0 3 61 31 61 32 61 33
+dict multi_delete 0 3 61 31 61 32 61 33
+dict delete 0 2 61 31 63 33
+dict delete_all 0 0
+dict empty_key 0 1 - 76
+dict_get empty_key_get - 76
+dict set_int 0 1 78 2d3432
+dict lookup_dict 0 3 466f6f 31 666f6f3a626172 32 464f4f32 33
+dict_get lookup_plain 466f6f 31
+dict_get lookup_case
+dict_get lookup_suffix 666f6f3a626172 32
+dict_get lookup_suffix_all 466f6f 31 666f6f3a626172 32 464f4f32 33
+dict_get lookup_suffix_case 466f6f 31 666f6f3a626172 32 464f4f32 33
+dict parse_ok 0 3 61 31 62 32 63 33
+dict parse_escaped 0 2 612c62 632c64 78 207920
+dict parse_partial -22 1 61 31
+dict_string string_basic 0 613a312c623a32
+dict_string string_escape 0 615c2c623a635c3a642c655c5c663a5c20675c20
+dict_string string_same_sep -22 n
+dict_string string_backslash -22 n
+dict_string string_nul -22 n
+dict_string string_empty 0 -
+dict_string string_empty_pair 0 3a
+dict copy_plain 0 2 61 31 62 32
+dict copy_source 0 2 41 31 61 32
+dict copy_case_dupes 0 1 61 32
+dict copy_ignore_suffix 0 1 61 31

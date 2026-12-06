@@ -43,6 +43,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/bprint.h"
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
+#include "libavutil/dict.h"
 #include "libavutil/intmath.h"
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
@@ -1513,6 +1514,221 @@ static void bprint_records(void)
     }
 }
 
+/* Dictionary scenarios: the final entry order, lookup results and serialized
+ * strings for each flag combination. */
+static void dict_pairs(const AVDictionary *d)
+{
+    const AVDictionaryEntry *entry = NULL;
+    while ((entry = av_dict_iterate(d, entry))) {
+        printf(" ");
+        print_avstring(entry->key);
+        printf(" ");
+        print_avstring(entry->value);
+    }
+}
+
+static void dict_record(const char *name, int ret, const AVDictionary *d)
+{
+    printf("dict %s %d %d", name, ret, av_dict_count(d));
+    dict_pairs(d);
+    printf("\n");
+}
+
+static void dict_get_record(const char *name, const AVDictionary *d,
+                            const char *key, int flags)
+{
+    const AVDictionaryEntry *entry = NULL;
+    printf("dict_get %s", name);
+    while ((entry = av_dict_get(d, key, entry, flags))) {
+        printf(" ");
+        print_avstring(entry->key);
+        printf(" ");
+        print_avstring(entry->value);
+    }
+    printf("\n");
+}
+
+static void dict_string_record(const char *name, int ret, const char *out)
+{
+    printf("dict_string %s %d ", name, ret);
+    print_nullable(out);
+    printf("\n");
+}
+
+static void dict_records(void)
+{
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "a", "1", 0);
+        ret = av_dict_set(&d, "b", "2", 0);
+        ret = av_dict_set(&d, "c", "3", 0);
+        ret = av_dict_set(&d, "b", "9", 0);
+        dict_record("order", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "a", "1", 0);
+        ret = av_dict_set(&d, "b", "2", 0);
+        ret = av_dict_set(&d, "a", "3", AV_DICT_APPEND);
+        dict_record("append", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "a", "1", 0);
+        ret = av_dict_set(&d, "a", "2", AV_DICT_DONT_OVERWRITE);
+        dict_record("overwrite", ret, d);
+        ret = av_dict_set(&d, "a", NULL, AV_DICT_DONT_OVERWRITE);
+        dict_record("overwrite_delete", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "a", "1", 0);
+        ret = av_dict_set(&d, "a", "2", AV_DICT_MULTIKEY);
+        ret = av_dict_set(&d, "a", "2", AV_DICT_MULTIKEY | AV_DICT_DEDUP);
+        ret = av_dict_set(&d, "a", "3", AV_DICT_MULTIKEY | AV_DICT_DEDUP);
+        dict_record("multi", ret, d);
+        ret = av_dict_set(&d, "a", NULL, AV_DICT_MULTIKEY);
+        dict_record("multi_delete", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "a", "1", 0);
+        ret = av_dict_set(&d, "b", "2", 0);
+        ret = av_dict_set(&d, "c", "3", 0);
+        ret = av_dict_set(&d, "b", NULL, 0);
+        dict_record("delete", ret, d);
+        ret = av_dict_set(&d, "a", NULL, 0);
+        ret = av_dict_set(&d, "c", NULL, 0);
+        dict_record("delete_all", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set(&d, "", "v", 0);
+        dict_record("empty_key", ret, d);
+        dict_get_record("empty_key_get", d, "", 0);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_set_int(&d, "x", -42, 0);
+        dict_record("set_int", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        av_dict_set(&d, "Foo", "1", 0);
+        av_dict_set(&d, "foo:bar", "2", 0);
+        av_dict_set(&d, "FOO2", "3", 0);
+        dict_record("lookup_dict", 0, d);
+        dict_get_record("lookup_plain", d, "foo", 0);
+        dict_get_record("lookup_case", d, "FOO", AV_DICT_MATCH_CASE);
+        dict_get_record("lookup_suffix", d, "foo:", AV_DICT_IGNORE_SUFFIX);
+        dict_get_record("lookup_suffix_all", d, "", AV_DICT_IGNORE_SUFFIX);
+        dict_get_record("lookup_suffix_case", d, "FOO", AV_DICT_IGNORE_SUFFIX);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_parse_string(&d, "a=1,b=2,c=3", "=", ",", 0);
+        dict_record("parse_ok", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_parse_string(&d, "a\\,b=c\\,d,x=' y '", "=", ",", 0);
+        dict_record("parse_escaped", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        int ret = av_dict_parse_string(&d, "a=1,b", "=", ",", 0);
+        dict_record("parse_partial", ret, d);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        char *out = NULL;
+        av_dict_set(&d, "a", "1", 0);
+        av_dict_set(&d, "b", "2", 0);
+        int ret = av_dict_get_string(d, &out, ':', ',');
+        dict_string_record("string_basic", ret, out);
+        av_free(out);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        char *out = NULL;
+        av_dict_set(&d, "a,b", "c:d", 0);
+        av_dict_set(&d, "e\\f", " g ", 0);
+        int ret = av_dict_get_string(d, &out, ':', ',');
+        dict_string_record("string_escape", ret, out);
+        av_free(out);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        char *out = NULL;
+        int ret = av_dict_get_string(d, &out, ':', ':');
+        dict_string_record("string_same_sep", ret, out);
+        ret = av_dict_get_string(d, &out, '\\', ',');
+        dict_string_record("string_backslash", ret, out);
+        ret = av_dict_get_string(d, &out, 0, ',');
+        dict_string_record("string_nul", ret, out);
+        av_free(out);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        char *out = NULL;
+        int ret = av_dict_get_string(d, &out, ':', ',');
+        dict_string_record("string_empty", ret, out);
+        av_free(out);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *d = NULL;
+        char *out = NULL;
+        av_dict_set(&d, "", "", 0);
+        int ret = av_dict_get_string(d, &out, ':', ',');
+        dict_string_record("string_empty_pair", ret, out);
+        av_free(out);
+        av_dict_free(&d);
+    }
+    {
+        AVDictionary *src = NULL, *dst = NULL;
+        av_dict_set(&src, "a", "1", 0);
+        av_dict_set(&src, "b", "2", 0);
+        int ret = av_dict_copy(&dst, src, 0);
+        dict_record("copy_plain", ret, dst);
+        av_dict_free(&src);
+        av_dict_free(&dst);
+    }
+    {
+        AVDictionary *src = NULL, *dst = NULL;
+        av_dict_set(&src, "A", "1", AV_DICT_MATCH_CASE);
+        av_dict_set(&src, "a", "2", AV_DICT_MATCH_CASE);
+        dict_record("copy_source", 0, src);
+        int ret = av_dict_copy(&dst, src, 0);
+        dict_record("copy_case_dupes", ret, dst);
+        av_dict_free(&src);
+        av_dict_free(&dst);
+    }
+    {
+        AVDictionary *src = NULL, *dst = NULL;
+        av_dict_set(&src, "a:b", "2", 0);
+        av_dict_set(&src, "a", "1", 0);
+        int ret = av_dict_copy(&dst, src, AV_DICT_IGNORE_SUFFIX);
+        dict_record("copy_ignore_suffix", ret, dst);
+        av_dict_free(&src);
+        av_dict_free(&dst);
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -1611,6 +1827,7 @@ int main(void)
     common_records();
     avstring_records();
     bprint_records();
+    dict_records();
 
     return 0;
 }

@@ -12,7 +12,7 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, common, crc, intmath, mathematics, rational,
+    adler32, avstring, base64, bprint, common, crc, dict, intmath, mathematics, rational,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -1785,6 +1785,240 @@ fn bprint_strftime_matches_the_compiled_original() {
         let out = bprint::av_bprint_finalize(&mut buf);
         assert_eq!(out, expected_out);
         assert_eq!(out.len(), expected_out_len);
+    }
+}
+
+#[test]
+fn dict_operations_match_the_compiled_original() {
+    let expected_entries = |fields: &[&str], count: usize| {
+        (0..count)
+            .map(|index| dict::AVDictionaryEntry {
+                key: hex_field(fields[3 + 2 * index]),
+                value: hex_field(fields[4 + 2 * index]),
+            })
+            .collect::<Vec<_>>()
+    };
+
+    for fields in cases("dict") {
+        let name = fields[0];
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let count: usize = fields[2].parse().unwrap();
+        let expected = expected_entries(&fields, count);
+        let mut dictionary = dict::AVDictionary::default();
+        let mut ret = 0;
+
+        match name {
+            "order" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", Some(b"2"), 0);
+                dict::av_dict_set(&mut dictionary, b"c", Some(b"3"), 0);
+                ret = dict::av_dict_set(&mut dictionary, b"b", Some(b"9"), 0);
+            }
+            "append" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", Some(b"2"), 0);
+                ret = dict::av_dict_set(&mut dictionary, b"a", Some(b"3"), dict::AV_DICT_APPEND);
+            }
+            "overwrite" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                ret = dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"2"),
+                    dict::AV_DICT_DONT_OVERWRITE,
+                );
+            }
+            "overwrite_delete" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"2"),
+                    dict::AV_DICT_DONT_OVERWRITE,
+                );
+                ret = dict::av_dict_set(&mut dictionary, b"a", None, dict::AV_DICT_DONT_OVERWRITE);
+            }
+            "multi" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"2"), dict::AV_DICT_MULTIKEY);
+                dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"2"),
+                    dict::AV_DICT_MULTIKEY | dict::AV_DICT_DEDUP,
+                );
+                ret = dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"3"),
+                    dict::AV_DICT_MULTIKEY | dict::AV_DICT_DEDUP,
+                );
+            }
+            "multi_delete" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"2"), dict::AV_DICT_MULTIKEY);
+                dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"2"),
+                    dict::AV_DICT_MULTIKEY | dict::AV_DICT_DEDUP,
+                );
+                dict::av_dict_set(
+                    &mut dictionary,
+                    b"a",
+                    Some(b"3"),
+                    dict::AV_DICT_MULTIKEY | dict::AV_DICT_DEDUP,
+                );
+                ret = dict::av_dict_set(&mut dictionary, b"a", None, dict::AV_DICT_MULTIKEY);
+            }
+            "delete" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", Some(b"2"), 0);
+                dict::av_dict_set(&mut dictionary, b"c", Some(b"3"), 0);
+                ret = dict::av_dict_set(&mut dictionary, b"b", None, 0);
+            }
+            "delete_all" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", Some(b"2"), 0);
+                dict::av_dict_set(&mut dictionary, b"c", Some(b"3"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", None, 0);
+                dict::av_dict_set(&mut dictionary, b"a", None, 0);
+                dict::av_dict_set(&mut dictionary, b"c", None, 0);
+            }
+            "empty_key" => {
+                ret = dict::av_dict_set(&mut dictionary, b"", Some(b"v"), 0);
+            }
+            "set_int" => {
+                ret = dict::av_dict_set_int(&mut dictionary, b"x", -42, 0);
+            }
+            "lookup_dict" => {
+                dict::av_dict_set(&mut dictionary, b"Foo", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"foo:bar", Some(b"2"), 0);
+                ret = dict::av_dict_set(&mut dictionary, b"FOO2", Some(b"3"), 0);
+            }
+            "parse_ok" => {
+                ret = dict::av_dict_parse_string(&mut dictionary, b"a=1,b=2,c=3", b"=", b",", 0);
+            }
+            "parse_escaped" => {
+                ret = dict::av_dict_parse_string(
+                    &mut dictionary,
+                    b"a\\,b=c\\,d,x=' y '",
+                    b"=",
+                    b",",
+                    0,
+                );
+            }
+            "parse_partial" => {
+                ret = dict::av_dict_parse_string(&mut dictionary, b"a=1,b", b"=", b",", 0);
+            }
+            "copy_plain" => {
+                let mut source = dict::AVDictionary::default();
+                dict::av_dict_set(&mut source, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut source, b"b", Some(b"2"), 0);
+                ret = dict::av_dict_copy(&mut dictionary, &source, 0);
+            }
+            "copy_source" => {
+                dict::av_dict_set(&mut dictionary, b"A", Some(b"1"), dict::AV_DICT_MATCH_CASE);
+                ret =
+                    dict::av_dict_set(&mut dictionary, b"a", Some(b"2"), dict::AV_DICT_MATCH_CASE);
+            }
+            "copy_case_dupes" => {
+                let mut source = dict::AVDictionary::default();
+                dict::av_dict_set(&mut source, b"A", Some(b"1"), dict::AV_DICT_MATCH_CASE);
+                dict::av_dict_set(&mut source, b"a", Some(b"2"), dict::AV_DICT_MATCH_CASE);
+                ret = dict::av_dict_copy(&mut dictionary, &source, 0);
+            }
+            "copy_ignore_suffix" => {
+                let mut source = dict::AVDictionary::default();
+                dict::av_dict_set(&mut source, b"a:b", Some(b"2"), 0);
+                dict::av_dict_set(&mut source, b"a", Some(b"1"), 0);
+                ret = dict::av_dict_copy(&mut dictionary, &source, dict::AV_DICT_IGNORE_SUFFIX);
+            }
+            other => panic!("unknown dictionary case in the reference file: {other}"),
+        }
+
+        assert_eq!(ret, expected_ret, "{name} return value");
+        assert_eq!(dictionary.entries(), expected.as_slice(), "{name} entries");
+        assert_eq!(dictionary.count(), count as i32, "{name} count");
+    }
+}
+
+#[test]
+fn dict_lookups_match_the_compiled_original() {
+    for fields in cases("dict_get") {
+        let name = fields[0];
+        let expected = fields[1..]
+            .chunks(2)
+            .map(|pair| dict::AVDictionaryEntry {
+                key: hex_field(pair[0]),
+                value: hex_field(pair[1]),
+            })
+            .collect::<Vec<_>>();
+
+        let mut lookup = dict::AVDictionary::default();
+        dict::av_dict_set(&mut lookup, b"Foo", Some(b"1"), 0);
+        dict::av_dict_set(&mut lookup, b"foo:bar", Some(b"2"), 0);
+        dict::av_dict_set(&mut lookup, b"FOO2", Some(b"3"), 0);
+        let mut empty = dict::AVDictionary::default();
+        dict::av_dict_set(&mut empty, b"", Some(b"v"), 0);
+
+        let (dictionary, key, flags) = match name {
+            "empty_key_get" => (&empty, b"".as_slice(), 0),
+            "lookup_plain" => (&lookup, b"foo".as_slice(), 0),
+            "lookup_case" => (&lookup, b"FOO".as_slice(), dict::AV_DICT_MATCH_CASE),
+            "lookup_suffix" => (&lookup, b"foo:".as_slice(), dict::AV_DICT_IGNORE_SUFFIX),
+            "lookup_suffix_all" => (&lookup, b"".as_slice(), dict::AV_DICT_IGNORE_SUFFIX),
+            "lookup_suffix_case" => (&lookup, b"FOO".as_slice(), dict::AV_DICT_IGNORE_SUFFIX),
+            other => panic!("unknown dictionary lookup in the reference file: {other}"),
+        };
+
+        let mut actual = Vec::new();
+        let mut cursor = None;
+        while let Some((index, entry)) = dict::av_dict_get(dictionary, key, cursor, flags) {
+            actual.push(entry.clone());
+            cursor = Some(index);
+        }
+        assert_eq!(actual.as_slice(), expected.as_slice(), "{name}");
+    }
+}
+
+#[test]
+fn dict_serialization_matches_the_compiled_original() {
+    for fields in cases("dict_string") {
+        let name = fields[0];
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_output = nullable_field(fields[2]);
+
+        let mut dictionary = dict::AVDictionary::default();
+        let (key_val_sep, pairs_sep) = match name {
+            "string_basic" => {
+                dict::av_dict_set(&mut dictionary, b"a", Some(b"1"), 0);
+                dict::av_dict_set(&mut dictionary, b"b", Some(b"2"), 0);
+                (b':', b',')
+            }
+            "string_escape" => {
+                dict::av_dict_set(&mut dictionary, b"a,b", Some(b"c:d"), 0);
+                dict::av_dict_set(&mut dictionary, b"e\\f", Some(b" g "), 0);
+                (b':', b',')
+            }
+            "string_same_sep" => (b':', b':'),
+            "string_backslash" => (b'\\', b','),
+            "string_nul" => (0, b','),
+            "string_empty" => (b':', b','),
+            "string_empty_pair" => {
+                dict::av_dict_set(&mut dictionary, b"", Some(b""), 0);
+                (b':', b',')
+            }
+            other => panic!("unknown dictionary string in the reference file: {other}"),
+        };
+
+        let actual = dict::av_dict_get_string(&dictionary, key_val_sep, pairs_sep);
+        let expected = if expected_ret < 0 {
+            Err(expected_ret)
+        } else {
+            Ok(expected_output.expect("a successful serialization has output"))
+        };
+        assert_eq!(actual, expected, "{name}");
     }
 }
 
