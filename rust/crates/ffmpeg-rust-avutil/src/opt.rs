@@ -1,0 +1,187 @@
+//! Option value parsing.
+//!
+//! Rust counterpart of the `AV_OPT_TYPE_FLAGS` path through
+//! `set_string_number()` and `av_opt_eval_flags()` in `libavutil/opt.c`.
+//! The rest of the option system (setting other types, the AVClass lookup
+//! tree, defaults, units, dumping and copying) is not ported yet.
+//!
+//! The behavior follows the original: a `+name` or `-name` token sets or
+//! clears that constant's bits, a bare token replaces the value, and any
+//! operand may be an `av_expr` expression over the unit's constants plus
+//! `default`, `max`, `min`, `none` and `all`. A failing token leaves earlier
+//! tokens applied.
+//!
+//! Differences forced by the safe API: the option is a [`FlagsOption`] value
+//! instead of an `AVOption` plus an `AVClass`, the current flags are an
+//! in/out parameter instead of a `void *` destination, and diagnostics are
+//! returned instead of logged. The original's 64-entry evaluator constant
+//! table limit is not reproduced.
+
+use core::ffi::c_uint;
+
+use crate::avstring::cstr;
+use crate::error::AVERROR_ERANGE;
+use crate::eval;
+
+/// The `AV_OPT_TYPE_FLAGS` data `av_opt_eval_flags()` needs.
+///
+/// `constants` are the `AV_OPT_TYPE_CONST` entries of the option's unit, in
+/// table order. `default` is the option's `.default_val.i64`; `min` and `max`
+/// are its bounds, exposed to operand expressions by name.
+#[derive(Clone, Copy)]
+pub struct FlagsOption<'a> {
+    pub default: i64,
+    pub min: f64,
+    pub max: f64,
+    pub constants: &'a [(&'a str, i64)],
+}
+
+/// `write_number()` for `AV_OPT_TYPE_FLAGS`: the value must be `-1` through
+/// `0xFFFFFFFF` and carry no more than a 1/256 fractional part, then it is
+/// stored as 32 bits.
+fn flags_bits(value: f64) -> Result<c_uint, i32> {
+    if value < -1.5 || value > c_uint::MAX as f64 + 0.5 {
+        return Err(AVERROR_ERANGE);
+    }
+    if (value * 256.0).round_ties_even() as i64 & 255 != 0 {
+        return Err(AVERROR_ERANGE);
+    }
+    Ok(value.round_ties_even() as i64 as c_uint)
+}
+
+/// Parse one operand: a unit constant by exact name, or an expression.
+fn eval_number(option: &FlagsOption<'_>, expression: &[u8]) -> Result<f64, i32> {
+    if let Some((_, value)) = option
+        .constants
+        .iter()
+        .find(|(name, _)| name.as_bytes() == expression)
+    {
+        return Ok(*value as f64);
+    }
+
+    let mut names = option
+        .constants
+        .iter()
+        .map(|(name, _)| name.as_bytes())
+        .collect::<Vec<_>>();
+    let mut values = option
+        .constants
+        .iter()
+        .map(|(_, value)| *value as f64)
+        .collect::<Vec<_>>();
+    names.extend([
+        b"default".as_slice(),
+        b"max".as_slice(),
+        b"min".as_slice(),
+        b"none".as_slice(),
+        b"all".as_slice(),
+    ]);
+    values.extend([option.default as f64, option.max, option.min, 0.0, -1.0]);
+
+    eval::av_expr_parse_and_eval(expression, &names, &values, &[], &[], &[], &[], &mut ())
+}
+
+/// `av_opt_eval_flags()`: parse `value` and write the resulting flags.
+///
+/// Returns `AVERROR(EINVAL)` for an unknown constant or malformed expression
+/// and `AVERROR(ERANGE)` for a value that is not a valid set of 32-bit flags.
+/// Tokens before a failing one stay applied, as in the original.
+pub fn eval_flags(option: &FlagsOption<'_>, value: &[u8], flags: &mut c_uint) -> Result<(), i32> {
+    let value = cstr(value);
+    let mut rest = value;
+
+    loop {
+        let (command, after) = match rest.first() {
+            Some(b'+') => (Some(b'+'), &rest[1..]),
+            Some(b'-') => (Some(b'-'), &rest[1..]),
+            _ => (None, rest),
+        };
+        // `set_string_number()` splits at the next sign into a 255-byte buffer.
+        let length = after
+            .iter()
+            .take(255)
+            .position(|byte| matches!(byte, b'+' | b'-'))
+            .unwrap_or_else(|| after.len().min(255));
+        let expression = if length > 0 { &after[..length] } else { after };
+        let number = eval_number(option, expression)?;
+
+        *flags = match command {
+            Some(b'+') => *flags | flags_bits(number)?,
+            Some(b'-') => *flags & !flags_bits(number)?,
+            _ => flags_bits(number)?,
+        };
+
+        rest = &after[length..];
+        if length == 0 || rest.is_empty() {
+            return Ok(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::AVERROR_EINVAL;
+
+    const OPTION: FlagsOption<'static> = FlagsOption {
+        default: 0,
+        min: i64::MIN as f64,
+        max: i64::MAX as f64,
+        constants: &[("a", 1), ("b", 2), ("3d", 4)],
+    };
+
+    fn parse(value: &str) -> Result<c_uint, i32> {
+        let mut flags = 0;
+        eval_flags(&OPTION, value.as_bytes(), &mut flags)?;
+        Ok(flags)
+    }
+
+    #[test]
+    fn names_updates_and_expressions_match_the_original() {
+        assert_eq!(parse("a+b"), Ok(3));
+        assert_eq!(parse("a-b"), Ok(1));
+        assert_eq!(parse("a*3"), Ok(3));
+        assert_eq!(parse("a*4+b"), Ok(6));
+        assert_eq!(parse("2^4"), Ok(16));
+        assert_eq!(parse("3d"), Ok(4));
+        assert_eq!(parse("all"), Ok(c_uint::MAX));
+        assert_eq!(parse("default+a"), Ok(1));
+        assert_eq!(parse("none+a"), Ok(1));
+    }
+
+    #[test]
+    fn plus_and_minus_operands_are_validated_like_plain_values() {
+        assert_eq!(parse("+2"), Ok(2));
+        assert_eq!(parse("7-2"), Ok(5));
+        assert_eq!(parse("+1.5"), Err(AVERROR_ERANGE));
+        assert_eq!(parse("7-1.5"), Err(AVERROR_ERANGE));
+        assert_eq!(parse("1.5"), Err(AVERROR_ERANGE));
+        assert_eq!(parse("a*4294967296"), Err(AVERROR_ERANGE));
+    }
+
+    #[test]
+    fn errors_leave_earlier_tokens_applied() {
+        let mut flags = 0;
+        assert_eq!(
+            eval_flags(&OPTION, b"a+bogus", &mut flags),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(flags, 1);
+        // The whole token is not the "3d" constant, so it evaluates as 3d
+        // (deci) times 2 and fails the fractional-flag check.
+        assert_eq!(
+            eval_flags(&OPTION, b"3d*2", &mut flags),
+            Err(AVERROR_ERANGE)
+        );
+        assert_eq!(flags, 1);
+        assert_eq!(eval_flags(&OPTION, b"max", &mut flags), Err(AVERROR_ERANGE));
+        assert_eq!(eval_flags(&OPTION, b"a+", &mut flags), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn empty_token_after_a_sign_finishes_the_parse() {
+        let mut flags = 0;
+        assert_eq!(eval_flags(&OPTION, b"a++b", &mut flags), Ok(()));
+        assert_eq!(flags, 3);
+    }
+}

@@ -62,7 +62,7 @@ Only files in the temporary build directory are edited; the source tree is not.
   process-spawn cost of the source check and is unrelated to the Rust tree,
   which the check does not scan (it greps the Git index).
 - `rust/scripts/gen_avutil_reference.sh /tmp/ffbuild`: compiled the reference
-  driver against the produced `libavutil.a` and wrote 2,461 records to
+  driver against the produced `libavutil.a` and wrote 2,475 records to
   `rust/tests/data/avutil-reference.txt`.
 
 ## Differential reference
@@ -74,7 +74,7 @@ output buffer, invalid characters, an embedded NUL, least-squares models from
 order 0 to 32 with different thresholds, and `av_get_cpu_flags()` /
 `av_cpu_max_align()` next to the CPUID signature they were derived from, every
 `AV_CPU_FLAG_*` value from `cpu.h`, the return value and flags of a corpus of
-`av_parse_cpu_caps()` inputs, the 77 `X86_*`, `EXTERNAL_*` and `INLINE_*`
+`av_parse_cpu_caps()` inputs, including expression operands, the 77 `X86_*`, `EXTERNAL_*` and `INLINE_*`
 predicates from `x86/cpu.h` on ten flag vectors that separate each base bit,
 every SLOW bit, the SLOW-bits-only case and the AVXSLOW-without-AVX case, every
 `AVERROR_*` description on five buffer sizes (including truncation, the empty
@@ -104,7 +104,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 162 libavutil tests: 115 unit tests, 41 records replayed from
+`cargo test` runs 167 libavutil tests: 120 unit tests, 41 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

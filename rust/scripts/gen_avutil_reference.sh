@@ -171,8 +171,8 @@ static void cpu_flag_values(void)
 }
 
 /* Parse a corpus of -cpuflags strings, recording the return value and the
- * resulting flags. Expressions from av_expr_parse_and_eval() are deliberately
- * not exercised: the port documents that it accepts names and literals only. */
+ * resulting flags. Each call goes through av_opt_eval_flags() and the flags
+ * branch of set_string_number(), including expression operands. */
 static void cpu_caps_records(void)
 {
     static const char *const cases[] = {
@@ -183,7 +183,10 @@ static void cpu_caps_records(void)
         "all+mmx", "none+avx", "default+sse", "0", "16", "0x10", "0X1f",
         "4294967295", "4294967296", "1.5", "0.001", "-1", "+1", "16+1",
         "1+sse2", "sse2+1", "", "+", "-", "sse2+", "bogus", "sse2+bogus",
-        "sse2,sse3", "SSE2", "flags",
+        "sse2,sse3", "SSE2", "flags", "sse2*2", "sse2+avx2*2",
+        "sse2*2+avx2", "sse2*2-1", "+sse2*2", "-sse2*2", "+1.5",
+        "7-1.5", "1.9", "2^4", "default+avx", "all-avx", "3dnow",
+        "3dnow*2",
     };
 
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {

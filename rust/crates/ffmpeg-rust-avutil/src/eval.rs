@@ -104,10 +104,6 @@ impl<C> Node<C> {
             param: [None, None, None],
         })
     }
-
-    fn params(&self) -> impl Iterator<Item = &Node<C>> {
-        self.param.iter().flatten().map(|node| node.as_ref())
-    }
 }
 
 fn make_expr<C>(kind: Kind<C>, p0: Box<Node<C>>, p1: Box<Node<C>>) -> Option<Box<Node<C>>> {
@@ -182,11 +178,8 @@ fn strmatch(s: &[u8], prefix: &[u8]) -> bool {
 }
 
 fn starts_with_ignore_case(s: &[u8], prefix: &[u8]) -> bool {
-    s.len() >= prefix.len()
-        && s[..prefix.len()]
-            .iter()
-            .zip(prefix)
-            .all(|(a, b)| a.to_ascii_lowercase() == *b)
+    s.get(..prefix.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
 }
 
 fn hex_digit(byte: u8) -> Option<u32> {
@@ -513,13 +506,7 @@ fn parse_primary<C>(p: &mut Parser<C>) -> Result<Box<Node<C>>, i32> {
         return Ok(node);
     }
 
-    let mut node = Box::new(Node {
-        kind: Kind::Value,
-        value: 1.0,
-        const_index: 0,
-        depth: 0,
-        param: [None, None, None],
-    });
+    let mut node = Node::leaf(Kind::Value, 1.0);
     node.param[0] = Some(parse_expr(p)?);
     if p.peek(0) == b',' {
         p.bump(1);
@@ -535,7 +522,9 @@ fn parse_primary<C>(p: &mut Parser<C>) -> Result<Box<Node<C>>, i32> {
     p.bump(1);
 
     node.depth = node
-        .params()
+        .param
+        .iter()
+        .flatten()
         .map(|param| param.depth + 1)
         .max()
         .unwrap_or(0);
@@ -778,7 +767,7 @@ fn eval_expr<C>(state: &mut EvalState<C>, node: &Node<C>) -> f64 {
         }
         Kind::IfNot => {
             node.value
-                * if !(param(state, 0) != 0.0) {
+                * if param(state, 0) == 0.0 {
                     param(state, 1)
                 } else if node.param[2].is_some() {
                     param(state, 2)
@@ -1009,7 +998,6 @@ fn etime(_: f64) -> f64 {
 }
 
 /// `av_expr_parse()`: parse `s` with named constants and user functions.
-#[allow(clippy::too_many_arguments)]
 pub fn av_expr_parse<C>(
     s: &[u8],
     const_names: &[&[u8]],

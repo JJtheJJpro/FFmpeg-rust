@@ -19,6 +19,7 @@ pub mod eval;
 pub mod intmath;
 pub mod lls;
 pub mod mathematics;
+pub mod opt;
 pub mod rational;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
