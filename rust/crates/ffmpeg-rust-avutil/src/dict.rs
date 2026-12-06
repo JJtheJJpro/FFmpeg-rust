@@ -122,6 +122,7 @@ pub fn av_dict_get<'a>(
     prev: Option<usize>,
     flags: i32,
 ) -> Option<(usize, &'a AVDictionaryEntry)> {
+    let key = cstr(key);
     let mut cursor = prev;
     while let Some((index, entry)) = av_dict_iterate(m, cursor) {
         if dict_key_matches(&entry.key, key, flags) {
@@ -138,6 +139,8 @@ pub fn av_dict_get<'a>(
 /// value does; with `AV_DICT_MULTIKEY` it does nothing. Returns 0 on success
 /// (the C `AVERROR(EINVAL)` for a NULL key is not representable).
 pub fn av_dict_set(m: &mut AVDictionary, key: &[u8], value: Option<&[u8]>, flags: i32) -> i32 {
+    let key = cstr(key);
+    let value = value.map(cstr);
     let mut tag = None;
     if flags & AV_DICT_MULTIKEY == 0 {
         tag = av_dict_get(m, key, None, flags).map(|(index, _)| index);
@@ -151,7 +154,7 @@ pub fn av_dict_set(m: &mut AVDictionary, key: &[u8], value: Option<&[u8]>, flags
         }
     }
 
-    if let Some(index) = tag {
+    let value = if let Some(index) = tag {
         if flags & AV_DICT_DONT_OVERWRITE != 0 {
             return 0;
         }
@@ -171,19 +174,17 @@ pub fn av_dict_set(m: &mut AVDictionary, key: &[u8], value: Option<&[u8]>, flags
             value.to_vec()
         };
         m.entries.swap_remove(index);
-        m.entries.push(AVDictionaryEntry {
-            key: key.to_vec(),
-            value,
-        });
-    } else if let Some(value) = value {
-        m.entries.push(AVDictionaryEntry {
-            key: key.to_vec(),
-            value: value.to_vec(),
-        });
+        value
     } else {
-        return 0;
-    }
-
+        let Some(value) = value else {
+            return 0;
+        };
+        value.to_vec()
+    };
+    m.entries.push(AVDictionaryEntry {
+        key: key.to_vec(),
+        value,
+    });
     if flags & (AV_DICT_MATCH_CASE | AV_DICT_IGNORE_SUFFIX | AV_DICT_MULTIKEY) != 0 {
         m.duplicate_keys = true;
     }
