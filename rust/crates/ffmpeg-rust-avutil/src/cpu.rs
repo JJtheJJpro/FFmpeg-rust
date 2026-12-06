@@ -8,9 +8,11 @@
 //!
 //! Three behaviors are not reproduced, and are noted where they live:
 //! - the `av_log()` diagnostics (this workspace has no logging subsystem yet);
-//! - `av_parse_cpu_caps()`'s `av_expr_parse_and_eval()` fallback, which belongs
-//!   to the unported `libavutil/eval.c`: flag names and numeric literals work,
-//!   expressions such as `"mmx|sse2"` do not;
+//! - `av_parse_cpu_caps()` uses the token parser here instead of routing each
+//!   `+`/`-` operand through `eval::av_expr_parse_and_eval()` as
+//!   `av_opt_eval_flags()` does: flag names and numeric literals work, but
+//!   operand expressions such as `"sse2*2"` do not. `eval.c` is now ported;
+//!   wiring it up belongs with `opt.c`'s `set_string_number()`;
 //! - `av_cpu_count()`'s OS-specific affinity query: the standard library's
 //!   logical parallelism is used instead, which can differ when the process
 //!   affinity mask is restricted.

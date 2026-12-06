@@ -44,6 +44,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
 #include "libavutil/dict.h"
+#include "libavutil/eval.h"
 #include "libavutil/intmath.h"
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
@@ -1729,6 +1730,151 @@ static void dict_records(void)
     }
 }
 
+static double eval_dummy1(void *opaque, double a)
+{
+    (void)opaque;
+    return a;
+}
+
+static double eval_dummy2(void *opaque, double a, double b)
+{
+    (void)opaque;
+    return a + b;
+}
+
+static void eval_record(const char *expression)
+{
+    AVExpr *e = NULL;
+    int ret = av_expr_parse(&e, expression, NULL, NULL, NULL, NULL, NULL, 0, NULL);
+    printf("expr ");
+    print_hex((const uint8_t *)expression, (int)strlen(expression));
+    printf(" %d", ret);
+    if (ret >= 0) {
+        double value = av_expr_eval(e, NULL, NULL);
+        printf(" %016" PRIx64, bits_of(value));
+    } else {
+        printf(" -");
+    }
+    printf("\n");
+    av_expr_free(e);
+}
+
+/* Expression parsing and evaluation, av_strtod postfixes, counting and the
+ * stateful PRNG. */
+static void eval_records(void)
+{
+    static const char *const expressions[] = {
+        "1+2*3", "(1+2)*3", "2^3^2", "-2^2", "1--2", "7/2", "1/0",
+        "1;2;3", "2^0.5", "PI", "E", "PHI", "QP2LAMBDA",
+        "sqrt(9)", "sin(PI/2)", "cos(0)", "tan(0)", "atan(1)",
+        "asin(1)", "acos(1)", "exp(1)", "log(E)", "abs(-3)",
+        "sinh(1)", "cosh(1)", "tanh(1)", "floor(1.9)", "ceil(1.1)",
+        "trunc(-1.9)", "round(1.5)", "round(-1.5)", "sgn(-4)",
+        "not(0)", "not(2)", "isnan(0/0)", "isinf(1/0)",
+        "mod(7,3)", "mod(-7,3)", "mod(1,0)", "max(2,3)", "min(2,3)",
+        "eq(2,2)", "gt(2,1)", "gte(2,2)", "lt(2,1)", "lte(2,2)",
+        "hypot(3,4)", "gcd(12,18)", "gcd(-12,18)", "pow(2,10)",
+        "bitand(6,3)", "bitor(6,3)", "atan2(1,1)",
+        "if(1,10,20)", "if(0,10,20)", "if(1,10)",
+        "ifnot(0,10,20)", "between(2,1,3)", "clip(5,0,3)",
+        "clip(0/0,0,3)", "lerp(10,20,0.5)", "squish(0)", "gauss(0)",
+        "st(0,7);ld(0)", "st(0,7);st(1,3);ld(0)+ld(1)",
+        "taylor(ld(0),1)", "root(ld(0)^2-2,2)", "random(0)",
+        "randomi(0,1,10)", "sin()", "sin(1,2)", "foo", "1+",
+        "(1+2", "2**3", "unknown(1)",
+    };
+    static const char *const numbers[] = {
+        "1", "1.5", "-3.25", "1e3", "1e", "1.", ".5", "0x10",
+        "0X1f", "0x", "0xFFFFFFFF", "0x100000000", "1KB", "1KiB",
+        "1K", "1k", "1M", "1MiB", "1B", "1MB", "1G", "1GB",
+        "1GiB", "-3dB", "3dB", "1dB", "1db", "1d", "1c", "1m",
+        "1u", "1n", "1p", "1f", "1a", "1z", "1y", "1YiB", "1E",
+        "1P", "1T", "1Z", "1Y", " 5", "5x", "1e309", "1e-400",
+        "9007199254740993", "inf", "-inf", "nan", "-nan",
+        "1.5e2KB",
+    };
+
+    for (unsigned i = 0; i < sizeof(expressions) / sizeof(*expressions); i++)
+        eval_record(expressions[i]);
+
+    {
+        char deep[512];
+        int length = 0;
+        for (int i = 0; i < 150; i++)
+            length += snprintf(deep + length, sizeof(deep) - length, "1+");
+        snprintf(deep + length, sizeof(deep) - length, "1");
+        eval_record(deep);
+    }
+    {
+        char deep[512];
+        int length = 0;
+        for (int i = 0; i < 101; i++)
+            deep[length++] = '(';
+        deep[length++] = '1';
+        for (int i = 0; i < 101; i++)
+            deep[length++] = ')';
+        deep[length] = 0;
+        eval_record(deep);
+    }
+
+    {
+        static const char *const names[] = { "a", "b", NULL };
+        static const double values[] = { 10, 4 };
+        AVExpr *e = NULL;
+        unsigned counts[2] = { 0, 0 };
+        int ret = av_expr_parse(&e, "a+b*2+a", names, NULL, NULL, NULL, NULL, 0, NULL);
+        int count_ret = ret >= 0 ? av_expr_count_vars(e, counts, 2) : ret;
+        printf("expr_const %d", ret);
+        if (ret >= 0) {
+            double value = av_expr_eval(e, values, NULL);
+            printf(" %016" PRIx64, bits_of(value));
+        } else {
+            printf(" -");
+        }
+        printf(" %d %u %u\n", count_ret, counts[0], counts[1]);
+        av_expr_free(e);
+    }
+    {
+        static const char *const names[] = { "f", NULL };
+        static double (* const funcs[])(void *, double) = { eval_dummy1, NULL };
+        AVExpr *e = NULL;
+        unsigned count[1] = { 0 };
+        int ret = av_expr_parse(&e, "f(1)+f(2)+f(3)", NULL, names, funcs,
+                                NULL, NULL, 0, NULL);
+        int count_ret = ret >= 0 ? av_expr_count_func(e, count, 1, 1) : ret;
+        printf("expr_func %d", ret);
+        if (ret >= 0) {
+            double value = av_expr_eval(e, NULL, NULL);
+            printf(" %016" PRIx64, bits_of(value));
+        } else {
+            printf(" -");
+        }
+        printf(" %d %u\n", count_ret, count[0]);
+        av_expr_free(e);
+    }
+    {
+        AVExpr *e = NULL;
+        int ret = av_expr_parse(&e, "random(0)", NULL, NULL, NULL, NULL, NULL, 0, NULL);
+        printf("expr_random %d", ret);
+        if (ret >= 0) {
+            double first = av_expr_eval(e, NULL, NULL);
+            double second = av_expr_eval(e, NULL, NULL);
+            printf(" %016" PRIx64 " %016" PRIx64, bits_of(first), bits_of(second));
+        }
+        printf("\n");
+        av_expr_free(e);
+    }
+
+    for (unsigned i = 0; i < sizeof(numbers) / sizeof(*numbers); i++) {
+        char *tail = NULL;
+        double value = av_strtod(numbers[i], &tail);
+        printf("strtod ");
+        print_hex((const uint8_t *)numbers[i], (int)strlen(numbers[i]));
+        printf(" %016" PRIx64 " %d\n", bits_of(value),
+               (int)(tail - numbers[i]));
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -1828,6 +1974,7 @@ int main(void)
     avstring_records();
     bprint_records();
     dict_records();
+    eval_records();
 
     return 0;
 }

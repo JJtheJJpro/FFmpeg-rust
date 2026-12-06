@@ -12,7 +12,7 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, common, crc, dict, intmath, mathematics, rational,
+    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, rational,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -2019,6 +2019,111 @@ fn dict_serialization_matches_the_compiled_original() {
             Ok(expected_output.expect("a successful serialization has output"))
         };
         assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn eval_expressions_match_the_compiled_original() {
+    for fields in cases("expr") {
+        let expression = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let parsed = eval::av_expr_parse::<()>(&expression, &[], &[], &[], &[], &[]);
+        if expected_ret < 0 {
+            assert_eq!(parsed.err(), Some(expected_ret), "parse {expression:?}");
+        } else {
+            let mut parsed = parsed.expect("valid expression");
+            let value = eval::av_expr_eval(&mut parsed, &[], &mut ());
+            assert_eq!(
+                format!("{:016x}", value.to_bits()),
+                fields[2],
+                "eval {expression:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn eval_counting_matches_the_compiled_original() {
+    for fields in cases("expr_const") {
+        let expected_ret: i32 = fields[0].parse().unwrap();
+        let expected_bits = fields[1];
+        let expected_count_ret: i32 = fields[2].parse().unwrap();
+        let mut expression = eval::av_expr_parse::<()>(
+            b"a+b*2+a",
+            &[b"a".as_slice(), b"b".as_slice()],
+            &[],
+            &[],
+            &[],
+            &[],
+        )
+        .expect("valid expression");
+        assert_eq!(expected_ret, 0);
+        let value = eval::av_expr_eval(&mut expression, &[10.0, 4.0], &mut ());
+        assert_eq!(format!("{:016x}", value.to_bits()), expected_bits);
+        let mut counts = [0u32; 2];
+        assert_eq!(
+            eval::av_expr_count_vars(&expression, &mut counts),
+            expected_count_ret
+        );
+        assert_eq!(counts[0].to_string(), fields[3]);
+        assert_eq!(counts[1].to_string(), fields[4]);
+    }
+
+    for fields in cases("expr_func") {
+        fn identity(_: &mut (), value: f64) -> f64 {
+            value
+        }
+        let expected_ret: i32 = fields[0].parse().unwrap();
+        let expected_bits = fields[1];
+        let expected_count_ret: i32 = fields[2].parse().unwrap();
+        let mut expression = eval::av_expr_parse::<()>(
+            b"f(1)+f(2)+f(3)",
+            &[],
+            &[b"f".as_slice()],
+            &[identity],
+            &[],
+            &[],
+        )
+        .expect("valid expression");
+        assert_eq!(expected_ret, 0);
+        let value = eval::av_expr_eval(&mut expression, &[], &mut ());
+        assert_eq!(format!("{:016x}", value.to_bits()), expected_bits);
+        let mut counts = [0u32; 1];
+        assert_eq!(
+            eval::av_expr_count_func(&expression, &mut counts, 1),
+            expected_count_ret
+        );
+        assert_eq!(counts[0].to_string(), fields[3]);
+    }
+}
+
+#[test]
+fn eval_random_state_matches_the_compiled_original() {
+    for fields in cases("expr_random") {
+        let expected_ret: i32 = fields[0].parse().unwrap();
+        assert_eq!(expected_ret, 0);
+        let mut expression = eval::av_expr_parse::<()>(b"random(0)", &[], &[], &[], &[], &[])
+            .expect("valid expression");
+        for expected in &fields[1..] {
+            let value = eval::av_expr_eval(&mut expression, &[], &mut ());
+            assert_eq!(format!("{:016x}", value.to_bits()), *expected);
+        }
+    }
+}
+
+#[test]
+fn strtod_matches_the_compiled_original() {
+    for fields in cases("strtod") {
+        let input = hex_field(fields[0]);
+        let expected_bits = u64::from_str_radix(fields[1], 16).unwrap();
+        let expected_consumed: usize = fields[2].parse().unwrap();
+        let (value, consumed) = eval::av_strtod(&input);
+        assert_eq!(consumed, expected_consumed, "{input:?}");
+        if f64::from_bits(expected_bits).is_nan() {
+            assert!(value.is_nan(), "{input:?}");
+        } else {
+            assert_eq!(value.to_bits(), expected_bits, "{input:?}");
+        }
     }
 }
 
