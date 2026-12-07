@@ -52,6 +52,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/lls.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
+#include "libavutil/parseutils.h"
 #include "libavutil/rational.h"
 
 static uint8_t data[512];
@@ -1878,6 +1879,101 @@ static void eval_records(void)
     }
 }
 
+/* Ratio, video size/rate and color parsers from parseutils.c. */
+static void parseutils_records(void)
+{
+    static const struct { const char *s; int max; } ratios[] = {
+        { "16:9", 1001000 }, { "30000:1001", 1001000 },
+        { "30000/1001", 1001000 }, { "2.5", 1000 }, { "1e3", 1001000 },
+        { "16:9x", 1001000 }, { " 16 : 9", 1001000 }, { "16: 9", 1001000 },
+        { "16:9 ", 1001000 }, { "0:0", 1001000 }, { "-3:2", 1001000 },
+        { "1/0", 1001000 }, { "abc", 1001000 }, { "", 1001000 },
+        { "16:9", 100 }, { "1:2:3", 1001000 }, { "16:9@2", 1001000 },
+        { "0x10:2", 1001000 },
+    };
+    static const char *const sizes[] = {
+        "vga", "VGA", "1920x1080", "1920X1080", "1920:1080",
+        "1920 1080", "1920x1080x", "1920", "0x0", "-1x100",
+        " 640 x 480", "640 480", "640.5x480", "12345x6789", "",
+        "1080p", "1920*-1080", " 1920x1080",
+    };
+    static const char *const rates[] = {
+        "ntsc", "pal", "film", "ntsc-film", "30000/1001", "25",
+        "29.97", "0/0", "1/0", "-1/2", "0", "abc", "1e3", "16:9",
+        "30000:1001", "24/1", "1001/30000", "30000/1001x", "",
+    };
+    static const struct { const char *s; int slen; } colors[] = {
+        { "#ff0000", -1 }, { "ff0000", -1 }, { "0xff0000", -1 },
+        { "0Xff0000", -1 }, { "red", -1 }, { "RED", -1 },
+        { "AliceBlue", -1 }, { "Darkorange", -1 }, { "notacolor", -1 },
+        { "#ff00", -1 }, { "#ff00000", -1 }, { "#ff0000@0.5", -1 },
+        { "#ff0000@1", -1 }, { "#ff0000@0", -1 }, { "#ff0000@1.5", -1 },
+        { "#ff0000@-0.1", -1 }, { "#ff0000@0x80", -1 },
+        { "#ff0000@0x100", -1 }, { "#ff0000@0x", -1 },
+        { "#ff0000@abc", -1 }, { "#ff0000@", -1 }, { "ff000000", -1 },
+        { "ff000080", -1 }, { "0x11223344", -1 }, { "#11223344", -1 },
+        { "", -1 }, { "#", -1 }, { "0x", -1 }, { "12345", -1 },
+        { "1234567", -1 }, { "123456789", -1 }, { "#ff0000z", -1 },
+        { "#ff0000@0x80extra", -1 }, { "#ff0000@0.5x", -1 },
+        { "#ff0000@0.5", 7 }, { "#ff0000@0.5", 8 },
+        { "#ff0000@0.5", 10 }, { "0x102030", 4 }, { "red", 2 },
+        { "Red", 3 },
+    };
+
+    for (unsigned i = 0; i < sizeof(ratios) / sizeof(*ratios); i++) {
+        AVRational q = { 0, 0 };
+        int ret = av_parse_ratio(&q, ratios[i].s, ratios[i].max, 0, NULL);
+        printf("ratio ");
+        if (ratios[i].s[0])
+            print_hex((const uint8_t *)ratios[i].s, (int)strlen(ratios[i].s));
+        else
+            printf("-");
+        printf(" %d %d %d %d\n", ratios[i].max, ret, q.num, q.den);
+    }
+    for (unsigned i = 0; i < sizeof(sizes) / sizeof(*sizes); i++) {
+        int width = 0, height = 0;
+        int ret = av_parse_video_size(&width, &height, sizes[i]);
+        printf("vsize ");
+        if (sizes[i][0])
+            print_hex((const uint8_t *)sizes[i], (int)strlen(sizes[i]));
+        else
+            printf("-");
+        printf(" %d %d %d\n", ret, width, height);
+    }
+    for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); i++) {
+        AVRational rate = { 0, 0 };
+        int ret = av_parse_video_rate(&rate, rates[i]);
+        printf("vrate ");
+        if (rates[i][0])
+            print_hex((const uint8_t *)rates[i], (int)strlen(rates[i]));
+        else
+            printf("-");
+        printf(" %d %d %d\n", ret, rate.num, rate.den);
+    }
+    for (unsigned i = 0; i < sizeof(colors) / sizeof(*colors); i++) {
+        uint8_t rgba[4] = { 0, 0, 0, 0 };
+        int ret = av_parse_color(rgba, colors[i].s, colors[i].slen, NULL);
+        printf("color ");
+        if (colors[i].s[0])
+            print_hex((const uint8_t *)colors[i].s, (int)strlen(colors[i].s));
+        else
+            printf("-");
+        printf(" %d %d %02x%02x%02x%02x\n", colors[i].slen, ret,
+               rgba[0], rgba[1], rgba[2], rgba[3]);
+    }
+    for (int i = -1; i <= 140; i++) {
+        const uint8_t *rgb = NULL;
+        const char *name = av_get_known_color_name(i, &rgb);
+        printf("colorname %d ", i);
+        if (name) {
+            print_hex((const uint8_t *)name, (int)strlen(name));
+            printf(" %02x%02x%02x\n", rgb[0], rgb[1], rgb[2]);
+        } else {
+            printf("- ------\n");
+        }
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -1978,6 +2074,7 @@ int main(void)
     bprint_records();
     dict_records();
     eval_records();
+    parseutils_records();
 
     return 0;
 }

@@ -103,12 +103,11 @@ pub fn eval_flags(option: &FlagsOption<'_>, value: &[u8], flags: &mut c_uint) ->
             .position(|byte| matches!(byte, b'+' | b'-'))
             .unwrap_or_else(|| after.len().min(255));
         let expression = if length > 0 { &after[..length] } else { after };
-        let number = eval_number(option, expression)?;
-
+        let bits = flags_bits(eval_number(option, expression)?)?;
         *flags = match command {
-            Some(b'+') => *flags | flags_bits(number)?,
-            Some(b'-') => *flags & !flags_bits(number)?,
-            _ => flags_bits(number)?,
+            Some(b'+') => *flags | bits,
+            Some(b'-') => *flags & !bits,
+            _ => bits,
         };
 
         rest = &after[length..];

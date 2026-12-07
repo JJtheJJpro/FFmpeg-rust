@@ -62,7 +62,7 @@ Only files in the temporary build directory are edited; the source tree is not.
   process-spawn cost of the source check and is unrelated to the Rust tree,
   which the check does not scan (it greps the Git index).
 - `rust/scripts/gen_avutil_reference.sh /tmp/ffbuild`: compiled the reference
-  driver against the produced `libavutil.a` and wrote 2,475 records to
+  driver against the produced `libavutil.a` and wrote 2,712 records to
   `rust/tests/data/avutil-reference.txt`.
 
 ## Differential reference
@@ -86,7 +86,8 @@ logarithm and bit-count helpers, the `common.h` clipping, saturation,
 rounding and UTF-8/UTF-16 conversions, dictionary overwrite/append/multikey/
 dedup/deletion order, lookups, parsing, escaped serialization and copying, and
 expression parse/eval results (including depth errors, variables, taylor,
-root and consecutive SFC64 draws) plus `av_strtod` values and tails. The Rust
+root and consecutive SFC64 draws) plus `av_strtod` values and tails, and ratio,
+video size/rate and color parsing with the full color-name table. The Rust
 port recomputes every record in
 `crates/ffmpeg-rust-avutil/tests/c_reference.rs` and requires an exact match; LLS
 coefficients, variances and Bessel results are compared as raw `f64` bit
@@ -104,7 +105,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 167 libavutil tests: 120 unit tests, 41 records replayed from
+`cargo test` runs 173 libavutil tests: 125 unit tests, 42 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

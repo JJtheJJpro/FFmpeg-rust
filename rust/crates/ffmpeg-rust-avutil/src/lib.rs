@@ -20,6 +20,7 @@ pub mod intmath;
 pub mod lls;
 pub mod mathematics;
 pub mod opt;
+pub mod parseutils;
 pub mod rational;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86

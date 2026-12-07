@@ -265,7 +265,7 @@ fn strtod_prefix(s: &[u8]) -> (f64, usize) {
     strtod_decimal(s)
 }
 
-fn strtod_decimal(s: &[u8]) -> (f64, usize) {
+pub(crate) fn strtod_decimal(s: &[u8]) -> (f64, usize) {
     let mut index = 0;
     while s
         .get(index)

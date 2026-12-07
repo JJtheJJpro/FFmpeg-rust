@@ -12,7 +12,8 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, rational,
+    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, parseutils,
+    rational,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -2123,6 +2124,104 @@ fn strtod_matches_the_compiled_original() {
             assert!(value.is_nan(), "{input:?}");
         } else {
             assert_eq!(value.to_bits(), expected_bits, "{input:?}");
+        }
+    }
+}
+
+#[test]
+fn parseutils_matches_the_compiled_original() {
+    fn encoded_field(field: &str) -> Vec<u8> {
+        if field == "-" {
+            Vec::new()
+        } else {
+            hex_field(field)
+        }
+    }
+
+    for fields in cases("ratio") {
+        let input = encoded_field(fields[0]);
+        let max: i32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected = rational::make_q(fields[3].parse().unwrap(), fields[4].parse().unwrap());
+        match parseutils::av_parse_ratio(&input, max) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("vsize") {
+        let input = encoded_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = (fields[2].parse().unwrap(), fields[3].parse().unwrap());
+        match parseutils::av_parse_video_size(&input) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("vrate") {
+        let input = encoded_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = rational::make_q(fields[2].parse().unwrap(), fields[3].parse().unwrap());
+        match parseutils::av_parse_video_rate(&input) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("color") {
+        let input = encoded_field(fields[0]);
+        let slen: i32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        match parseutils::av_parse_color(&input, slen) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(
+                    format!(
+                        "{:02x}{:02x}{:02x}{:02x}",
+                        value[0], value[1], value[2], value[3]
+                    ),
+                    fields[3],
+                    "{input:?}"
+                );
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("colorname") {
+        let index: i32 = fields[0].parse().unwrap();
+        match parseutils::av_get_known_color_name(index) {
+            Some((name, rgb)) => {
+                assert_eq!(name.as_bytes(), hex_field(fields[1]), "{index}");
+                assert_eq!(
+                    format!("{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]),
+                    fields[2],
+                    "{index}"
+                );
+            }
+            None => assert_eq!(fields[1], "-", "{index}"),
         }
     }
 }
