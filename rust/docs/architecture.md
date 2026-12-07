@@ -20,16 +20,16 @@ implemented for win64; everything else is the structure later phases fill in.
 | `ffmpeg-rust-support` | `compat/`, `doc/`, `ffbuild/`, `tests/`, `tools/` | shims, examples, generators, tests |
 
 The dependency direction follows the original libraries. `rust/DEPENDENCY-MAP.csv`
-records every cross-subsystem `#include` (10,926 edges at the baseline), which is
+records every cross-subsystem `#include` (10,938 edges at the baseline), which is
 the evidence for the ordering rather than an assumption:
 
 ```text
-libavcodec   -> libavutil     4,367
-libavfilter  -> libavutil     2,513
-libavformat  -> libavutil     1,796
-libavformat  -> libavcodec      407
-tests        -> libavutil       331
-libswscale   -> libavutil       321
+libavcodec   -> libavutil     4,383
+libavfilter  -> libavutil     2,515
+libavformat  -> libavutil     1,801
+libavformat  -> libavcodec      415
+tests        -> libavutil       341
+libswscale   -> libavutil       322
 fftools      -> libavutil       270
 libavdevice  -> libavutil       179
 ...

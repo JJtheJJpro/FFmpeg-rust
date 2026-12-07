@@ -1,8 +1,8 @@
 # Assembly sources (copy)
 
 Byte-identical copies of every assembly source tracked by the original tree:
-430 files (240 `.S`, 190 `.asm`, 6,993,455 bytes) at revision
-`ff33440aa863e6e31df767a6249ed3397dc51b9d`, laid out under the same relative
+430 files (240 `.S`, 190 `.asm`, 7,004,182 bytes) at revision
+`ef66e8ead0e0a5c2c5bc6371eac9826a1b0975aa`, laid out under the same relative
 paths.
 
 Assembly stays assembly. These files are inputs to the Rust build, which

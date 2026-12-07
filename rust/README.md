@@ -24,7 +24,7 @@ scripts here, run locally and in review.
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
 | Compiled-C reference — `tests/data/avutil-reference.txt` | 4,138 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
-| `DEPENDENCY-MAP.csv` | 10,926 cross-subsystem includes at the baseline |
+| `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
 | `libavutil/{cpu.c,cpu.h,x86/cpu.c,x86/cpu.h,x86/lls_init.c}` | CPU flag detection and parsing, core count, alignment, the SSE2/AVX/FMA3 lls dispatch and the x86 CPUEXT predicate families; `verified` |
 | `libavutil/{error.c,error.h,rational.c,rational.h,mathematics.c,mathematics.h}` | AVERROR codes and `av_strerror`, exact rational arithmetic, and the gcd/rescale/timebase helpers with `av_bessel_i0`; `verified` |
@@ -36,7 +36,7 @@ scripts here, run locally and in review.
 | `libavutil/opt.c` | `av_opt_eval_flags()` and the flags path of `set_string_number()`, the other numeric types through `set_string_number()`, and the boolean, string, binary, dictionary, image-size, video-rate, color, duration, pixel-format and sample-format setters; `in_progress` (channel layouts and the AVClass machinery remain) |
 | `libavutil/{pixdesc.c,pixdesc.h,pixfmt.h,samplefmt.c,samplefmt.h}` | The full 270-format pixel descriptor catalog with name lookup, iteration and derived-bit helpers; the pixel-format constants; and the sample-format catalog, metadata queries, format strings and buffer sizing; `in_progress` (image-line I/O, loss/score, color names and sample allocation helpers remain) |
 | `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
-| Everything else in the manifest | `not_started` (4,813 rows) |
+| Everything else in the manifest | `not_started` (4,816 rows) |
 
 ## Check the workspace
 
@@ -115,16 +115,16 @@ python scripts/gen_dependency_map.py
 ## Inventory baseline
 
 The manifest and this section were generated from the Git index at revision
-`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`: 4,852 C/C++ paths (3,552 `.c`, 6
+`ef66e8ead0e0a5c2c5bc6371eac9826a1b0975aa`: 4,855 C/C++ paths (3,555 `.c`, 6
 `.cpp`, 1,292 `.h`, 2 `.hpp`), one manifest row each. The 430 assembly sources
 (240 `.S`, 190 `.asm`) are retained and appear only as dependencies in the
 manifest.
 
-The original tree keeps moving: this baseline is a net 27 C/C++ paths and 2
-assembly files above revision `8531b6f` (40 sources added, 13 removed or renamed
-by the Ogg demuxer/muxer split, the `vc1dsp`/x86 cleanup, and the DTS generator
-plus two API tests from the latest merge). Re-run the inventory, refresh these
-counts, and regenerate the manifest whenever the original branch is merged.
+The original tree keeps moving: this baseline is a net 30 C/C++ paths and 2
+assembly files above revision `8531b6f` (the Ogg demuxer/muxer split, the
+`vc1dsp`/x86 cleanup, the DTS generator, API tests, and the latest SBR, Vulkan
+and frame-test changes). Re-run the inventory, refresh these counts, and
+regenerate the manifest whenever the original branch is merged.
 
 ## Working on a slice
 

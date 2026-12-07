@@ -14,7 +14,7 @@ C:/path/to/FFmpeg-rust/configure --disable-everything --disable-programs \
 cp config.asm C:/path/to/FFmpeg-rust/rust/asm/config/win64.asm
 ```
 
-Recorded 2026-12-01 with gcc 16.2.0 (MSYS2 UCRT64) and GNU Make 4.4.1 on
+Recorded 2026-12-01 and regenerated 2026-12-07 with gcc 16.2.0 (MSYS2 UCRT64) and GNU Make 4.4.1 on
 Windows, with NASM 3.02; the compiler the file was configured with is recorded
 in its own `%define` values. The `--disable-everything` options only turn components off;
 the `ARCH_*` and `HAVE_*` values that select assembly paths are assembler and

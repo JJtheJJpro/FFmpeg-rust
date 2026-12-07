@@ -460,10 +460,14 @@ libavcodec/aacsbr.c,libavcodec,libavutil/intfloat.h,libavutil
 libavcodec/aacsbr.c,libavcodec,libavutil/mathematics.h,libavutil
 libavcodec/aacsbr.c,libavcodec,libavutil/mem_internal.h,libavutil
 libavcodec/aacsbr.h,libavcodec,libavutil/attributes_internal.h,libavutil
+libavcodec/aacsbr_common.c,libavcodec,libavutil/attributes.h,libavutil
+libavcodec/aacsbr_common.c,libavcodec,libavutil/macros.h,libavutil
+libavcodec/aacsbr_common.c,libavcodec,libavutil/thread.h,libavutil
 libavcodec/aacsbr_fixed.c,libavcodec,libavutil/avassert.h,libavutil
 libavcodec/aacsbr_fixed.c,libavcodec,libavutil/internal.h,libavutil
 libavcodec/aacsbr_template.c,libavcodec,libavutil/mem.h,libavutil
 libavcodec/aacsbr_template.c,libavcodec,libavutil/qsort.h,libavutil
+libavcodec/aacsbr_template.c,libavcodec,libavutil/thread.h,libavutil
 libavcodec/aacsbrdata.h,libavcodec,libavutil/mem_internal.h,libavutil
 libavcodec/aactab.c,libavcodec,libavutil/attributes.h,libavutil
 libavcodec/aactab.c,libavcodec,libavutil/mem_internal.h,libavutil
@@ -2315,6 +2319,7 @@ libavcodec/libjxlenc.c,libavcodec,libavutil/csp.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/display.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/error.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/frame.h,libavutil
+libavcodec/libjxlenc.c,libavcodec,libavutil/imgutils.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/mem.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/opt.h,libavutil
 libavcodec/libjxlenc.c,libavcodec,libavutil/pixdesc.h,libavutil
@@ -3811,6 +3816,9 @@ libavcodec/sbcdsp.h,libavcodec,libavutil/mem_internal.h,libavutil
 libavcodec/sbcdsp_data.h,libavcodec,libavutil/mem_internal.h,libavutil
 libavcodec/sbcenc.c,libavcodec,libavutil/channel_layout.h,libavutil
 libavcodec/sbcenc.c,libavcodec,libavutil/opt.h,libavutil
+libavcodec/sbr.h,libavcodec,libavutil/attributes_internal.h,libavutil
+libavcodec/sbr.h,libavcodec,libavutil/fixed_dsp.h,libavutil
+libavcodec/sbr.h,libavcodec,libavutil/float_dsp.h,libavutil
 libavcodec/sbr.h,libavcodec,libavutil/mem_internal.h,libavutil
 libavcodec/sbr.h,libavcodec,libavutil/tx.h,libavutil
 libavcodec/sbrdsp.c,libavcodec,libavutil/attributes.h,libavutil
@@ -4246,6 +4254,7 @@ libavcodec/videotoolbox_vp9.c,libavcodec,libavutil/mem.h,libavutil
 libavcodec/videotoolbox_vp9.c,libavcodec,libavutil/pixdesc.h,libavutil
 libavcodec/videotoolboxenc.c,libavcodec,libavutil/attributes.h,libavutil
 libavcodec/videotoolboxenc.c,libavcodec,libavutil/avassert.h,libavutil
+libavcodec/videotoolboxenc.c,libavcodec,libavutil/hwcontext.h,libavutil
 libavcodec/videotoolboxenc.c,libavcodec,libavutil/hwcontext_videotoolbox.h,libavutil
 libavcodec/videotoolboxenc.c,libavcodec,libavutil/imgutils.h,libavutil
 libavcodec/videotoolboxenc.c,libavcodec,libavutil/mem.h,libavutil
@@ -6586,6 +6595,7 @@ libavfilter/vf_hwmap.c,libavfilter,libavutil/pixdesc.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/buffer.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/hwcontext.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/hwcontext_internal.h,libavutil
+libavfilter/vf_hwupload.c,libavfilter,libavutil/hwcontext_videotoolbox.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/log.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/opt.h,libavutil
 libavfilter/vf_hwupload.c,libavfilter,libavutil/pixdesc.h,libavutil
@@ -8707,6 +8717,7 @@ libavformat/mov.c,libavformat,libavcodec/mpegaudiodata.h,libavcodec
 libavformat/mov.c,libavformat,libavcodec/mpegaudiodecheader.h,libavcodec
 libavformat/mov.c,libavformat,libavcodec/opus/parse.h,libavcodec
 libavformat/mov.c,libavformat,libavcodec/opus/tab.h,libavcodec
+libavformat/mov.c,libavformat,libavcodec/parser.h,libavcodec
 libavformat/mov.c,libavformat,libavcodec/vorbis_parser.h,libavcodec
 libavformat/mov.c,libavformat,libavcodec/xiph.h,libavcodec
 libavformat/mov.c,libavformat,libavutil/aes.h,libavutil
@@ -9030,6 +9041,7 @@ libavformat/ogg/muxer/theora.c,libavformat,libavcodec/xiph.h,libavcodec
 libavformat/ogg/muxer/theora.c,libavformat,libavutil/intreadwrite.h,libavutil
 libavformat/ogg/muxer/theora.c,libavformat,libavutil/log.h,libavutil
 libavformat/ogg/muxer/theora.c,libavformat,libavutil/rational.h,libavutil
+libavformat/ogg/muxer/vorbis.c,libavformat,libavcodec/vorbis_parser.h,libavcodec
 libavformat/ogg/muxer/vp8.c,libavformat,libavcodec/bytestream.h,libavcodec
 libavformat/ogg/muxer/vp8.c,libavformat,libavutil/dict.h,libavutil
 libavformat/ogg/muxer/vp8.c,libavformat,libavutil/log.h,libavutil

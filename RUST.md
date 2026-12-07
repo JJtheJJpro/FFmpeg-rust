@@ -59,18 +59,18 @@ looks, including whitespace and line-ending normalization.
 ## Baseline and scope
 
 The inventory below was taken from the Git index at revision
-`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`. Rebuild it from the current index
+`ef66e8ead0e0a5c2c5bc6371eac9826a1b0975aa`. Rebuild it from the current index
 before each wave and update the mapping manifest when sources are added,
 removed, or renamed. These are baselines, not permanent counts: the original
 tree keeps moving, and the Rust alternative follows it.
 
 | Extension | Tracked files | Required outcome |
 | --- | ---: | --- |
-| `.c` | 3,552 | Rust implementation serving the same role; C file unchanged |
+| `.c` | 3,555 | Rust implementation serving the same role; C file unchanged |
 | `.cpp` | 6 | Rust implementation serving the same role; C++ file unchanged |
 | `.h` | 1,292 | Rust module/type/constant definitions serving the same role; header unchanged |
 | `.hpp` | 2 | Same as `.h` |
-| **Total** | **4,852** | **Every path has a validated Rust counterpart, and none is modified** |
+| **Total** | **4,855** | **Every path has a validated Rust counterpart, and none is modified** |
 
 The C++ paths at this baseline are all inside two libraries:
 
@@ -94,16 +94,16 @@ only, because those files are retained rather than translated.
 | `doc/` | 25 | 0 | 0 | 0 | 25 | 0 |
 | `ffbuild/` | 1 | 0 | 0 | 0 | 1 | 0 |
 | `fftools/` | 32 | 0 | 18 | 0 | 50 | 0 |
-| `libavcodec/` | 1,675 | 0 | 749 | 0 | 2,424 | 296 |
+| `libavcodec/` | 1,676 | 0 | 749 | 0 | 2,425 | 296 |
 | `libavdevice/` | 51 | 3 | 16 | 0 | 70 | 0 |
 | `libavfilter/` | 607 | 3 | 110 | 2 | 722 | 51 |
-| `libavformat/` | 632 | 0 | 117 | 0 | 749 | 0 |
-| `libavutil/` | 224 | 0 | 198 | 0 | 422 | 31 |
+| `libavformat/` | 633 | 0 | 117 | 0 | 750 | 0 |
+| `libavutil/` | 225 | 0 | 198 | 0 | 423 | 31 |
 | `libswresample/` | 30 | 0 | 7 | 0 | 37 | 7 |
 | `libswscale/` | 91 | 0 | 30 | 0 | 121 | 35 |
 | `tests/` | 148 | 0 | 30 | 0 | 178 | 10 |
 | `tools/` | 31 | 0 | 1 | 0 | 32 | 0 |
-| **Total** | **3,552** | **6** | **1,292** | **2** | **4,852** | **430** |
+| **Total** | **3,555** | **6** | **1,292** | **2** | **4,855** | **430** |
 
 Template sources, generated-code inputs, platform-specific files, tests,
 examples, and build-support C files are all in scope. None may be skipped
@@ -279,7 +279,7 @@ assembly surface is auditable from the manifest.
    every later change can be verified against it.
 
 **Exit gate:** the manifest covers every in-scope tracked file exactly once,
-counts reconcile with the Git index (4,852 paths at this baseline), the baseline
+counts reconcile with the Git index (4,855 paths at this baseline), the baseline
 test results are recorded, and `git status` outside `rust/` is clean.
 
 ### Phase 1 — Trace dependencies and define the Rust boundaries

@@ -1,15 +1,19 @@
 # Baseline and toolchain
 
 Recorded 2026-12-04 at revision
-`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`, the revision the inventory and
-manifest were measured at: 4,852 tracked C/C++ paths (3,552 `.c`, 6 `.cpp`,
-1,292 `.h`, 2 `.hpp`) and 430 retained assembly sources (240 `.S`, 190 `.asm`).
+`68e7c41b859b96d25e44f3dbb7ae9fc5b7499b73`, and refreshed 2026-12-07 at
+`ef66e8ead0e0a5c2c5bc6371eac9826a1b0975aa`: 4,855 tracked C/C++ paths (3,555
+`.c`, 6 `.cpp`, 1,292 `.h`, 2 `.hpp`) and 430 retained assembly sources (240
+`.S`, 190 `.asm`).
 
 Rebuilt 2026-12-04 to extend the reference with LLS, CPU and flag records, then
 with error-string, rational, timestamp-math, intmath and common.h records, and
 on 2026-12-07 with dictionary, format-setter, sample-format and pixel-descriptor
 records. Each rebuild matched the previous records exactly and appended the new
-families; no ported source or assembly changed.
+families. The 2026-12-07 sync changed no recorded behavior: among ported sources
+only `common.h`'s C++ include ordering moved, the refreshed x86 assembly copies
+are not selected by the win64 build, and rebuilding the original reproduced all
+4,138 records exactly.
 
 ## Host toolchain
 
@@ -38,7 +42,7 @@ C:/path/to/FFmpeg-rust/configure --disable-everything --disable-programs \
     --disable-doc --disable-network --disable-autodetect
 ```
 
-`configure` exits 0 and writes `config.h`, `config.asm` (23,467 bytes),
+`configure` exits 0 and writes `config.h`, `config.asm` (23,565 bytes),
 `ffbuild/config.mak`, and `ffbuild/config.fate`. `config.asm` is recorded as
 `rust/asm/config/win64.asm` and is what the Rust assembly build consumes.
 
@@ -51,7 +55,7 @@ Only files in the temporary build directory are edited; the source tree is not.
 
 ### Results
 
-- `configure`: exit 0; wrote `config.h`, `config.asm` (23,467 bytes),
+- `configure`: exit 0; wrote `config.h`, `config.asm` (23,565 bytes),
   `ffbuild/config.mak`, and `ffbuild/config.fate`.
 - `make -j8`: exit 0; produced `libavutil/libavutil.a`,
   `libavcodec/libavcodec.a`, and the other libraries. The configuration builds
