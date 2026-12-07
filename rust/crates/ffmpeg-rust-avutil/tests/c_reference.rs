@@ -12,8 +12,8 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, parseutils,
-    rational,
+    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, opt,
+    parseutils, rational,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -2124,6 +2124,76 @@ fn strtod_matches_the_compiled_original() {
             assert!(value.is_nan(), "{input:?}");
         } else {
             assert_eq!(value.to_bits(), expected_bits, "{input:?}");
+        }
+    }
+}
+
+#[test]
+fn opt_string_setters_match_the_compiled_original() {
+    fn encoded_field(field: &str) -> Option<Vec<u8>> {
+        match field {
+            "n" => None,
+            "-" => Some(Vec::new()),
+            _ => Some(hex_field(field)),
+        }
+    }
+
+    for fields in cases("optsize") {
+        let input = encoded_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = [fields[2].parse().unwrap(), fields[3].parse().unwrap()];
+        match opt::set_string_image_size(input.as_deref()) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("optrate") {
+        let input = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = rational::make_q(fields[2].parse().unwrap(), fields[3].parse().unwrap());
+        match opt::set_string_video_rate(&input) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("optcolor") {
+        let input = encoded_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        match opt::set_string_color(input.as_deref()) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                if input.is_none() {
+                    assert_eq!(value, None, "null value");
+                } else {
+                    let value = value.expect("parsed color");
+                    assert_eq!(
+                        format!(
+                            "{:02x}{:02x}{:02x}{:02x}",
+                            value[0], value[1], value[2], value[3]
+                        ),
+                        fields[2],
+                        "{input:?}"
+                    );
+                }
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
         }
     }
 }

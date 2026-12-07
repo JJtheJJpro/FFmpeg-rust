@@ -13,7 +13,7 @@
 
 use std::hash::{BuildHasher, Hasher};
 
-use crate::avstring::cstr;
+use crate::avstring::{av_isspace, cstr};
 use crate::error::AVERROR_EINVAL;
 use crate::eval;
 use crate::rational::{Rational, d2q, make_q, reduce};
@@ -230,21 +230,20 @@ const COLOR_TABLE: [(&str, [u8; 3]); 140] = [
     ("YellowGreen", [0x9A, 0xCD, 0x32]),
 ];
 
-/// Skip the ASCII whitespace `av_isspace()` accepts.
-fn skip_space(s: &[u8], mut index: usize) -> usize {
-    while s
-        .get(index)
-        .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
-    {
-        index += 1;
-    }
-    index
+fn clamp_i32(value: i64) -> i32 {
+    value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 /// Leading whitespace, an optional sign and decimal digits, as `%d` or
 /// `strtol(..., 10)` read them. Returns the signed value and end offset.
 fn scan_signed_decimal(s: &[u8], start: usize) -> Option<(i64, usize)> {
-    let mut index = skip_space(s, start);
+    let mut index = start;
+    while s
+        .get(index)
+        .is_some_and(|byte| av_isspace(i32::from(*byte)))
+    {
+        index += 1;
+    }
     let negative = s.get(index) == Some(&b'-');
     if matches!(s.get(index), Some(b'+' | b'-')) {
         index += 1;
@@ -266,10 +265,7 @@ fn scan_signed_decimal(s: &[u8], start: usize) -> Option<(i64, usize)> {
 /// The `%d` part of `sscanf("%d:%d%c")`.
 fn scan_decimal(s: &[u8], start: usize) -> Option<(i32, usize)> {
     let (value, end) = scan_signed_decimal(s, start)?;
-    Some((
-        value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-        end,
-    ))
+    Some((clamp_i32(value), end))
 }
 
 /// `sscanf(str, "%d:%d%c") == 2`: exactly two integers around a colon and
@@ -286,10 +282,7 @@ fn scan_ratio(s: &[u8]) -> Option<Rational> {
 /// `strtol(str, &tail, 10)` with the recorded build's 32-bit `long`.
 fn scan_long(s: &[u8], start: usize) -> (i32, usize) {
     match scan_signed_decimal(s, start) {
-        Some((value, end)) => (
-            value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-            end,
-        ),
+        Some((value, end)) => (clamp_i32(value), end),
         None => (0, start),
     }
 }
@@ -298,7 +291,14 @@ fn scan_long(s: &[u8], start: usize) -> (i32, usize) {
 ///
 /// Returns the value and the end offset, or `0` when no hex digits were read.
 fn scan_hex(s: &[u8]) -> (u32, usize) {
-    let mut index = skip_space(s, 0);
+    let mut index = 0;
+    while s
+        .get(index)
+        .is_some_and(|byte| av_isspace(i32::from(*byte)))
+    {
+        index += 1;
+    }
+    let negative = s.get(index) == Some(&b'-');
     if matches!(s.get(index), Some(b'+' | b'-')) {
         index += 1;
     }
@@ -316,7 +316,14 @@ fn scan_hex(s: &[u8]) -> (u32, usize) {
     if index == digits {
         (0, 0)
     } else {
-        (value, index)
+        (
+            if negative {
+                value.wrapping_neg()
+            } else {
+                value
+            },
+            index,
+        )
     }
 }
 
@@ -537,6 +544,8 @@ mod tests {
         assert_eq!(av_parse_color(b"#10203", -1), Err(AVERROR_EINVAL));
         assert_eq!(av_parse_color(b"#102030@1.5", -1), Err(AVERROR_EINVAL));
         assert_eq!(av_parse_color(b"#102030@0x100", -1), Err(AVERROR_EINVAL));
+        assert_eq!(av_parse_color(b"#-ff000", -1), Ok([0xF0, 0x10, 0x00, 255]));
+        assert_eq!(av_parse_color(b"#+ff0000", -1), Err(AVERROR_EINVAL));
     }
 
     #[test]

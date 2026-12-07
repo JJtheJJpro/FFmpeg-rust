@@ -1,9 +1,10 @@
 //! Option value parsing.
 //!
-//! Rust counterpart of the `AV_OPT_TYPE_FLAGS` path through
-//! `set_string_number()` and `av_opt_eval_flags()` in `libavutil/opt.c`.
-//! The rest of the option system (setting other types, the AVClass lookup
-//! tree, defaults, units, dumping and copying) is not ported yet.
+//! Rust counterpart of the flags path through `set_string_number()` /
+//! `av_opt_eval_flags()`, plus the image-size, video-rate and color string
+//! setters in `libavutil/opt.c`. The rest of the option system (the AVClass
+//! lookup tree, other types, defaults, units, dumping and copying) is not
+//! ported yet.
 //!
 //! The behavior follows the original: a `+name` or `-name` token sets or
 //! clears that constant's bits, a bare token replaces the value, and any
@@ -22,6 +23,8 @@ use core::ffi::c_uint;
 use crate::avstring::cstr;
 use crate::error::AVERROR_ERANGE;
 use crate::eval;
+use crate::parseutils;
+use crate::rational::Rational;
 
 /// The `AV_OPT_TYPE_FLAGS` data `av_opt_eval_flags()` needs.
 ///
@@ -117,6 +120,37 @@ pub fn eval_flags(option: &FlagsOption<'_>, value: &[u8], flags: &mut c_uint) ->
     }
 }
 
+/// `set_string_image_size()`: `none` (or a null value) clears the size,
+/// otherwise the value is parsed with `av_parse_video_size()`.
+pub fn set_string_image_size(value: Option<&[u8]>) -> Result<[i32; 2], i32> {
+    let Some(value) = value else {
+        return Ok([0, 0]);
+    };
+    let value = cstr(value);
+    if value == b"none" {
+        return Ok([0, 0]);
+    }
+    let (width, height) = parseutils::av_parse_video_size(value)?;
+    Ok([width, height])
+}
+
+/// `set_string_video_rate()`: parse a video rate abbreviation, ratio or
+/// expression with `av_parse_video_rate()`.
+pub fn set_string_video_rate(value: &[u8]) -> Result<Rational, i32> {
+    parseutils::av_parse_video_rate(value)
+}
+
+/// `set_string_color()`: parse a color with `av_parse_color()` into RGBA.
+///
+/// A null value leaves the destination unchanged, as in the original, so it
+/// returns `None`.
+pub fn set_string_color(value: Option<&[u8]>) -> Result<Option<[u8; 4]>, i32> {
+    match value {
+        None => Ok(None),
+        Some(value) => parseutils::av_parse_color(value, -1).map(Some),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +209,32 @@ mod tests {
         assert_eq!(flags, 1);
         assert_eq!(eval_flags(&OPTION, b"max", &mut flags), Err(AVERROR_ERANGE));
         assert_eq!(eval_flags(&OPTION, b"a+", &mut flags), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn string_setters_use_the_parseutils_parsers() {
+        assert_eq!(set_string_image_size(Some(b"vga")), Ok([640, 480]));
+        assert_eq!(set_string_image_size(Some(b"1920x1080")), Ok([1920, 1080]));
+        assert_eq!(set_string_image_size(Some(b"none")), Ok([0, 0]));
+        assert_eq!(set_string_image_size(None), Ok([0, 0]));
+        assert_eq!(set_string_image_size(Some(b"bad")), Err(AVERROR_EINVAL));
+
+        assert_eq!(
+            set_string_video_rate(b"ntsc"),
+            Ok(crate::rational::make_q(30000, 1001))
+        );
+        assert_eq!(
+            set_string_video_rate(b"30000/1001"),
+            Ok(crate::rational::make_q(30000, 1001))
+        );
+        assert_eq!(set_string_video_rate(b"bad"), Err(AVERROR_EINVAL));
+
+        assert_eq!(
+            set_string_color(Some(b"#10203080")),
+            Ok(Some([0x10, 0x20, 0x30, 0x80]))
+        );
+        assert_eq!(set_string_color(None), Ok(None));
+        assert_eq!(set_string_color(Some(b"bad")), Err(AVERROR_EINVAL));
     }
 
     #[test]

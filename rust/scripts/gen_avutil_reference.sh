@@ -31,6 +31,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include <cpuid.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,6 +53,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/lls.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
+#include "libavutil/opt.h"
 #include "libavutil/parseutils.h"
 #include "libavutil/rational.h"
 
@@ -1879,6 +1881,75 @@ static void eval_records(void)
     }
 }
 
+typedef struct OptTest {
+    const AVClass *class;
+    int size[2];
+    AVRational rate;
+    uint8_t color[4];
+} OptTest;
+
+static const AVOption opt_test_options[] = {
+    { "size",  NULL, offsetof(OptTest, size),  AV_OPT_TYPE_IMAGE_SIZE, { .str = NULL  }, 0, 0,       0 },
+    { "rate",  NULL, offsetof(OptTest, rate),  AV_OPT_TYPE_VIDEO_RATE, { .str = "25"  }, 0, INT_MAX, 0 },
+    { "color", NULL, offsetof(OptTest, color), AV_OPT_TYPE_COLOR,      { .str = "red" }, 0, 0,       0 },
+    { NULL },
+};
+
+static const AVClass opt_test_class = {
+    .class_name = "opt-test",
+    .item_name  = av_default_item_name,
+    .option     = opt_test_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
+static void print_opt_value(const char *value)
+{
+    if (!value)
+        printf("n");
+    else if (!*value)
+        printf("-");
+    else
+        print_hex((const uint8_t *)value, (int)strlen(value));
+}
+
+/* The IMAGE_SIZE, VIDEO_RATE and COLOR string setters, exercised through
+ * av_opt_set() with a real option table. */
+static void opt_string_setter_records(void)
+{
+    static const char *const sizes[] = {
+        "vga", "1920x1080", "none", "", "bad", "1920", NULL,
+    };
+    static const char *const rates[] = {
+        "ntsc", "30000/1001", "29.97", "0", "bad", "30000/1001x",
+    };
+    static const char *const colors[] = {
+        "red", "#10203080", "none", "bogus", "#102030@0.5", "#-ff000", "#+ff0000", NULL,
+    };
+
+    for (unsigned i = 0; i < sizeof(sizes) / sizeof(*sizes); i++) {
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        int ret = av_opt_set(&obj, "size", sizes[i], 0);
+        printf("optsize ");
+        print_opt_value(sizes[i]);
+        printf(" %d %d %d\n", ret, obj.size[0], obj.size[1]);
+    }
+    for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); i++) {
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        int ret = av_opt_set(&obj, "rate", rates[i], 0);
+        printf("optrate ");
+        print_opt_value(rates[i]);
+        printf(" %d %d %d\n", ret, obj.rate.num, obj.rate.den);
+    }
+    for (unsigned i = 0; i < sizeof(colors) / sizeof(*colors); i++) {
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        int ret = av_opt_set(&obj, "color", colors[i], 0);
+        printf("optcolor ");
+        print_opt_value(colors[i]);
+        printf(" %d %02x%02x%02x%02x\n", ret,
+               obj.color[0], obj.color[1], obj.color[2], obj.color[3]);
+    }
+}
+
 /* Ratio, video size/rate and color parsers from parseutils.c. */
 static void parseutils_records(void)
 {
@@ -2075,6 +2146,7 @@ int main(void)
     dict_records();
     eval_records();
     parseutils_records();
+    opt_string_setter_records();
 
     return 0;
 }
