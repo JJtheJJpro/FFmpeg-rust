@@ -2154,6 +2154,7 @@ impl OptObject {
             }
         }
 
+        let special_chars = [pairs_sep, key_val_sep, 0];
         for option in self.class.options {
             if option.kind == OptionType::Const {
                 continue;
@@ -2187,7 +2188,7 @@ impl OptObject {
             av_bprint_escape(
                 output,
                 option.name.as_bytes(),
-                Some(&[pairs_sep, key_val_sep, 0]),
+                Some(&special_chars),
                 AV_ESCAPE_MODE_BACKSLASH,
                 0,
             );
@@ -2195,7 +2196,7 @@ impl OptObject {
             av_bprint_escape(
                 output,
                 &value,
-                Some(&[pairs_sep, key_val_sep, 0]),
+                Some(&special_chars),
                 AV_ESCAPE_MODE_BACKSLASH,
                 0,
             );
@@ -2297,7 +2298,11 @@ fn format_g(value: f64) -> String {
         return if value < 0.0 { "-inf" } else { "inf" }.into();
     }
     if value == 0.0 {
-        return "0".into();
+        return if value.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
 
     let scientific = format!("{value:.5e}");
@@ -3246,6 +3251,7 @@ mod tests {
     #[test]
     fn generic_float_formatting_uses_six_significant_digits() {
         assert_eq!(format_g(0.0), "0");
+        assert_eq!(format_g(-0.0), "-0");
         assert_eq!(format_g(1.5), "1.5");
         assert_eq!(format_g(-10.0), "-10");
         assert_eq!(format_g(100_000.0), "100000");
