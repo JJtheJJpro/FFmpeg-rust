@@ -12,8 +12,8 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, opt,
-    parseutils, pixdesc, pixfmt, rational, samplefmt,
+    adler32, avstring, base64, bprint, channel_layout, common, crc, dict, eval, intmath,
+    mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -60,7 +60,10 @@ fn nullable_field(text: &str) -> Option<Vec<u8>> {
 fn hex_decode(text: &str) -> Vec<u8> {
     text.as_bytes()
         .chunks(2)
-        .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .map(|pair| {
+            u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16)
+                .unwrap_or_else(|_| panic!("invalid hex field {text:?}"))
+        })
         .collect()
 }
 
@@ -2974,4 +2977,555 @@ fn pixdesc_matches_the_compiled_original() {
         descriptor = Some(current);
     }
     assert_eq!(actual_next, expected_next);
+}
+
+fn layout_order(code: i32) -> channel_layout::AVChannelOrder {
+    match code {
+        0 => channel_layout::AVChannelOrder::Unspec,
+        1 => channel_layout::AVChannelOrder::Native,
+        2 => channel_layout::AVChannelOrder::Custom,
+        3 => channel_layout::AVChannelOrder::Ambisonic,
+        _ => panic!("unknown channel order {code}"),
+    }
+}
+
+#[test]
+fn channel_layouts_match_the_compiled_reference() {
+    let standard = cases("chl_std");
+    let standard_channels = cases("chl_std_chan");
+    assert_eq!(standard.len(), channel_layout::STANDARD_LAYOUTS.len());
+
+    let mut channel_index = 0;
+    let mut layout_index = 0;
+    for fields in &standard {
+        let expected = channel_layout::AVChannelLayout::standard_next(&mut layout_index).unwrap();
+        assert_eq!(fields[0].parse::<i32>().unwrap(), 1);
+        assert_eq!(fields[1].parse::<i32>().unwrap(), expected.nb_channels);
+        assert_eq!(fields[2].parse::<u64>().unwrap(), expected.mask);
+        let layout = channel_layout::AVChannelLayout::from_mask(expected.mask).unwrap();
+        assert_eq!(layout.describe().unwrap(), hex_field(fields[4]));
+        assert!(layout.check());
+
+        for index in 0..=expected.nb_channels {
+            let channel = &standard_channels[channel_index];
+            channel_index += 1;
+            assert_eq!(channel[0].parse::<i32>().unwrap(), index);
+            let id = layout.channel_from_index(index);
+            assert_eq!(id, channel[1].parse::<i32>().unwrap());
+            assert_eq!(
+                channel_layout::channel_name(id),
+                hex_field(channel[3]),
+                "name of channel {index} in {}",
+                expected.name
+            );
+            assert_eq!(
+                channel_layout::channel_description(id),
+                hex_field(channel[5]),
+                "description of channel {index} in {}",
+                expected.name
+            );
+            let expected_index = channel[6].parse::<i32>().unwrap();
+            match layout.index_from_channel(id) {
+                Ok(actual) => assert_eq!(actual, expected_index),
+                Err(error) => assert_eq!(error, expected_index),
+            }
+        }
+    }
+    assert_eq!(channel_index, standard_channels.len());
+
+    for fields in cases("chl_parse") {
+        let input = hex_field(fields[0]);
+        let expected_ret = fields[1].parse::<i32>().unwrap();
+        match channel_layout::AVChannelLayout::from_string(&input) {
+            Ok(layout) => {
+                assert_eq!(expected_ret, 0, "parse {}", String::from_utf8_lossy(&input));
+                assert_eq!(layout.order, layout_order(fields[2].parse().unwrap()));
+                assert_eq!(layout.nb_channels, fields[3].parse::<i32>().unwrap());
+                assert_eq!(layout.mask, fields[4].parse::<u64>().unwrap());
+                let describe_ret = fields[5].parse::<i32>().unwrap();
+                if describe_ret >= 0 {
+                    assert_eq!(layout.describe().unwrap(), hex_field(fields[6]));
+                }
+                assert_eq!(
+                    layout.check(),
+                    fields[7] == "1",
+                    "check {}",
+                    String::from_utf8_lossy(&input)
+                );
+                let mut columns = 8;
+                for index in 0..layout.nb_channels {
+                    assert_eq!(
+                        layout.channel_from_index(index),
+                        fields[columns].parse::<i32>().unwrap(),
+                        "channel {index} of {}",
+                        String::from_utf8_lossy(&input)
+                    );
+                    assert_eq!(
+                        channel_layout::channel_name(layout.channel_from_index(index)),
+                        hex_field(fields[columns + 1]),
+                        "name of channel {index} of {}",
+                        String::from_utf8_lossy(&input)
+                    );
+                    let custom_name = layout.order == channel_layout::AVChannelOrder::Custom
+                        && layout
+                            .map
+                            .get(index as usize)
+                            .is_some_and(|channel| !channel.name_bytes().is_empty());
+                    assert_eq!(custom_name, fields[columns + 2] == "1");
+                    columns += 3;
+                }
+                assert_eq!(columns, fields.len());
+            }
+            Err(error) => assert_eq!(
+                error,
+                expected_ret,
+                "parse {}",
+                String::from_utf8_lossy(&input)
+            ),
+        }
+    }
+
+    for fields in cases("chl_cmp") {
+        let a = channel_layout::AVChannelLayout::from_string(&hex_field(fields[0])).unwrap();
+        let b = channel_layout::AVChannelLayout::from_string(&hex_field(fields[1])).unwrap();
+        assert_eq!(fields[2].parse::<i32>().unwrap(), 0);
+        assert_eq!(fields[3].parse::<i32>().unwrap(), 0);
+        assert_eq!(a.compare(&b), fields[4].parse::<i32>().unwrap());
+    }
+
+    let layout = channel_layout::AVChannelLayout::from_string(b"5.1").unwrap();
+    for fields in cases("chl_idx") {
+        let channel = fields[0].parse::<i32>().unwrap();
+        let expected = fields[1].parse::<i32>().unwrap();
+        match layout.index_from_channel(channel) {
+            Ok(actual) => assert_eq!(actual, expected),
+            Err(error) => assert_eq!(error, expected),
+        }
+        assert_eq!(layout.channel_from_string(b"FL"), 0);
+    }
+
+    let subset = cases("chl_subset");
+    assert_eq!(subset.len(), 1);
+    assert_eq!(layout.subset(3), subset[0][1].parse::<u64>().unwrap());
+    assert_eq!(
+        layout.subset(u64::MAX),
+        subset[0][2].parse::<u64>().unwrap()
+    );
+    assert_eq!(layout.subset(0), subset[0][3].parse::<u64>().unwrap());
+
+    for fields in cases("chl_retype") {
+        let mut layout =
+            channel_layout::AVChannelLayout::from_string(&hex_field(fields[0])).unwrap();
+        let order = layout_order(fields[1].parse().unwrap());
+        let flags = fields[2].parse::<i32>().unwrap();
+        let expected_ret = fields[3].parse::<i32>().unwrap();
+        match layout.retype(order, flags) {
+            Ok(actual) => {
+                assert_eq!(actual, expected_ret);
+                assert_eq!(layout.order, layout_order(fields[4].parse().unwrap()));
+                assert_eq!(layout.nb_channels, fields[5].parse::<i32>().unwrap());
+                assert_eq!(layout.mask, fields[6].parse::<u64>().unwrap());
+                if fields[7].parse::<i32>().unwrap() >= 0 {
+                    assert_eq!(layout.describe().unwrap(), hex_field(fields[8]));
+                }
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+}
+
+static PROBE_CHILD_OPTIONS: [opt::AVOption; 4] = [
+    opt::AVOption {
+        name: "ci",
+        help: "child int",
+        offset: 0,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Int(5),
+        min: -10.0,
+        max: 10.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "cf",
+        help: "child flags",
+        offset: 1,
+        kind: opt::OptionType::Flags,
+        default: opt::OptionDefault::Int(1),
+        min: -1.0,
+        max: u32::MAX as f64,
+        flags: 0,
+        unit: Some("child_flags"),
+    },
+    opt::AVOption {
+        name: "ca",
+        help: "child flag a",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(1),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("child_flags"),
+    },
+    opt::AVOption {
+        name: "cb",
+        help: "child flag b",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(4),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("child_flags"),
+    },
+];
+static PROBE_CHILD_CLASS: opt::AVClass = opt::AVClass {
+    class_name: "opt-probe-child",
+    options: &PROBE_CHILD_OPTIONS,
+    child_classes: &[],
+};
+static PROBE_CHILD_CLASSES: [&opt::AVClass; 1] = [&PROBE_CHILD_CLASS];
+static PROBE_OPTIONS: [opt::AVOption; 10] = [
+    opt::AVOption {
+        name: "i",
+        help: "int",
+        offset: 0,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Int(7),
+        min: -10.0,
+        max: 10.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "name",
+        help: "string",
+        offset: 1,
+        kind: opt::OptionType::String,
+        default: opt::OptionDefault::Bytes(Some(b"def")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "ch",
+        help: "channel layout",
+        offset: 2,
+        kind: opt::OptionType::ChLayout,
+        default: opt::OptionDefault::Bytes(Some(b"stereo")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "flag",
+        help: "flags",
+        offset: 3,
+        kind: opt::OptionType::Flags,
+        default: opt::OptionDefault::Int(1),
+        min: -1.0,
+        max: u32::MAX as f64,
+        flags: 0,
+        unit: Some("parent_flags"),
+    },
+    opt::AVOption {
+        name: "ro",
+        help: "read only",
+        offset: 4,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Int(3),
+        min: i32::MIN as f64,
+        max: i32::MAX as f64,
+        flags: opt::AV_OPT_FLAG_READONLY,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "dict",
+        help: "dictionary",
+        offset: 5,
+        kind: opt::OptionType::Dict,
+        default: opt::OptionDefault::Bytes(Some(b"a=1:b=2")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "b",
+        help: "bool",
+        offset: 6,
+        kind: opt::OptionType::Bool,
+        default: opt::OptionDefault::Int(-1),
+        min: -1.0,
+        max: 1.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "size",
+        help: "image size",
+        offset: 7,
+        kind: opt::OptionType::ImageSize,
+        default: opt::OptionDefault::Bytes(Some(b"320x240")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "pa",
+        help: "parent flag a",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(1),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("parent_flags"),
+    },
+    opt::AVOption {
+        name: "pb",
+        help: "parent flag b",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(4),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("parent_flags"),
+    },
+];
+static PROBE_CLASS: opt::AVClass = opt::AVClass {
+    class_name: "opt-probe",
+    options: &PROBE_OPTIONS,
+    child_classes: &PROBE_CHILD_CLASSES,
+};
+
+fn probe() -> opt::OptObject {
+    let mut object = opt::OptObject::with_defaults(&PROBE_CLASS);
+    object.add_child(opt::OptObject::with_defaults(&PROBE_CHILD_CLASS));
+    object
+}
+
+#[test]
+fn option_classes_match_the_compiled_reference() {
+    let defaults = &cases("optclass_def")[0];
+    let object = probe();
+    assert_eq!(object.get_int(b"i", 0), Ok(defaults[0].parse().unwrap()));
+    assert_eq!(
+        object.get(b"name", 0).unwrap().unwrap(),
+        hex_field(defaults[1])
+    );
+    assert_eq!(
+        object.get(b"ch", 0).unwrap().unwrap(),
+        hex_field(defaults[2])
+    );
+    assert_eq!(object.get_int(b"flag", 0), Ok(defaults[3].parse().unwrap()));
+    assert_eq!(
+        object.get(b"dict", 0).unwrap().unwrap(),
+        hex_field(defaults[4])
+    );
+    assert_eq!(object.get_int(b"b", 0), Ok(defaults[5].parse().unwrap()));
+    assert_eq!(
+        object.get(b"size", 0).unwrap().unwrap(),
+        defaults[6].as_bytes().to_vec()
+    );
+    assert_eq!(
+        object.get_int(b"ci", opt::AV_OPT_SEARCH_CHILDREN),
+        Ok(defaults[7].parse().unwrap())
+    );
+    assert_eq!(
+        object.get_int(b"cf", opt::AV_OPT_SEARCH_CHILDREN),
+        Ok(defaults[8].parse().unwrap())
+    );
+
+    let expected_next: Vec<Vec<u8>> = cases("optclass_next")
+        .into_iter()
+        .map(|fields| hex_field(fields[0]))
+        .collect();
+    let mut actual_next = Vec::new();
+    let mut option = object.next_option(None);
+    while let Some(current) = option {
+        actual_next.push(current.name.as_bytes().to_vec());
+        option = object.next_option(Some(current));
+    }
+    assert_eq!(actual_next, expected_next);
+    assert_eq!(
+        cases("optclass_nextend")[0][0].parse::<usize>().unwrap(),
+        actual_next.len()
+    );
+
+    let find = &cases("optclass_find")[0];
+    assert_eq!(find[0], "1");
+    let found = object
+        .find(b"ci", None, 0, opt::AV_OPT_SEARCH_CHILDREN)
+        .unwrap();
+    assert_eq!(found.option.name.as_bytes(), hex_field(find[1]));
+    assert_eq!(found.class.class_name, "opt-probe-child");
+    assert_eq!(find[2], "1");
+    assert_eq!(find[3], "child");
+    assert!(object.find(b"ci", None, 0, 0).is_none());
+    assert_eq!(cases("optclass_find_plain")[0][0], "0");
+    assert!(
+        object
+            .find(
+                b"ci",
+                None,
+                0,
+                opt::AV_OPT_SEARCH_CHILDREN | opt::AV_OPT_SEARCH_FAKE_OBJ,
+            )
+            .is_some()
+    );
+    assert_eq!(cases("optclass_find_fake")[0][0], "1");
+    let mut class_index = 0;
+    let child_class = object.child_class_iterate(&mut class_index).unwrap();
+    assert_eq!(
+        child_class.class_name.as_bytes(),
+        hex_field(cases("optclass_childclass")[0][0])
+    );
+    assert!(object.child_class_iterate(&mut class_index).is_none());
+
+    let mut object = probe();
+    let records = cases("optclass_seti");
+    assert_eq!(object.set(b"i", Some(b"5"), 0), Ok(()));
+    assert_eq!(object.get_int(b"i", 0), Ok(records[0][1].parse().unwrap()));
+    assert_eq!(object.get_int(b"i", 0), Ok(5));
+    assert_eq!(
+        object.set(b"i", Some(b"11"), 0),
+        Err(cases("optclass_range")[0][0].parse().unwrap())
+    );
+    assert_eq!(
+        object.set(b"ro", Some(b"1"), 0),
+        Err(cases("optclass_readonly")[0][0].parse().unwrap())
+    );
+    assert_eq!(
+        object.set(b"missing", Some(b"1"), 0),
+        Err(cases("optclass_missing")[0][0].parse().unwrap())
+    );
+
+    let record = &cases("optclass_name")[0];
+    assert_eq!(object.set(b"name", Some(b"hello"), 0), Ok(()));
+    assert_eq!(record[0], "0");
+    assert_eq!(
+        object.get(b"name", 0).unwrap().unwrap(),
+        hex_field(record[1])
+    );
+
+    let record = &cases("optclass_ch")[0];
+    assert_eq!(object.set(b"ch", Some(b"5.1"), 0), Ok(()));
+    assert_eq!(object.get(b"ch", 0).unwrap().unwrap(), hex_field(record[1]));
+
+    let flags = &cases("optclass_flags")[0];
+    assert_eq!(object.set(b"flag", Some(b"+pb"), 0), Ok(()));
+    assert_eq!(flags[0], "0");
+    assert_eq!(object.flag_is_set(b"flag", b"pa"), 1);
+    assert_eq!(object.flag_is_set(b"flag", b"pb"), 4);
+
+    let record = &cases("optclass_bool")[0];
+    assert_eq!(object.set(b"b", Some(b"yes"), 0), Ok(()));
+    assert_eq!(object.get(b"b", 0).unwrap().unwrap(), hex_field(record[1]));
+
+    let record = &cases("optclass_size")[0];
+    assert_eq!(object.set(b"size", Some(b"640x480"), 0), Ok(()));
+    assert_eq!(
+        object.get(b"size", 0).unwrap().unwrap(),
+        hex_field(record[1])
+    );
+
+    let record = &cases("optclass_child")[0];
+    assert_eq!(
+        object.set(b"ci", Some(b"9"), opt::AV_OPT_SEARCH_CHILDREN),
+        Ok(())
+    );
+    assert_eq!(
+        object.get_int(b"ci", opt::AV_OPT_SEARCH_CHILDREN),
+        Ok(record[1].parse().unwrap())
+    );
+
+    object.set_defaults2(
+        opt::AV_OPT_FLAG_ENCODING_PARAM,
+        opt::AV_OPT_FLAG_ENCODING_PARAM,
+    );
+    assert_eq!(
+        object.get_int(b"i", 0),
+        Ok(cases("optclass_defaults2")[0][0].parse().unwrap())
+    );
+
+    let is_default = &cases("optclass_isdefault")[0];
+    let field = *object.find(b"i", None, 0, 0).unwrap().option;
+    assert_eq!(object.is_set_to_default(&field), Ok(is_default[0] == "1"));
+    object.set(b"i", Some(b"5"), 0).unwrap();
+    assert_eq!(object.is_set_to_default(&field), Ok(is_default[1] == "1"));
+
+    let copy = &cases("optclass_copy")[0];
+    let mut source = probe();
+    source.set(b"name", Some(b"hello"), 0).unwrap();
+    source.set(b"ch", Some(b"5.1"), 0).unwrap();
+    let mut destination = opt::OptObject::new(&PROBE_CLASS);
+    destination.copy_from(&source).unwrap();
+    assert_eq!(
+        destination.get(b"name", 0).unwrap().unwrap(),
+        hex_field(copy[0])
+    );
+    assert_eq!(
+        destination.get(b"ch", 0).unwrap().unwrap(),
+        hex_field(copy[1])
+    );
+    source.free();
+    assert_eq!(source.get(b"name", 0).unwrap().unwrap(), hex_field(copy[2]));
+    assert_eq!(source.get(b"ch", 0).unwrap().unwrap(), hex_field(copy[3]));
+
+    let dict = &cases("optclass_dict")[0];
+    let mut object = probe();
+    let mut options = dict::AVDictionary::default();
+    dict::av_dict_set(&mut options, b"i", Some(b"4"), 0);
+    dict::av_dict_set(&mut options, b"unknown", Some(b"x"), 0);
+    object.set_dict2(&mut options, 0).unwrap();
+    assert_eq!(dict[0], "0");
+    assert_eq!(options.entries().len(), dict[1].parse::<usize>().unwrap());
+    assert_eq!(options.entries()[0].key, hex_field(dict[2]));
+    assert_eq!(options.entries()[0].value, hex_field(dict[3]));
+    assert_eq!(object.get_int(b"i", 0), Ok(dict[4].parse().unwrap()));
+
+    let from = &cases("optclass_from")[0];
+    let mut object = probe();
+    let shorthand: [&[u8]; 2] = [b"i", b"name"];
+    assert_eq!(
+        object
+            .set_from_string(b"3:hi", Some(&shorthand), b"=", b":")
+            .unwrap(),
+        from[0].parse::<i32>().unwrap()
+    );
+    assert_eq!(object.get_int(b"i", 0), Ok(from[1].parse().unwrap()));
+    assert_eq!(object.get(b"name", 0).unwrap().unwrap(), hex_field(from[2]));
+
+    let key_cases = [
+        b" key = value ".as_slice(),
+        b"name=hello,i=2",
+        b"plain",
+        b"name=",
+        b"=value",
+        b"a b=c",
+        b"a\\.b=c",
+    ];
+    for (fields, input) in cases("optclass_key").iter().zip(key_cases) {
+        let mut rest = input;
+        let result = opt::get_key_value(&mut rest, b"=", b",", 0);
+        let expected_ret = fields[2].parse::<i32>().unwrap();
+        match result {
+            Ok((key, value)) => {
+                assert_eq!(expected_ret, 0);
+                match key {
+                    Some(key) => assert_eq!(key, hex_field(fields[0])),
+                    None => assert_eq!(fields[0], "n"),
+                }
+                assert_eq!(value, hex_field(fields[1]));
+                assert_eq!(rest, hex_field(fields[3]));
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
 }

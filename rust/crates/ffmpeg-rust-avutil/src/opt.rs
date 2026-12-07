@@ -7,8 +7,8 @@
 //! image-size, video-rate, color, duration, pixel-format and sample-format
 //! setters. The duration setter follows `av_parse_time()` and is therefore
 //! Windows-only. The channel-layout setter needs the channel-layout port; the
-//! rest of the option system (the AVClass lookup tree, defaults, units,
-//! dumping and copying) is not ported yet.
+//! and channel-layout setters, plus the AVClass option tables, lookup tree,
+//! defaults, copying, flag checks and channel-layout get/set.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
@@ -24,6 +24,7 @@
 use core::ffi::c_uint;
 
 use crate::avstring::{av_match_name, cstr};
+use crate::channel_layout::AVChannelLayout;
 use crate::dict::{AVDictionary, av_dict_parse_string};
 use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
 use crate::eval;
@@ -693,6 +694,1042 @@ pub fn set_string_color(value: Option<&[u8]>) -> Result<Option<[u8; 4]>, i32> {
     }
 }
 
+/// `set_string_channel_layout()`: a missing value resets to an uninitialized
+/// layout, otherwise the text is parsed and copied into the option.
+pub fn set_string_channel_layout(value: Option<&[u8]>) -> Result<AVChannelLayout, i32> {
+    match value {
+        None => Ok(AVChannelLayout::default()),
+        Some(value) => AVChannelLayout::from_string(value),
+    }
+}
+
+/// `AV_OPT_SEARCH_CHILDREN`: search children before the object's own options.
+pub const AV_OPT_SEARCH_CHILDREN: i32 = 1 << 0;
+/// `AV_OPT_SEARCH_FAKE_OBJ`: `find` only inspects class metadata.
+pub const AV_OPT_SEARCH_FAKE_OBJ: i32 = 1 << 1;
+/// `AV_OPT_ALLOW_NULL`: return `None` for a null pointer value on get.
+pub const AV_OPT_ALLOW_NULL: i32 = 1 << 2;
+
+/// `AV_OPT_FLAG_ENCODING_PARAM`.
+pub const AV_OPT_FLAG_ENCODING_PARAM: i32 = 1 << 0;
+/// `AV_OPT_FLAG_DECODING_PARAM`.
+pub const AV_OPT_FLAG_DECODING_PARAM: i32 = 1 << 1;
+/// `AV_OPT_FLAG_AUDIO_PARAM`.
+pub const AV_OPT_FLAG_AUDIO_PARAM: i32 = 1 << 3;
+/// `AV_OPT_FLAG_VIDEO_PARAM`.
+pub const AV_OPT_FLAG_VIDEO_PARAM: i32 = 1 << 4;
+/// `AV_OPT_FLAG_SUBTITLE_PARAM`.
+pub const AV_OPT_FLAG_SUBTITLE_PARAM: i32 = 1 << 5;
+/// `AV_OPT_FLAG_EXPORT`.
+pub const AV_OPT_FLAG_EXPORT: i32 = 1 << 6;
+/// `AV_OPT_FLAG_READONLY`.
+pub const AV_OPT_FLAG_READONLY: i32 = 1 << 7;
+/// `AV_OPT_FLAG_BSF_PARAM`.
+pub const AV_OPT_FLAG_BSF_PARAM: i32 = 1 << 8;
+/// `AV_OPT_FLAG_RUNTIME_PARAM`.
+pub const AV_OPT_FLAG_RUNTIME_PARAM: i32 = 1 << 15;
+/// `AV_OPT_FLAG_FILTERING_PARAM`.
+pub const AV_OPT_FLAG_FILTERING_PARAM: i32 = 1 << 16;
+/// `AV_OPT_FLAG_DEPRECATED`.
+pub const AV_OPT_FLAG_DEPRECATED: i32 = 1 << 17;
+/// `AV_OPT_FLAG_CHILD_CONSTS`.
+pub const AV_OPT_FLAG_CHILD_CONSTS: i32 = 1 << 18;
+/// `AV_OPT_FLAG_IMPLICIT_KEY` (an `av_opt_get_key_value()` flag).
+pub const AV_OPT_FLAG_IMPLICIT_KEY: u32 = 1;
+
+/// `enum AVOptionType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptionType {
+    Flags,
+    Int,
+    Int64,
+    Double,
+    Float,
+    String,
+    Rational,
+    Binary,
+    Dict,
+    UInt64,
+    Const,
+    ImageSize,
+    PixelFmt,
+    SampleFmt,
+    VideoRate,
+    Duration,
+    Color,
+    Bool,
+    ChLayout,
+    UInt,
+}
+
+/// The union arm of `AVOption.default_val` the port supports.
+#[derive(Clone, Copy, Debug)]
+pub enum OptionDefault {
+    None,
+    Int(i64),
+    Double(f64),
+    Bytes(Option<&'static [u8]>),
+}
+
+/// One `AVOption` table entry.
+#[derive(Clone, Copy, Debug)]
+pub struct AVOption {
+    pub name: &'static str,
+    pub help: &'static str,
+    /// Slot index in [`OptObject`], the safe counterpart of the C byte offset.
+    pub offset: usize,
+    pub kind: OptionType,
+    pub default: OptionDefault,
+    pub min: f64,
+    pub max: f64,
+    pub flags: i32,
+    pub unit: Option<&'static str>,
+}
+
+/// `AVClass` metadata needed by the option machinery.
+///
+/// The callbacks become the `child_classes` list; an object's actual children
+/// are stored in [`OptObject::children`] instead of being returned by a C
+/// `child_next()` callback.
+pub struct AVClass {
+    pub class_name: &'static str,
+    pub options: &'static [AVOption],
+    pub child_classes: &'static [&'static AVClass],
+}
+
+/// A stored option value.
+#[derive(Clone, Debug)]
+pub enum OptValue {
+    Flags(u32),
+    Int(i32),
+    Int64(i64),
+    Double(f64),
+    Float(f32),
+    String(Option<Vec<u8>>),
+    Rational(Rational),
+    Binary(Option<Vec<u8>>),
+    Dict(AVDictionary),
+    UInt64(u64),
+    ImageSize([i32; 2]),
+    PixelFmt(i32),
+    SampleFmt(i32),
+    VideoRate(Rational),
+    Duration(i64),
+    Color([u8; 4]),
+    Bool(i32),
+    ChLayout(AVChannelLayout),
+    UInt(u32),
+}
+
+/// An AVOptions-enabled object.
+///
+/// `values` is indexed by [`AVOption::offset`], so aliases that share an offset
+/// share a value exactly as they share a C struct field. `children` are the
+/// actual child objects searched by `AV_OPT_SEARCH_CHILDREN`.
+pub struct OptObject {
+    class: &'static AVClass,
+    values: Vec<OptValue>,
+    children: Vec<OptObject>,
+}
+
+/// The result of an option lookup.
+#[derive(Clone, Copy)]
+pub struct OptionMatch<'a> {
+    pub class: &'a AVClass,
+    pub option: &'a AVOption,
+}
+
+fn zero_value(kind: OptionType) -> OptValue {
+    match kind {
+        OptionType::Flags => OptValue::Flags(0),
+        OptionType::Int => OptValue::Int(0),
+        OptionType::Int64 => OptValue::Int64(0),
+        OptionType::Double => OptValue::Double(0.0),
+        OptionType::Float => OptValue::Float(0.0),
+        OptionType::String => OptValue::String(None),
+        OptionType::Rational => OptValue::Rational(rational::make_q(0, 0)),
+        OptionType::Binary => OptValue::Binary(None),
+        OptionType::Dict => OptValue::Dict(AVDictionary::default()),
+        OptionType::UInt64 => OptValue::UInt64(0),
+        OptionType::ImageSize => OptValue::ImageSize([0, 0]),
+        OptionType::PixelFmt => OptValue::PixelFmt(0),
+        OptionType::SampleFmt => OptValue::SampleFmt(0),
+        OptionType::VideoRate => OptValue::VideoRate(rational::make_q(0, 0)),
+        OptionType::Duration => OptValue::Duration(0),
+        OptionType::Color => OptValue::Color([0; 4]),
+        OptionType::Bool => OptValue::Bool(0),
+        OptionType::ChLayout => OptValue::ChLayout(AVChannelLayout::default()),
+        OptionType::UInt => OptValue::UInt(0),
+        OptionType::Const => OptValue::Int(0),
+    }
+}
+
+fn default_i64(option: &AVOption) -> i64 {
+    match option.default {
+        OptionDefault::Int(value) => value,
+        OptionDefault::Double(value) => value as i64,
+        OptionDefault::Bytes(_) | OptionDefault::None => 0,
+    }
+}
+
+fn default_f64(option: &AVOption) -> f64 {
+    match option.default {
+        OptionDefault::Int(value) => value as f64,
+        OptionDefault::Double(value) => value,
+        OptionDefault::Bytes(_) | OptionDefault::None => 0.0,
+    }
+}
+
+fn default_bytes(option: &AVOption) -> Option<&'static [u8]> {
+    match option.default {
+        OptionDefault::Bytes(value) => value,
+        OptionDefault::None | OptionDefault::Int(_) | OptionDefault::Double(_) => None,
+    }
+}
+
+fn name_eq(name: &str, value: &[u8]) -> bool {
+    name.as_bytes() == cstr(value)
+}
+
+impl AVClass {
+    fn find_index(&self, name: &[u8], unit: Option<&[u8]>, opt_flags: i32) -> Option<usize> {
+        let unit = unit.map(cstr);
+        self.options.iter().position(|option| {
+            name_eq(option.name, name)
+                && (option.flags & opt_flags) == opt_flags
+                && match unit {
+                    None => option.kind != OptionType::Const,
+                    Some(unit) => {
+                        option.kind == OptionType::Const
+                            && option
+                                .unit
+                                .is_some_and(|option_unit| option_unit.as_bytes() == unit)
+                    }
+                }
+        })
+    }
+
+    fn find_class_tree<'a>(
+        class: &'a AVClass,
+        name: &[u8],
+        unit: Option<&[u8]>,
+        opt_flags: i32,
+    ) -> Option<OptionMatch<'a>> {
+        for child in class.child_classes {
+            if let Some(found) = Self::find_class_tree(child, name, unit, opt_flags) {
+                return Some(found);
+            }
+        }
+        class
+            .find_index(name, unit, opt_flags)
+            .map(|index| OptionMatch {
+                class,
+                option: &class.options[index],
+            })
+    }
+}
+
+impl OptObject {
+    /// Create an object with zeroed fields; call [`Self::set_defaults`] to apply
+    /// the table defaults, as with a zero-initialized C context.
+    #[must_use]
+    pub fn new(class: &'static AVClass) -> Self {
+        let slots = class
+            .options
+            .iter()
+            .filter(|option| option.kind != OptionType::Const)
+            .map(|option| option.offset)
+            .max()
+            .map_or(0, |offset| offset + 1);
+        let mut kinds = vec![None; slots];
+        for option in class.options {
+            if option.kind != OptionType::Const && kinds[option.offset].is_none() {
+                kinds[option.offset] = Some(option.kind);
+            }
+        }
+        let values = kinds
+            .into_iter()
+            .map(|kind| zero_value(kind.unwrap_or(OptionType::Int)))
+            .collect();
+        Self {
+            class,
+            values,
+            children: Vec::new(),
+        }
+    }
+
+    /// Create an object and apply all defaults.
+    #[must_use]
+    pub fn with_defaults(class: &'static AVClass) -> Self {
+        let mut object = Self::new(class);
+        object.set_defaults();
+        object
+    }
+
+    #[must_use]
+    pub fn class(&self) -> &'static AVClass {
+        self.class
+    }
+
+    #[must_use]
+    pub fn children(&self) -> &[OptObject] {
+        &self.children
+    }
+
+    pub fn add_child(&mut self, child: OptObject) {
+        self.children.push(child);
+    }
+
+    /// `av_opt_next()` over this object's class table.
+    #[must_use]
+    pub fn next_option<'a>(&'a self, last: Option<&AVOption>) -> Option<&'a AVOption> {
+        let start = match last {
+            None => 0,
+            Some(last) => {
+                self.class
+                    .options
+                    .iter()
+                    .position(|option| core::ptr::eq(option, last))?
+                    + 1
+            }
+        };
+        self.class.options.get(start)
+    }
+
+    /// `av_opt_child_next()` over the stored child objects.
+    #[must_use]
+    pub fn child_next(&self, previous: Option<usize>) -> Option<(usize, &OptObject)> {
+        let index = previous.map_or(0, |previous| previous + 1);
+        self.children.get(index).map(|child| (index, child))
+    }
+
+    /// `av_opt_child_class_iterate()`.
+    #[must_use]
+    pub fn child_class_iterate(&self, index: &mut usize) -> Option<&'static AVClass> {
+        let class = *self.class.child_classes.get(*index)?;
+        *index += 1;
+        Some(class)
+    }
+
+    fn find_path(
+        &self,
+        name: &[u8],
+        unit: Option<&[u8]>,
+        opt_flags: i32,
+        search_flags: i32,
+    ) -> Option<(Vec<usize>, usize)> {
+        if search_flags & AV_OPT_SEARCH_CHILDREN != 0 && search_flags & AV_OPT_SEARCH_FAKE_OBJ == 0
+        {
+            for (index, child) in self.children.iter().enumerate() {
+                if let Some((mut path, option)) =
+                    child.find_path(name, unit, opt_flags, search_flags)
+                {
+                    path.insert(0, index);
+                    return Some((path, option));
+                }
+            }
+        }
+        self.class
+            .find_index(name, unit, opt_flags)
+            .map(|option| (Vec::new(), option))
+    }
+
+    fn class_at(&self, path: &[usize]) -> &AVClass {
+        let mut object = self;
+        for index in path {
+            object = &object.children[*index];
+        }
+        object.class
+    }
+
+    fn values_at(&self, path: &[usize]) -> &[OptValue] {
+        let mut object = self;
+        for index in path {
+            object = &object.children[*index];
+        }
+        &object.values
+    }
+
+    fn values_at_mut(&mut self, path: &[usize]) -> &mut Vec<OptValue> {
+        let mut object = self;
+        for index in path {
+            object = &mut object.children[*index];
+        }
+        &mut object.values
+    }
+
+    /// `av_opt_find2()`. The returned match names the class that owns the
+    /// option; with `AV_OPT_SEARCH_FAKE_OBJ` only class metadata is searched.
+    #[must_use]
+    pub fn find(
+        &self,
+        name: &[u8],
+        unit: Option<&[u8]>,
+        opt_flags: i32,
+        search_flags: i32,
+    ) -> Option<OptionMatch<'_>> {
+        if search_flags & AV_OPT_SEARCH_CHILDREN != 0 && search_flags & AV_OPT_SEARCH_FAKE_OBJ != 0
+        {
+            for child in self.class.child_classes {
+                if let Some(found) = AVClass::find_class_tree(child, name, unit, opt_flags) {
+                    return Some(found);
+                }
+            }
+            return self
+                .class
+                .find_index(name, unit, opt_flags)
+                .map(|index| OptionMatch {
+                    class: self.class,
+                    option: &self.class.options[index],
+                });
+        }
+        let (path, index) = self.find_path(name, unit, opt_flags, search_flags)?;
+        let class = self.class_at(&path);
+        Some(OptionMatch {
+            class,
+            option: &class.options[index],
+        })
+    }
+
+    fn constants_for(class: &AVClass, option: &AVOption) -> Vec<(&'static str, i64)> {
+        let Some(unit) = option.unit else {
+            return Vec::new();
+        };
+        class
+            .options
+            .iter()
+            .filter(|candidate| candidate.kind == OptionType::Const && candidate.unit == Some(unit))
+            .map(|candidate| (candidate.name, default_i64(candidate)))
+            .collect()
+    }
+
+    fn parse_option(
+        class: &AVClass,
+        option: &AVOption,
+        value: Option<&[u8]>,
+    ) -> Result<Option<OptValue>, i32> {
+        let constants = Self::constants_for(class, option);
+        match option.kind {
+            OptionType::Const => Err(AVERROR_EINVAL),
+            OptionType::Flags => {
+                let value = value.ok_or(AVERROR_EINVAL)?;
+                let mut flags = 0;
+                eval_flags(
+                    &FlagsOption {
+                        default: default_i64(option),
+                        min: option.min,
+                        max: option.max,
+                        constants: &constants,
+                    },
+                    value,
+                    &mut flags,
+                )?;
+                Ok(Some(OptValue::Flags(flags)))
+            }
+            OptionType::Int
+            | OptionType::UInt
+            | OptionType::Int64
+            | OptionType::UInt64
+            | OptionType::Float
+            | OptionType::Double
+            | OptionType::Rational => {
+                let value = value.ok_or(AVERROR_EINVAL)?;
+                let kind = match option.kind {
+                    OptionType::Int => NumberType::Int,
+                    OptionType::UInt => NumberType::UInt,
+                    OptionType::Int64 => NumberType::Int64,
+                    OptionType::UInt64 => NumberType::UInt64,
+                    OptionType::Float => NumberType::Float,
+                    OptionType::Double => NumberType::Double,
+                    OptionType::Rational => NumberType::Rational,
+                    _ => unreachable!(),
+                };
+                let number = set_string_number(
+                    &NumberOption {
+                        kind,
+                        default: default_f64(option),
+                        min: option.min,
+                        max: option.max,
+                        constants: &constants,
+                    },
+                    value,
+                )?;
+                Ok(Some(match number {
+                    NumberValue::Int(value) => OptValue::Int(value),
+                    NumberValue::UInt(value) => OptValue::UInt(value),
+                    NumberValue::Int64(value) => OptValue::Int64(value),
+                    NumberValue::UInt64(value) => OptValue::UInt64(value),
+                    NumberValue::Float(value) => OptValue::Float(value),
+                    NumberValue::Double(value) => OptValue::Double(value),
+                    NumberValue::Rational(value) => OptValue::Rational(value),
+                }))
+            }
+            OptionType::Bool => {
+                let value = value.ok_or(AVERROR_EINVAL)?;
+                Ok(set_string_bool(Some(value), option.min, option.max)?.map(OptValue::Bool))
+            }
+            OptionType::String => Ok(Some(OptValue::String(set_string(value)))),
+            OptionType::Binary => Ok(set_string_binary(value)?
+                .map_or(Some(OptValue::Binary(None)), |bytes| {
+                    Some(OptValue::Binary(Some(bytes)))
+                })),
+            OptionType::ImageSize => {
+                let value = value.ok_or(AVERROR_EINVAL)?;
+                Ok(Some(OptValue::ImageSize(set_string_image_size(Some(
+                    value,
+                ))?)))
+            }
+            OptionType::VideoRate => {
+                let value = value.ok_or(AVERROR_EINVAL)?;
+                Ok(Some(OptValue::VideoRate(set_video_rate(
+                    value, option.min, option.max,
+                )?)))
+            }
+            OptionType::PixelFmt => Ok(Some(OptValue::PixelFmt(set_string_pixel_fmt(
+                value, option.min, option.max,
+            )?))),
+            OptionType::SampleFmt => Ok(Some(OptValue::SampleFmt(set_string_sample_fmt(
+                value, option.min, option.max,
+            )?))),
+            OptionType::Duration => {
+                #[cfg(windows)]
+                {
+                    Ok(Some(OptValue::Duration(set_string_duration(
+                        value, option.min, option.max,
+                    )?)))
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = value;
+                    Err(crate::error::AVERROR_ENOSYS)
+                }
+            }
+            OptionType::Color => Ok(set_string_color(value)?.map(OptValue::Color)),
+            OptionType::ChLayout => Ok(Some(OptValue::ChLayout(set_string_channel_layout(value)?))),
+            OptionType::Dict => Ok(Some(OptValue::Dict(set_string_dict(value)?))),
+        }
+    }
+
+    /// `av_opt_set()`: parse `value` into the named option.
+    pub fn set(&mut self, name: &[u8], value: Option<&[u8]>, search_flags: i32) -> Result<(), i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let class = self.class_at(&path);
+        let option = &class.options[index];
+        if option.flags & AV_OPT_FLAG_READONLY != 0 {
+            return Err(AVERROR_EINVAL);
+        }
+        if option.kind == OptionType::Flags {
+            let value = value.ok_or(AVERROR_EINVAL)?;
+            let constants = Self::constants_for(class, option);
+            let mut flags = match &self.values_at(&path)[option.offset] {
+                OptValue::Flags(flags) => *flags,
+                _ => 0,
+            };
+            let result = eval_flags(
+                &FlagsOption {
+                    default: default_i64(option),
+                    min: option.min,
+                    max: option.max,
+                    constants: &constants,
+                },
+                value,
+                &mut flags,
+            );
+            self.values_at_mut(&path)[option.offset] = OptValue::Flags(flags);
+            return result;
+        }
+        if let Some(value) = Self::parse_option(class, option, value)? {
+            self.values_at_mut(&path)[option.offset] = value;
+        }
+        Ok(())
+    }
+
+    /// `av_opt_set_chlayout()`.
+    pub fn set_chlayout(
+        &mut self,
+        name: &[u8],
+        layout: &AVChannelLayout,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let class = self.class_at(&path);
+        let option = &class.options[index];
+        if option.kind != OptionType::ChLayout || option.flags & AV_OPT_FLAG_READONLY != 0 {
+            return Err(AVERROR_EINVAL);
+        }
+        self.values_at_mut(&path)[option.offset] = OptValue::ChLayout(layout.copy_layout());
+        Ok(())
+    }
+
+    fn numeric_parts(&self, name: &[u8], search_flags: i32) -> Result<(f64, i32, i64), i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let class = self.class_at(&path);
+        let option = &class.options[index];
+        let value = &self.values_at(&path)[option.offset];
+        match value {
+            OptValue::Flags(value) => Ok((1.0, 1, i64::from(*value))),
+            OptValue::PixelFmt(value) | OptValue::SampleFmt(value) => {
+                Ok((1.0, 1, i64::from(*value)))
+            }
+            OptValue::Bool(value) | OptValue::Int(value) => Ok((1.0, 1, i64::from(*value))),
+            OptValue::UInt(value) => Ok((1.0, 1, i64::from(*value))),
+            OptValue::Int64(value) => Ok((1.0, 1, *value)),
+            OptValue::UInt64(value) => Ok((1.0, 1, *value as i64)),
+            OptValue::Duration(value) => Ok((1.0, 1, *value)),
+            OptValue::Float(value) => Ok((f64::from(*value), 1, 1)),
+            OptValue::Double(value) => Ok((*value, 1, 1)),
+            OptValue::Rational(value) => Ok((1.0, value.den, i64::from(value.num))),
+            OptValue::VideoRate(value) => Ok((1.0, value.den, i64::from(value.num))),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_int()`.
+    pub fn get_int(&self, name: &[u8], search_flags: i32) -> Result<i64, i32> {
+        let (num, den, intnum) = self.numeric_parts(name, search_flags)?;
+        Ok(if num == f64::from(den) {
+            intnum
+        } else {
+            (num * intnum as f64 / f64::from(den)) as i64
+        })
+    }
+
+    /// `av_opt_get_double()`.
+    pub fn get_double(&self, name: &[u8], search_flags: i32) -> Result<f64, i32> {
+        let (num, den, intnum) = self.numeric_parts(name, search_flags)?;
+        Ok(num * intnum as f64 / f64::from(den))
+    }
+
+    /// `av_opt_get_q()`.
+    pub fn get_q(&self, name: &[u8], search_flags: i32) -> Result<Rational, i32> {
+        let (num, den, intnum) = self.numeric_parts(name, search_flags)?;
+        Ok(if num == 1.0 && intnum as i32 as i64 == intnum {
+            rational::make_q(intnum as i32, den)
+        } else {
+            double_to_rational(num * intnum as f64 / f64::from(den))
+        })
+    }
+
+    /// `av_opt_get()`: format the value as a string.
+    pub fn get(&self, name: &[u8], search_flags: i32) -> Result<Option<Vec<u8>>, i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let class = self.class_at(&path);
+        let option = &class.options[index];
+        let value = &self.values_at(&path)[option.offset];
+        let allow_null = search_flags & AV_OPT_ALLOW_NULL != 0;
+        match value {
+            OptValue::String(value) => Ok(match value {
+                None if allow_null => None,
+                None => Some(Vec::new()),
+                Some(value) => Some(value.clone()),
+            }),
+            OptValue::Binary(value) => Ok(match value {
+                None if allow_null => None,
+                None => Some(Vec::new()),
+                Some(value) => Some(hex_uppercase(value)),
+            }),
+            OptValue::Dict(value) => {
+                if value.is_empty() && allow_null {
+                    Ok(None)
+                } else {
+                    crate::dict::av_dict_get_string(value, b'=', b':').map(Some)
+                }
+            }
+            _ => Ok(Some(format_option_value(value))),
+        }
+    }
+
+    /// `av_opt_get_chlayout()`.
+    pub fn get_chlayout(&self, name: &[u8], search_flags: i32) -> Result<AVChannelLayout, i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let class = self.class_at(&path);
+        let option = &class.options[index];
+        if option.kind != OptionType::ChLayout {
+            return Err(AVERROR_EINVAL);
+        }
+        match &self.values_at(&path)[option.offset] {
+            OptValue::ChLayout(value) => Ok(value.copy_layout()),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_free()`: release the values that own storage, leaving scalars.
+    pub fn free(&mut self) {
+        for value in &mut self.values {
+            match value {
+                OptValue::String(value) | OptValue::Binary(value) => *value = None,
+                OptValue::Dict(value) => *value = AVDictionary::default(),
+                OptValue::ChLayout(value) => *value = AVChannelLayout::default(),
+                _ => {}
+            }
+        }
+    }
+
+    /// `av_opt_copy()`: copy the option fields between objects of one class.
+    pub fn copy_from(&mut self, source: &Self) -> Result<(), i32> {
+        if !core::ptr::eq(self.class, source.class) {
+            return Err(AVERROR_EINVAL);
+        }
+        self.values = source.values.clone();
+        Ok(())
+    }
+
+    fn apply_default(&mut self, option: &AVOption) {
+        let value = match option.kind {
+            OptionType::Const => return,
+            OptionType::Flags => OptValue::Flags(default_i64(option) as u32),
+            OptionType::Int => OptValue::Int(default_i64(option) as i32),
+            OptionType::Int64 => OptValue::Int64(default_i64(option)),
+            OptionType::Double => OptValue::Double(default_f64(option)),
+            OptionType::Float => OptValue::Float(default_f64(option) as f32),
+            OptionType::String => OptValue::String(set_string(default_bytes(option))),
+            OptionType::Rational => {
+                OptValue::Rational(rational::d2q(default_f64(option), i32::MAX))
+            }
+            OptionType::Binary => match set_string_binary(default_bytes(option)) {
+                Ok(value) => OptValue::Binary(value),
+                Err(_) => return,
+            },
+            OptionType::Dict => match set_string_dict(default_bytes(option)) {
+                Ok(value) => OptValue::Dict(value),
+                Err(_) => return,
+            },
+            OptionType::UInt64 => OptValue::UInt64(default_i64(option) as u64),
+            OptionType::ImageSize => match set_string_image_size(default_bytes(option)) {
+                Ok(value) => OptValue::ImageSize(value),
+                Err(_) => return,
+            },
+            OptionType::PixelFmt => OptValue::PixelFmt(default_i64(option) as i32),
+            OptionType::SampleFmt => OptValue::SampleFmt(default_i64(option) as i32),
+            OptionType::VideoRate => {
+                let Some(value) = default_bytes(option) else {
+                    return;
+                };
+                match set_video_rate(value, option.min, option.max) {
+                    Ok(value) => OptValue::VideoRate(value),
+                    Err(_) => return,
+                }
+            }
+            OptionType::Duration => OptValue::Duration(default_i64(option)),
+            OptionType::Color => match set_string_color(default_bytes(option)) {
+                Ok(Some(value)) => OptValue::Color(value),
+                Ok(None) => OptValue::Color([0; 4]),
+                Err(_) => return,
+            },
+            OptionType::Bool => OptValue::Bool(default_i64(option) as i32),
+            OptionType::ChLayout => match set_string_channel_layout(default_bytes(option)) {
+                Ok(value) => OptValue::ChLayout(value),
+                Err(_) => return,
+            },
+            OptionType::UInt => OptValue::UInt(default_i64(option) as u32),
+        };
+        self.values[option.offset] = value;
+    }
+
+    /// `av_opt_set_defaults()`.
+    pub fn set_defaults(&mut self) {
+        self.set_defaults2(0, 0);
+    }
+
+    /// `av_opt_set_defaults2()`.
+    pub fn set_defaults2(&mut self, mask: i32, flags: i32) {
+        for option in self.class.options {
+            if (option.flags & mask) == flags && option.flags & AV_OPT_FLAG_READONLY == 0 {
+                self.apply_default(option);
+            }
+        }
+    }
+
+    /// `av_opt_flag_is_set()`: whether `flag_name`'s constant is present in the
+    /// field `field_name`.
+    pub fn flag_is_set(&self, field_name: &[u8], flag_name: &[u8]) -> i32 {
+        let Some(field) = self.find(field_name, None, 0, 0) else {
+            return 0;
+        };
+        let Some(flag) = self.find(flag_name, field.option.unit.map(str::as_bytes), 0, 0) else {
+            return 0;
+        };
+        if flag.option.kind != OptionType::Const {
+            return 0;
+        }
+        match self.get_int(field_name, 0) {
+            Ok(value) => (value & default_i64(flag.option)) as i32,
+            Err(_) => 0,
+        }
+    }
+
+    /// `av_opt_is_set_to_default()`.
+    pub fn is_set_to_default(&self, option: &AVOption) -> Result<bool, i32> {
+        let value = self.values.get(option.offset).ok_or(AVERROR_EINVAL)?;
+        Ok(match value {
+            OptValue::Flags(value) => *value == default_i64(option) as u32,
+            OptValue::Int(value) => i64::from(*value) == default_i64(option),
+            OptValue::Int64(value) => *value == default_i64(option),
+            OptValue::UInt(value) => i64::from(*value) == default_i64(option),
+            OptValue::UInt64(value) => *value == default_i64(option) as u64,
+            OptValue::Duration(value) => *value == default_i64(option),
+            OptValue::Bool(value) => i64::from(*value) == default_i64(option),
+            OptValue::PixelFmt(value) => i64::from(*value) == default_i64(option),
+            OptValue::SampleFmt(value) => i64::from(*value) == default_i64(option),
+            OptValue::Double(value) => {
+                let default = default_f64(option);
+                *value == default || value.is_nan() && default.is_nan()
+            }
+            OptValue::Float(value) => {
+                let default = default_f64(option) as f32;
+                *value == default || value.is_nan() && default.is_nan()
+            }
+            OptValue::Rational(value) => {
+                let default = rational::d2q(default_f64(option), i32::MAX);
+                rational::cmp_q(*value, default) == 0 || value.den == 0 && default.den == 0
+            }
+            OptValue::String(value) => value.as_deref() == default_bytes(option),
+            OptValue::ImageSize(value) => {
+                let default = set_string_image_size(default_bytes(option))?;
+                *value == default
+            }
+            OptValue::VideoRate(value) => {
+                let default = match default_bytes(option) {
+                    Some(default) => parseutils::av_parse_video_rate(default)?,
+                    None => rational::make_q(0, 0),
+                };
+                rational::cmp_q(*value, default) == 0
+            }
+            OptValue::Color(value) => {
+                let default = match default_bytes(option) {
+                    Some(default) => parseutils::av_parse_color(default, -1)?,
+                    None => [0; 4],
+                };
+                *value == default
+            }
+            OptValue::ChLayout(value) => {
+                let default = match default_bytes(option) {
+                    Some(default) => AVChannelLayout::from_string(default)?,
+                    None => AVChannelLayout::default(),
+                };
+                value.compare(&default) == 0
+            }
+            OptValue::Binary(value) => {
+                let default = set_string_binary(default_bytes(option))?;
+                match (value, default) {
+                    (None, None) => true,
+                    (Some(value), Some(default)) => value == &default,
+                    _ => false,
+                }
+            }
+            OptValue::Dict(value) => {
+                let default = set_string_dict(default_bytes(option))?;
+                value.entries() == default.entries()
+            }
+        })
+    }
+
+    /// `av_opt_set_dict2()`: set known options and leave unknown entries in
+    /// `options`, as the original consumes and replaces the dictionary.
+    pub fn set_dict2(&mut self, options: &mut AVDictionary, search_flags: i32) -> Result<(), i32> {
+        let entries = options.entries().to_vec();
+        let mut unknown = AVDictionary::default();
+        for entry in &entries {
+            match self.set(&entry.key, Some(&entry.value), search_flags) {
+                Ok(()) => {}
+                Err(crate::error::AVERROR_OPTION_NOT_FOUND) => {
+                    let _ =
+                        crate::dict::av_dict_set(&mut unknown, &entry.key, Some(&entry.value), 0);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        *options = unknown;
+        Ok(())
+    }
+
+    /// `av_opt_set_from_string()`.
+    pub fn set_from_string(
+        &mut self,
+        mut options: &[u8],
+        shorthand: Option<&[&[u8]]>,
+        key_val_sep: &[u8],
+        pairs_sep: &[u8],
+    ) -> Result<i32, i32> {
+        let empty: &[&[u8]] = &[];
+        let mut shorthand = shorthand.unwrap_or(empty);
+        let mut count = 0;
+        while !options.is_empty() {
+            let implicit = !shorthand.is_empty();
+            let (key, value) = get_key_value(
+                &mut options,
+                key_val_sep,
+                pairs_sep,
+                if implicit {
+                    AV_OPT_FLAG_IMPLICIT_KEY
+                } else {
+                    0
+                },
+            )?;
+            if !options.is_empty() {
+                options = &options[1..];
+            }
+            let key = match key {
+                Some(key) => {
+                    shorthand = &[];
+                    key
+                }
+                None => {
+                    let key = shorthand.first().copied().ok_or(AVERROR_EINVAL)?;
+                    shorthand = &shorthand[1..];
+                    key.to_vec()
+                }
+            };
+            self.set(&key, Some(&value), 0)?;
+            count += 1;
+        }
+        Ok(count)
+    }
+}
+
+fn hex_uppercase(value: &[u8]) -> Vec<u8> {
+    const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+    let mut result = Vec::with_capacity(value.len() * 2);
+    for byte in value {
+        result.push(DIGITS[(byte >> 4) as usize]);
+        result.push(DIGITS[(byte & 15) as usize]);
+    }
+    result
+}
+
+fn format_duration(value: i64) -> Vec<u8> {
+    let mut buffer = if value < 0 {
+        format!("{}", value)
+    } else if value > 3_600_000_000 {
+        format!(
+            "{}:{:02}:{:02}.{:06}",
+            value / 3_600_000_000,
+            (value / 60_000_000) % 60,
+            (value / 1_000_000) % 60,
+            value % 1_000_000
+        )
+    } else if value > 60_000_000 {
+        format!(
+            "{}:{:02}.{:06}",
+            value / 60_000_000,
+            (value / 1_000_000) % 60,
+            value % 1_000_000
+        )
+    } else {
+        format!("{}.{:06}", value / 1_000_000, value % 1_000_000)
+    };
+    while buffer.ends_with('0') {
+        buffer.pop();
+    }
+    if buffer.ends_with('.') {
+        buffer.pop();
+    }
+    buffer.into_bytes()
+}
+
+fn format_option_value(value: &OptValue) -> Vec<u8> {
+    match value {
+        OptValue::Flags(value) => format!("0x{value:08X}").into_bytes(),
+        OptValue::Int(value) => value.to_string().into_bytes(),
+        OptValue::UInt(value) => value.to_string().into_bytes(),
+        OptValue::Int64(value) => value.to_string().into_bytes(),
+        OptValue::UInt64(value) => value.to_string().into_bytes(),
+        OptValue::Float(value) => format!("{value:.6}").into_bytes(),
+        OptValue::Double(value) => format!("{value:.6}").into_bytes(),
+        OptValue::Rational(value) | OptValue::VideoRate(value) => {
+            format!("{}/{}", value.num, value.den).into_bytes()
+        }
+        OptValue::Bool(value) => {
+            if *value < 0 {
+                b"auto".to_vec()
+            } else if *value != 0 {
+                b"true".to_vec()
+            } else {
+                b"false".to_vec()
+            }
+        }
+        OptValue::ImageSize(value) => format!("{}x{}", value[0], value[1]).into_bytes(),
+        OptValue::PixelFmt(value) => pixdesc::av_get_pix_fmt_name(*value)
+            .map_or_else(|| b"none".to_vec(), |name| name.as_bytes().to_vec()),
+        OptValue::SampleFmt(value) => samplefmt::av_get_sample_fmt_name(*value)
+            .map_or_else(|| b"none".to_vec(), |name| name.as_bytes().to_vec()),
+        OptValue::Duration(value) => format_duration(*value),
+        OptValue::Color(value) => format!(
+            "0x{:02x}{:02x}{:02x}{:02x}",
+            value[0], value[1], value[2], value[3]
+        )
+        .into_bytes(),
+        OptValue::ChLayout(value) => value.describe().unwrap_or_default(),
+        OptValue::String(value) => value.clone().unwrap_or_default(),
+        OptValue::Binary(_) | OptValue::Dict(_) => Vec::new(),
+    }
+}
+
+/// `av_opt_get_key_value()` over a byte slice.
+///
+/// The returned key is `None` when an implicit key was allowed and no key was
+/// present. `options` is advanced to the pair separator or the end.
+pub fn get_key_value(
+    options: &mut &[u8],
+    key_val_sep: &[u8],
+    pairs_sep: &[u8],
+    flags: u32,
+) -> Result<(Option<Vec<u8>>, Vec<u8>), i32> {
+    let mut rest = *options;
+    let key = get_key(&mut rest, key_val_sep);
+    if key.is_err() && flags & AV_OPT_FLAG_IMPLICIT_KEY == 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let value = crate::avstring::av_get_token(&mut rest, pairs_sep);
+    *options = rest;
+    Ok((key.ok(), value))
+}
+
+fn get_key(options: &mut &[u8], delimiters: &[u8]) -> Result<Vec<u8>, i32> {
+    let mut index = 0;
+    while options
+        .get(index)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\n' | b'\t' | b'\r'))
+    {
+        index += 1;
+    }
+    let start = index;
+    while options.get(index).is_some_and(|byte| is_key_char(*byte)) {
+        index += 1;
+    }
+    let end = index;
+    while options
+        .get(index)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\n' | b'\t' | b'\r'))
+    {
+        index += 1;
+    }
+    if !options
+        .get(index)
+        .is_some_and(|byte| delimiters.contains(byte))
+    {
+        return Err(AVERROR_EINVAL);
+    }
+    index += 1;
+    let key = options[start..end].to_vec();
+    *options = &options[index..];
+    Ok(key)
+}
+
+fn is_key_char(byte: u8) -> bool {
+    byte.is_ascii_alphabetic() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_' | b'/' | b'.')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -994,5 +2031,478 @@ mod tests {
             Ok(NumberValue::Float(1.25))
         );
         assert_eq!(set_string_number(&FLOAT, b"11"), Err(AVERROR_ERANGE));
+    }
+
+    static CHILD_OPTIONS: [AVOption; 4] = [
+        AVOption {
+            name: "ci",
+            help: "child int",
+            offset: 0,
+            kind: OptionType::Int,
+            default: OptionDefault::Int(5),
+            min: -10.0,
+            max: 10.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "cf",
+            help: "child flags",
+            offset: 1,
+            kind: OptionType::Flags,
+            default: OptionDefault::Int(1),
+            min: -1.0,
+            max: u32::MAX as f64,
+            flags: 0,
+            unit: Some("child_flags"),
+        },
+        AVOption {
+            name: "ca",
+            help: "child flag a",
+            offset: 0,
+            kind: OptionType::Const,
+            default: OptionDefault::Int(1),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: Some("child_flags"),
+        },
+        AVOption {
+            name: "cb",
+            help: "child flag b",
+            offset: 0,
+            kind: OptionType::Const,
+            default: OptionDefault::Int(4),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: Some("child_flags"),
+        },
+    ];
+    static CHILD_CLASS: AVClass = AVClass {
+        class_name: "OptChild",
+        options: &CHILD_OPTIONS,
+        child_classes: &[],
+    };
+    static PARENT_CHILDREN: [&AVClass; 1] = [&CHILD_CLASS];
+    static PARENT_OPTIONS: [AVOption; 17] = [
+        AVOption {
+            name: "i",
+            help: "int",
+            offset: 0,
+            kind: OptionType::Int,
+            default: OptionDefault::Int(7),
+            min: -10.0,
+            max: 10.0,
+            flags: AV_OPT_FLAG_ENCODING_PARAM,
+            unit: None,
+        },
+        AVOption {
+            name: "name",
+            help: "string",
+            offset: 1,
+            kind: OptionType::String,
+            default: OptionDefault::Bytes(Some(b"def")),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "ch",
+            help: "channel layout",
+            offset: 2,
+            kind: OptionType::ChLayout,
+            default: OptionDefault::Bytes(Some(b"stereo")),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "flag",
+            help: "flags",
+            offset: 3,
+            kind: OptionType::Flags,
+            default: OptionDefault::Int(1),
+            min: -1.0,
+            max: u32::MAX as f64,
+            flags: 0,
+            unit: Some("parent_flags"),
+        },
+        AVOption {
+            name: "ro",
+            help: "read only",
+            offset: 4,
+            kind: OptionType::Int,
+            default: OptionDefault::Int(3),
+            min: i32::MIN as f64,
+            max: i32::MAX as f64,
+            flags: AV_OPT_FLAG_READONLY,
+            unit: None,
+        },
+        AVOption {
+            name: "dict",
+            help: "dictionary",
+            offset: 5,
+            kind: OptionType::Dict,
+            default: OptionDefault::Bytes(Some(b"a=1:b=2")),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "bin",
+            help: "binary",
+            offset: 6,
+            kind: OptionType::Binary,
+            default: OptionDefault::None,
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "bool",
+            help: "bool",
+            offset: 7,
+            kind: OptionType::Bool,
+            default: OptionDefault::Int(-1),
+            min: -1.0,
+            max: 1.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "dur",
+            help: "duration",
+            offset: 8,
+            kind: OptionType::Duration,
+            default: OptionDefault::Int(500_000),
+            min: 0.0,
+            max: 10_000_000.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "color",
+            help: "color",
+            offset: 9,
+            kind: OptionType::Color,
+            default: OptionDefault::Bytes(Some(b"0x11223344")),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "size",
+            help: "image size",
+            offset: 10,
+            kind: OptionType::ImageSize,
+            default: OptionDefault::Bytes(Some(b"320x240")),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "vr",
+            help: "video rate",
+            offset: 11,
+            kind: OptionType::VideoRate,
+            default: OptionDefault::Bytes(Some(b"25")),
+            min: 0.0,
+            max: 1000.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "pa",
+            help: "parent flag a",
+            offset: 0,
+            kind: OptionType::Const,
+            default: OptionDefault::Int(1),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: Some("parent_flags"),
+        },
+        AVOption {
+            name: "pb",
+            help: "parent flag b",
+            offset: 0,
+            kind: OptionType::Const,
+            default: OptionDefault::Int(4),
+            min: 0.0,
+            max: 0.0,
+            flags: 0,
+            unit: Some("parent_flags"),
+        },
+        AVOption {
+            name: "plain",
+            help: "plain int",
+            offset: 12,
+            kind: OptionType::Int,
+            default: OptionDefault::Int(0),
+            min: -100.0,
+            max: 100.0,
+            flags: AV_OPT_FLAG_DECODING_PARAM,
+            unit: None,
+        },
+        AVOption {
+            name: "pix",
+            help: "pixel format",
+            offset: 13,
+            kind: OptionType::PixelFmt,
+            default: OptionDefault::Int(0),
+            min: -1.0,
+            max: 300.0,
+            flags: 0,
+            unit: None,
+        },
+        AVOption {
+            name: "smp",
+            help: "sample format",
+            offset: 14,
+            kind: OptionType::SampleFmt,
+            default: OptionDefault::Int(1),
+            min: -1.0,
+            max: 20.0,
+            flags: 0,
+            unit: None,
+        },
+    ];
+    static PARENT_CLASS: AVClass = AVClass {
+        class_name: "OptParent",
+        options: &PARENT_OPTIONS,
+        child_classes: &PARENT_CHILDREN,
+    };
+
+    fn parent() -> OptObject {
+        let mut object = OptObject::with_defaults(&PARENT_CLASS);
+        object.add_child(OptObject::with_defaults(&CHILD_CLASS));
+        object
+    }
+
+    #[test]
+    fn class_defaults_and_lookup_match_the_tables() {
+        let object = parent();
+        assert_eq!(object.get_int(b"i", 0), Ok(7));
+        assert_eq!(
+            object.get(b"name", 0).unwrap().as_deref(),
+            Some(b"def".as_slice())
+        );
+        assert_eq!(
+            object.get(b"ch", 0).unwrap().as_deref(),
+            Some(b"stereo".as_slice())
+        );
+        assert_eq!(
+            object.get(b"dict", 0).unwrap().as_deref(),
+            Some(b"a=1:b=2".as_slice())
+        );
+        assert_eq!(
+            object.get(b"bool", 0).unwrap().as_deref(),
+            Some(b"auto".as_slice())
+        );
+        assert_eq!(
+            object.get(b"size", 0).unwrap().as_deref(),
+            Some(b"320x240".as_slice())
+        );
+        assert_eq!(
+            object.get(b"vr", 0).unwrap().as_deref(),
+            Some(b"25/1".as_slice())
+        );
+        assert_eq!(
+            object.get(b"color", 0).unwrap().as_deref(),
+            Some(b"0x11223344".as_slice())
+        );
+        assert_eq!(
+            object.get(b"flag", 0).unwrap().as_deref(),
+            Some(b"0x00000001".as_slice())
+        );
+        assert_eq!(
+            object
+                .get_chlayout(b"ch", 0)
+                .unwrap()
+                .compare(&AVChannelLayout::default_for(2)),
+            0
+        );
+
+        let found = object.find(b"i", None, 0, 0).unwrap();
+        assert_eq!(found.class.class_name, "OptParent");
+        assert_eq!(found.option.name, "i");
+        assert!(object.find(b"ci", None, 0, 0).is_none());
+        let found = object.find(b"ci", None, 0, AV_OPT_SEARCH_CHILDREN).unwrap();
+        assert_eq!(found.class.class_name, "OptChild");
+        let fake = object
+            .find(
+                b"ci",
+                None,
+                0,
+                AV_OPT_SEARCH_CHILDREN | AV_OPT_SEARCH_FAKE_OBJ,
+            )
+            .unwrap();
+        assert_eq!(fake.class.class_name, "OptChild");
+
+        let mut names = Vec::new();
+        let mut option = object.next_option(None);
+        while let Some(current) = option {
+            names.push(current.name);
+            option = object.next_option(Some(current));
+        }
+        assert_eq!(names.first(), Some(&"i"));
+        assert_eq!(names.last(), Some(&"smp"));
+        assert_eq!(names.len(), PARENT_OPTIONS.len());
+
+        let mut index = 0;
+        assert_eq!(
+            object.child_class_iterate(&mut index).unwrap().class_name,
+            "OptChild"
+        );
+        assert!(object.child_class_iterate(&mut index).is_none());
+        assert_eq!(object.children().len(), 1);
+    }
+
+    #[test]
+    fn class_set_get_defaults_and_flags_match_the_original() {
+        let mut object = parent();
+        assert_eq!(object.set(b"i", Some(b"5"), 0), Ok(()));
+        assert_eq!(object.get_int(b"i", 0), Ok(5));
+        assert_eq!(object.set(b"i", Some(b"11"), 0), Err(AVERROR_ERANGE));
+        assert_eq!(object.set(b"ro", Some(b"1"), 0), Err(AVERROR_EINVAL));
+        assert_eq!(
+            object.set(b"missing", Some(b"1"), 0),
+            Err(crate::error::AVERROR_OPTION_NOT_FOUND)
+        );
+        assert_eq!(object.set(b"name", Some(b"hello"), 0), Ok(()));
+        assert_eq!(
+            object.get(b"name", 0).unwrap().as_deref(),
+            Some(b"hello".as_slice())
+        );
+        assert_eq!(object.set(b"bin", Some(b"0102"), 0), Ok(()));
+        assert_eq!(
+            object.get(b"bin", 0).unwrap().as_deref(),
+            Some(b"0102".as_slice())
+        );
+        assert_eq!(object.set(b"dict", Some(b"x=3"), 0), Ok(()));
+        assert_eq!(
+            object.get(b"dict", 0).unwrap().as_deref(),
+            Some(b"x=3".as_slice())
+        );
+        assert_eq!(object.set(b"flag", Some(b"+pb"), 0), Ok(()));
+        assert_eq!(object.flag_is_set(b"flag", b"pa"), 1);
+        assert_eq!(object.flag_is_set(b"flag", b"pb"), 4);
+        assert_eq!(object.flag_is_set(b"flag", b"missing"), 0);
+        assert_eq!(object.set(b"bool", Some(b"yes"), 0), Ok(()));
+        assert_eq!(
+            object.get(b"bool", 0).unwrap().as_deref(),
+            Some(b"true".as_slice())
+        );
+        assert_eq!(
+            object
+                .set(b"size", Some(b"640x480"), 0)
+                .map(|()| object.get(b"size", 0).unwrap()),
+            Ok(Some(b"640x480".to_vec()))
+        );
+        assert_eq!(object.get_int(b"size", 0), Err(AVERROR_EINVAL));
+
+        assert_eq!(
+            object.set(b"ci", Some(b"9"), AV_OPT_SEARCH_CHILDREN),
+            Ok(())
+        );
+        assert_eq!(object.get_int(b"ci", AV_OPT_SEARCH_CHILDREN), Ok(9));
+        assert_eq!(
+            object.get_int(b"ci", 0),
+            Err(crate::error::AVERROR_OPTION_NOT_FOUND)
+        );
+
+        assert_eq!(object.get_int(b"i", 0), Ok(5));
+        object.set_defaults2(AV_OPT_FLAG_ENCODING_PARAM, AV_OPT_FLAG_ENCODING_PARAM);
+        assert_eq!(object.get_int(b"i", 0), Ok(7));
+        assert_eq!(object.get_int(b"plain", 0), Ok(0));
+
+        object.set(b"i", Some(b"5"), 0).unwrap();
+        assert!(!object.is_set_to_default(&PARENT_OPTIONS[0]).unwrap());
+        object.set(b"i", Some(b"7"), 0).unwrap();
+        object.set(b"name", Some(b"def"), 0).unwrap();
+        object.set(b"dict", Some(b"a=1:b=2"), 0).unwrap();
+        assert!(object.is_set_to_default(&PARENT_OPTIONS[0]).unwrap());
+        assert!(object.is_set_to_default(&PARENT_OPTIONS[1]).unwrap());
+        assert!(object.is_set_to_default(&PARENT_OPTIONS[2]).unwrap());
+        assert!(object.is_set_to_default(&PARENT_OPTIONS[5]).unwrap());
+    }
+
+    #[test]
+    fn class_channel_layout_copy_and_free_match_the_original() {
+        let mut object = parent();
+        let layout = AVChannelLayout::from_string(b"5.1").unwrap();
+        object.set_chlayout(b"ch", &layout, 0).unwrap();
+        assert_eq!(object.get_chlayout(b"ch", 0).unwrap().compare(&layout), 0);
+        assert_eq!(
+            object.get(b"ch", 0).unwrap().as_deref(),
+            Some(b"5.1".as_slice())
+        );
+        assert!(object.set_chlayout(b"i", &layout, 0).is_err());
+
+        let mut copy = OptObject::new(&PARENT_CLASS);
+        copy.copy_from(&object).unwrap();
+        object.free();
+        assert_eq!(
+            copy.get(b"name", 0).unwrap().as_deref(),
+            Some(b"def".as_slice())
+        );
+        assert_eq!(copy.get_chlayout(b"ch", 0).unwrap().compare(&layout), 0);
+        assert_eq!(object.get(b"name", 0).unwrap(), Some(Vec::new()));
+        assert_eq!(
+            object.get(b"ch", 0).unwrap().as_deref(),
+            Some(b"0 channels".as_slice())
+        );
+        let mut other = OptObject::new(&CHILD_CLASS);
+        assert_eq!(other.copy_from(&copy), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn class_dict_and_from_string_parsing_match_the_original() {
+        let mut object = parent();
+        let mut dict = AVDictionary::default();
+        crate::dict::av_dict_set(&mut dict, b"i", Some(b"4"), 0);
+        crate::dict::av_dict_set(&mut dict, b"unknown", Some(b"x"), 0);
+        object.set_dict2(&mut dict, 0).unwrap();
+        assert_eq!(object.get_int(b"i", 0), Ok(4));
+        assert_eq!(dict.entries().len(), 1);
+        assert_eq!(dict.entries()[0].key, b"unknown");
+
+        let mut object = parent();
+        let shorthand: [&[u8]; 2] = [b"i", b"name"];
+        let count = object
+            .set_from_string(b"3:hi", Some(&shorthand), b"=", b":")
+            .unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(object.get_int(b"i", 0), Ok(3));
+        assert_eq!(
+            object.get(b"name", 0).unwrap().as_deref(),
+            Some(b"hi".as_slice())
+        );
+
+        let mut rest: &[u8] = b" key = value ";
+        let (key, value) = get_key_value(&mut rest, b"=", b",", 0).unwrap();
+        assert_eq!(key.as_deref(), Some(b"key".as_slice()));
+        assert_eq!(value, b"value");
+        assert!(rest.is_empty());
+
+        let mut rest: &[u8] = b"name=hello,i=2";
+        let (key, value) = get_key_value(&mut rest, b"=", b",", 0).unwrap();
+        assert_eq!(key.as_deref(), Some(b"name".as_slice()));
+        assert_eq!(value, b"hello");
+        assert_eq!(rest, b",i=2");
+
+        let mut rest: &[u8] = b"plain";
+        assert_eq!(get_key_value(&mut rest, b"=", b",", 0), Err(AVERROR_EINVAL));
+        let mut rest: &[u8] = b"plain";
+        let (key, value) = get_key_value(&mut rest, b"=", b",", AV_OPT_FLAG_IMPLICIT_KEY).unwrap();
+        assert!(key.is_none());
+        assert_eq!(value, b"plain");
     }
 }

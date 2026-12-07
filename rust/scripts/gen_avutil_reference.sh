@@ -42,6 +42,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
 #include "libavutil/bprint.h"
+#include "libavutil/channel_layout.h"
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
 #include "libavutil/dict.h"
@@ -2231,6 +2232,461 @@ static void opt_number_records(void)
     }
 }
 
+/* libavutil/channel_layout.c: the standard table, parsers, descriptions and
+ * the index/subset/compare/retype helpers. */
+static void print_chl_fields(const AVChannelLayout *layout)
+{
+    char buf[1024];
+    int ret = av_channel_layout_describe(layout, buf, sizeof(buf));
+    printf(" %d %d %" PRIu64 " %d ", layout->order, layout->nb_channels,
+           layout->order == AV_CHANNEL_ORDER_CUSTOM ? 0 : layout->u.mask, ret);
+    print_opt_value(ret >= 0 ? buf : NULL);
+}
+
+static void channel_layout_records(void)
+{
+    static const char *const layouts[] = {
+        "mono", "stereo", "5.1", "7.1", "FL+FR", "FL@Left+FR@Right",
+        "FL@L", "2 channels (FL+FR)", "2 channels (FL)", "2 channels",
+        "0 channels", "-1 channels", "3 channels (FL+FR)", "4c", "4C",
+        "0x3", "0x0", "0xFFFFFFFF", "0x4000000000000000",
+        "ambisonic 0", "ambisonic 1", "ambisonic 3", "ambisonic -1",
+        "ambisonic 16", "2 channels (AMBI0+AMBI1)", "AMBI1", "AMBI-1",
+        "bogus", "", "FL+", "+FL", "FL++FR", "FL@", "@Left",
+        "NONE", "UNK", "UNSD", "USR5", "FL,FR",
+    };
+    static const char *const pairs[][2] = {
+        { "stereo", "FL+FR" }, { "stereo", "2 channels (FL+FR)" },
+        { "5.1", "5.1" }, { "mono", "stereo" }, { "FL@L", "FL" },
+        { "FL@L", "FR@R" }, { "ambisonic 1", "ambisonic 1" },
+    };
+    static const int channels[] = {
+        AV_CHAN_FRONT_LEFT, AV_CHAN_FRONT_RIGHT, AV_CHAN_FRONT_CENTER,
+        AV_CHAN_LOW_FREQUENCY, AV_CHAN_BACK_LEFT, AV_CHAN_BACK_RIGHT,
+        AV_CHAN_SIDE_LEFT, AV_CHAN_SIDE_RIGHT, AV_CHAN_NONE,
+        AV_CHAN_UNUSED, AV_CHAN_UNKNOWN, AV_CHAN_AMBISONIC_BASE,
+        AV_CHAN_AMBISONIC_BASE + 1, AV_CHAN_AMBISONIC_BASE + 10, 0x500, 0x1000,
+    };
+    void *opaque = NULL;
+    const AVChannelLayout *standard;
+
+    while ((standard = av_channel_layout_standard(&opaque))) {
+        printf("chl_std");
+        print_chl_fields(standard);
+        printf("\n");
+        for (int i = 0; i <= standard->nb_channels; i++) {
+            int id = av_channel_layout_channel_from_index(standard, (unsigned)i);
+            char name[64], desc[128];
+            int name_ret = av_channel_name(name, sizeof(name), id);
+            int desc_ret = av_channel_description(desc, sizeof(desc), id);
+            printf("chl_std_chan %d %d %d ", i, id, name_ret);
+            print_opt_value(name_ret >= 0 ? name : NULL);
+            printf(" %d ", desc_ret);
+            print_opt_value(desc_ret >= 0 ? desc : NULL);
+            printf(" %d\n",
+                   av_channel_layout_index_from_channel(standard, id));
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(layouts) / sizeof(*layouts); i++) {
+        AVChannelLayout layout = { 0 };
+        int ret = av_channel_layout_from_string(&layout, layouts[i]);
+        printf("chl_parse ");
+        print_opt_value(layouts[i]);
+        printf(" %d", ret);
+        if (ret >= 0) {
+            print_chl_fields(&layout);
+            printf(" %d", av_channel_layout_check(&layout));
+            for (int c = 0; c < layout.nb_channels; c++) {
+                int id = av_channel_layout_channel_from_index(&layout, (unsigned)c);
+                char name[64];
+                int name_ret = av_channel_name(name, sizeof(name), id);
+                printf(" %d ", id);
+                print_opt_value(name_ret >= 0 ? name : NULL);
+                printf(" %d", layout.order == AV_CHANNEL_ORDER_CUSTOM &&
+                       layout.u.map[c].name[0] != 0);
+            }
+        }
+        printf("\n");
+        av_channel_layout_uninit(&layout);
+    }
+
+    for (unsigned i = 0; i < sizeof(pairs) / sizeof(*pairs); i++) {
+        AVChannelLayout a = { 0 }, b = { 0 };
+        int ra = av_channel_layout_from_string(&a, pairs[i][0]);
+        int rb = av_channel_layout_from_string(&b, pairs[i][1]);
+        printf("chl_cmp " );
+        print_opt_value(pairs[i][0]);
+        printf(" ");
+        print_opt_value(pairs[i][1]);
+        printf(" %d %d %d\n", ra, rb,
+               ra >= 0 && rb >= 0 ? av_channel_layout_compare(&a, &b) : -9999);
+        av_channel_layout_uninit(&a);
+        av_channel_layout_uninit(&b);
+    }
+
+    {
+        AVChannelLayout layout = { 0 };
+        av_channel_layout_from_string(&layout, "5.1");
+        for (unsigned i = 0; i < sizeof(channels) / sizeof(*channels); i++) {
+            printf("chl_idx %d %d %d\n", channels[i],
+                   av_channel_layout_index_from_channel(&layout, channels[i]),
+                   av_channel_layout_channel_from_string(&layout, "FL"));
+        }
+        printf("chl_subset 5.1 %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+               av_channel_layout_subset(&layout, AV_CH_LAYOUT_STEREO),
+               av_channel_layout_subset(&layout, UINT64_MAX),
+               av_channel_layout_subset(&layout, 0));
+        av_channel_layout_uninit(&layout);
+    }
+
+    {
+        static const struct { const char *value; int order; int flags; } retypes[] = {
+            { "stereo", AV_CHANNEL_ORDER_NATIVE, 0 },
+            { "stereo", AV_CHANNEL_ORDER_CUSTOM, 0 },
+            { "stereo", AV_CHANNEL_ORDER_AMBISONIC, 0 },
+            { "4c", AV_CHANNEL_ORDER_NATIVE, 0 },
+            { "ambisonic 1", AV_CHANNEL_ORDER_NATIVE, 0 },
+            { "FL@L+FR@R", AV_CHANNEL_ORDER_NATIVE, 0 },
+            { "FL@L+FR@R", AV_CHANNEL_ORDER_NATIVE,
+              AV_CHANNEL_LAYOUT_RETYPE_FLAG_LOSSLESS },
+        };
+        for (unsigned i = 0; i < sizeof(retypes) / sizeof(*retypes); i++) {
+            AVChannelLayout layout = { 0 };
+            av_channel_layout_from_string(&layout, retypes[i].value);
+            int ret = av_channel_layout_retype(&layout, retypes[i].order,
+                                               retypes[i].flags);
+            printf("chl_retype ");
+            print_opt_value(retypes[i].value);
+            printf(" %d %d %d", retypes[i].order, retypes[i].flags, ret);
+            print_chl_fields(&layout);
+            printf("\n");
+            av_channel_layout_uninit(&layout);
+        }
+    }
+}
+
+/* libavutil/opt.c: the AVClass lookup tree, defaults, copying, dictionaries and
+ * from-string parsing, exercised through a parent class with one child. */
+typedef struct OptProbeChild {
+    const AVClass *class;
+    int ci;
+    int cf;
+} OptProbeChild;
+
+typedef struct OptProbe {
+    const AVClass *class;
+    int i;
+    char *name;
+    AVChannelLayout ch;
+    int flag;
+    int ro;
+    AVDictionary *dict;
+    int b;
+    int size[2];
+    OptProbeChild child;
+} OptProbe;
+
+static const AVOption opt_probe_child_options[] = {
+    { "ci", NULL, offsetof(OptProbeChild, ci), AV_OPT_TYPE_INT, { .i64 = 5 }, -10, 10, 0 },
+    { "cf", NULL, offsetof(OptProbeChild, cf), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "child_flags" },
+    { "ca", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "child_flags" },
+    { "cb", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "child_flags" },
+    { NULL },
+};
+
+static const AVClass opt_probe_child_class = {
+    .class_name = "opt-probe-child",
+    .item_name  = av_default_item_name,
+    .option     = opt_probe_child_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
+static const AVOption opt_probe_options[] = {
+    { "i", NULL, offsetof(OptProbe, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "name", NULL, offsetof(OptProbe, name), AV_OPT_TYPE_STRING, { .str = "def" }, 0, 0, 0 },
+    { "ch", NULL, offsetof(OptProbe, ch), AV_OPT_TYPE_CHLAYOUT, { .str = "stereo" }, 0, 0, 0 },
+    { "flag", NULL, offsetof(OptProbe, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "parent_flags" },
+    { "ro", NULL, offsetof(OptProbe, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_READONLY },
+    { "dict", NULL, offsetof(OptProbe, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, 0 },
+    { "b", NULL, offsetof(OptProbe, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, 0 },
+    { "size", NULL, offsetof(OptProbe, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, 0 },
+    { "pa", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "parent_flags" },
+    { "pb", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "parent_flags" },
+    { NULL },
+};
+
+static void *opt_probe_child_next(void *obj, void *prev)
+{
+    OptProbe *p = obj;
+    return prev ? NULL : &p->child;
+}
+
+static const AVClass *opt_probe_child_class_iterate(void **iter)
+{
+    const AVClass *ret = *iter ? NULL : &opt_probe_child_class;
+    *iter = ret ? (void *)1 : NULL;
+    return ret;
+}
+
+static const AVClass opt_probe_class = {
+    .class_name = "opt-probe",
+    .item_name  = av_default_item_name,
+    .option     = opt_probe_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+    .child_next = opt_probe_child_next,
+    .child_class_iterate = opt_probe_child_class_iterate,
+};
+
+static OptProbe new_probe(void)
+{
+    OptProbe p = { &opt_probe_class };
+    p.child.class = &opt_probe_child_class;
+    return p;
+}
+
+static void print_opt_string(const char *value)
+{
+    print_opt_value(value);
+}
+
+static void opt_class_records(void)
+{
+    OptProbe p = new_probe();
+    int ret;
+
+    av_opt_set_defaults(&p);
+    av_opt_set_defaults(&p.child);
+    printf("optclass_def %d ", p.i);
+    print_opt_string(p.name);
+    printf(" ");
+    char chbuf[256];
+    av_channel_layout_describe(&p.ch, chbuf, sizeof(chbuf));
+    print_opt_string(chbuf);
+    printf(" %d ", p.flag);
+    {
+        char *dict = NULL;
+        av_dict_get_string(p.dict, &dict, '=', ':');
+        print_opt_string(dict);
+        av_free(dict);
+    }
+    printf(" %d %dx%d %d %d\n", p.b, p.size[0], p.size[1], p.child.ci,
+           p.child.cf);
+
+    {
+        const AVOption *option = NULL;
+        int count = 0;
+        while ((option = av_opt_next(&p, option))) {
+            printf("optclass_next ");
+            print_opt_value(option->name);
+            printf("\n");
+            count++;
+        }
+        printf("optclass_nextend %d\n", count);
+    }
+
+    {
+        void *target = NULL;
+        const AVOption *option = av_opt_find(&p, "ci", NULL, 0,
+                                             AV_OPT_SEARCH_CHILDREN);
+        printf("optclass_find %d ", option != NULL);
+        print_opt_string(option ? option->name : NULL);
+        option = av_opt_find2(&p, "ci", NULL, 0, AV_OPT_SEARCH_CHILDREN,
+                              &target);
+        printf(" %d %s\n", option != NULL,
+               target == &p.child ? "child" : "other");
+        option = av_opt_find(&p, "ci", NULL, 0, 0);
+        printf("optclass_find_plain %d\n", option != NULL);
+        option = av_opt_find(&p, "ci", NULL, 0,
+                             AV_OPT_SEARCH_CHILDREN | AV_OPT_SEARCH_FAKE_OBJ);
+        printf("optclass_find_fake %d\n", option != NULL);
+
+        void *iter = NULL;
+        const AVClass *child;
+        while ((child = av_opt_child_class_iterate(&opt_probe_class, &iter))) {
+            printf("optclass_childclass ");
+            print_opt_value(child->class_name);
+            printf("\n");
+        }
+    }
+
+    p = new_probe();
+    av_opt_set_defaults(&p);
+    av_opt_set_defaults(&p.child);
+    ret = av_opt_set(&p, "i", "5", 0);
+    {
+        int64_t value = 0;
+        av_opt_get_int(&p, "i", 0, &value);
+        printf("optclass_seti %d %" PRId64 "\n", ret, value);
+    }
+    ret = av_opt_set(&p, "i", "11", 0);
+    printf("optclass_range %d\n", ret);
+    ret = av_opt_set(&p, "ro", "1", 0);
+    printf("optclass_readonly %d\n", ret);
+    ret = av_opt_set(&p, "missing", "1", 0);
+    printf("optclass_missing %d\n", ret);
+
+    ret = av_opt_set(&p, "name", "hello", 0);
+    {
+        uint8_t *value = NULL;
+        av_opt_get(&p, "name", 0, &value);
+        printf("optclass_name %d ", ret);
+        print_opt_value((const char *)value);
+        printf("\n");
+        av_free(value);
+    }
+
+    ret = av_opt_set(&p, "ch", "5.1", 0);
+    {
+        uint8_t *value = NULL;
+        av_opt_get(&p, "ch", 0, &value);
+        printf("optclass_ch %d ", ret);
+        print_opt_value((const char *)value);
+        printf("\n");
+        av_free(value);
+    }
+
+    ret = av_opt_set(&p, "flag", "+pb", 0);
+    printf("optclass_flags %d %d %d\n", ret,
+           av_opt_flag_is_set(&p, "flag", "pa"),
+           av_opt_flag_is_set(&p, "flag", "pb"));
+
+    ret = av_opt_set(&p, "b", "yes", 0);
+    {
+        uint8_t *value = NULL;
+        av_opt_get(&p, "b", 0, &value);
+        printf("optclass_bool %d ", ret);
+        print_opt_value((const char *)value);
+        printf("\n");
+        av_free(value);
+    }
+
+    ret = av_opt_set(&p, "size", "640x480", 0);
+    {
+        uint8_t *value = NULL;
+        av_opt_get(&p, "size", 0, &value);
+        printf("optclass_size %d ", ret);
+        print_opt_value((const char *)value);
+        printf("\n");
+        av_free(value);
+    }
+
+    ret = av_opt_set(&p, "ci", "9", AV_OPT_SEARCH_CHILDREN);
+    {
+        int64_t value = 0;
+        av_opt_get_int(&p, "ci", AV_OPT_SEARCH_CHILDREN, &value);
+        printf("optclass_child %d %" PRId64 "\n", ret, value);
+    }
+
+    av_opt_set_defaults2(&p, AV_OPT_FLAG_ENCODING_PARAM,
+                         AV_OPT_FLAG_ENCODING_PARAM);
+    {
+        int64_t value = 0;
+        av_opt_get_int(&p, "i", 0, &value);
+        printf("optclass_defaults2 %" PRId64 "\n", value);
+    }
+
+    {
+        const AVOption *option = av_opt_find(&p, "i", NULL, 0, 0);
+        printf("optclass_isdefault %d", av_opt_is_set_to_default(&p, option));
+        av_opt_set(&p, "i", "5", 0);
+        printf(" %d\n", av_opt_is_set_to_default(&p, option));
+    }
+
+    {
+        OptProbe src = new_probe();
+        OptProbe dst = new_probe();
+        av_opt_set_defaults(&src);
+        av_opt_set_defaults(&src.child);
+        av_opt_set(&src, "name", "hello", 0);
+        av_opt_set(&src, "ch", "5.1", 0);
+        av_opt_copy(&dst, &src);
+        uint8_t *value = NULL;
+        av_opt_get(&dst, "name", 0, &value);
+        printf("optclass_copy ");
+        print_opt_value((const char *)value);
+        av_free(value);
+        av_opt_get(&dst, "ch", 0, &value);
+        printf(" ");
+        print_opt_value((const char *)value);
+        av_free(value);
+        av_opt_free(&src);
+        av_opt_get(&src, "name", 0, &value);
+        printf(" ");
+        print_opt_value((const char *)value);
+        av_free(value);
+        av_opt_get(&src, "ch", 0, &value);
+        printf(" ");
+        print_opt_value((const char *)value);
+        av_free(value);
+        printf("\n");
+        av_channel_layout_uninit(&dst.ch);
+        av_dict_free(&dst.dict);
+        av_free(dst.name);
+        av_channel_layout_uninit(&src.ch);
+        av_dict_free(&src.dict);
+    }
+
+    {
+        OptProbe q = new_probe();
+        AVDictionary *options = NULL;
+        av_opt_set_defaults(&q);
+        av_dict_set(&options, "i", "4", 0);
+        av_dict_set(&options, "unknown", "x", 0);
+        ret = av_opt_set_dict2(&q, &options, 0);
+        printf("optclass_dict %d %d", ret, av_dict_count(options));
+        const AVDictionaryEntry *entry = NULL;
+        while ((entry = av_dict_iterate(options, entry))) {
+            printf(" ");
+            print_opt_value(entry->key);
+            printf(" ");
+            print_opt_value(entry->value);
+        }
+        printf(" %d\n", q.i);
+        av_dict_free(&options);
+        av_dict_free(&q.dict);
+        av_free(q.name);
+        av_channel_layout_uninit(&q.ch);
+    }
+
+    {
+        OptProbe q = new_probe();
+        static const char *const shorthand[] = { "i", "name", NULL };
+        av_opt_set_defaults(&q);
+        ret = av_opt_set_from_string(&q, "3:hi", shorthand, "=", ":");
+        uint8_t *value = NULL;
+        av_opt_get(&q, "name", 0, &value);
+        printf("optclass_from %d %d ", ret, q.i);
+        print_opt_value((const char *)value);
+        printf("\n");
+        av_free(value);
+        av_dict_free(&q.dict);
+        av_free(q.name);
+        av_channel_layout_uninit(&q.ch);
+    }
+
+    {
+        static const char *const key_cases[] = {
+            " key = value ", "name=hello,i=2", "plain", "name=",
+            "=value", "a b=c", "a\\.b=c", NULL,
+        };
+        for (unsigned i = 0; key_cases[i]; i++) {
+            const char *rest = key_cases[i];
+            char *key = NULL, *value = NULL;
+            ret = av_opt_get_key_value(&rest, "=", ",", 0, &key, &value);
+            printf("optclass_key ");
+            print_opt_value(key);
+            printf(" ");
+            print_opt_value(value);
+            printf(" %d ", ret);
+            print_opt_value(rest);
+            printf("\n");
+            av_free(key);
+            av_free(value);
+        }
+    }
+}
+
 /* av_small_strptime(), av_timegm(), av_parse_time() and av_find_info_tag(). */
 static void parseutils_time_records(void)
 {
@@ -2757,6 +3213,8 @@ int main(void)
     opt_dict_records();
     opt_format_records();
     opt_number_records();
+    channel_layout_records();
+    opt_class_records();
     samplefmt_records();
     pixdesc_records();
 
