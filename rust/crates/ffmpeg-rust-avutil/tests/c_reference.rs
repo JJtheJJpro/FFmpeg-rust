@@ -13,7 +13,7 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, opt,
-    parseutils, pixdesc, rational, samplefmt,
+    parseutils, pixdesc, pixfmt, rational, samplefmt,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -2700,6 +2700,54 @@ fn opt_dictionary_setter_matches_the_compiled_original() {
 }
 
 #[test]
+fn opt_format_setters_match_the_compiled_original() {
+    for fields in cases("optfmt") {
+        let name = hex_field(fields[0]);
+        let input = nullable_field(fields[1]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let (min, max, pixel) = match name.as_slice() {
+            b"pix_fmt" => (-1.0, f64::from(pixfmt::AV_PIX_FMT_NB - 1), true),
+            b"pix_fmt_0" => (0.0, 0.0, true),
+            b"pix_fmt_tight" => (
+                f64::from(pixfmt::AV_PIX_FMT_RGB24),
+                f64::from(pixfmt::AV_PIX_FMT_BGR24),
+                true,
+            ),
+            b"sample_fmt" => (-1.0, f64::from(samplefmt::AV_SAMPLE_FMT_NB - 1), false),
+            b"sample_fmt_0" => (0.0, 0.0, false),
+            b"sample_fmt_tight" => (
+                f64::from(samplefmt::AV_SAMPLE_FMT_U8),
+                f64::from(samplefmt::AV_SAMPLE_FMT_S16),
+                false,
+            ),
+            other => panic!("unknown format option {:?}", String::from_utf8_lossy(other)),
+        };
+        let expected: i32 = fields[if pixel { 3 } else { 4 }].parse().unwrap();
+        let untouched: i32 = fields[if pixel { 4 } else { 3 }].parse().unwrap();
+        assert_eq!(untouched, 777, "{name:?}: only the selected field changes");
+
+        let result = if pixel {
+            opt::set_string_pixel_fmt(input.as_deref(), min, max)
+        } else {
+            opt::set_string_sample_fmt(input.as_deref(), min, max)
+        };
+        match result {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{name:?} {input:?}: return value");
+                assert_eq!(value, expected, "{name:?} {input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{name:?} {input:?}: return value");
+                assert_eq!(
+                    expected, 777,
+                    "{name:?} {input:?}: failure must leave the field"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn samplefmt_matches_the_compiled_original() {
     for fields in cases("sfmtid") {
         let expected: i32 = fields[1].parse().unwrap();
@@ -2826,7 +2874,7 @@ fn pixdesc_matches_the_compiled_original() {
         );
         assert_eq!(
             desc.flags,
-            u64::from(fields[5].parse::<u32>().unwrap()),
+            fields[5].parse::<i32>().unwrap(),
             "flags of {id}"
         );
         for (component, comp) in desc.comp.iter().enumerate() {

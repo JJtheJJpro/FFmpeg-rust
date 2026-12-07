@@ -7,7 +7,7 @@ manifest were measured at: 4,852 tracked C/C++ paths (3,552 `.c`, 6 `.cpp`,
 
 Rebuilt 2026-12-04 to extend the reference with LLS, CPU and flag records, then
 with error-string, rational, timestamp-math, intmath and common.h records, and
-on 2026-12-07 with dictionary-setter, sample-format and pixel-descriptor
+on 2026-12-07 with dictionary, format-setter, sample-format and pixel-descriptor
 records. Each rebuild matched the previous records exactly and appended the new
 families; no ported source or assembly changed.
 
@@ -63,7 +63,7 @@ Only files in the temporary build directory are edited; the source tree is not.
   process-spawn cost of the source check and is unrelated to the Rust tree,
   which the check does not scan (it greps the Git index).
 - `rust/scripts/gen_avutil_reference.sh /tmp/ffbuild`: compiled the reference
-  driver against the produced `libavutil.a` and wrote 3,904 records to
+  driver against the produced `libavutil.a` and wrote 4,138 records to
   `rust/tests/data/avutil-reference.txt`.
 
 ## Differential reference
@@ -91,7 +91,8 @@ root and consecutive SFC64 draws) plus `av_strtod` values and tails, ratio,
 video size/rate and color parsing with the full color-name table, and option
 setters through `av_opt_set()` with real option tables (flags and CPU-cap
 expressions, image size, video rate, color, duration, boolean, string, binary,
-dictionaries and the numeric types), the complete 270-entry pixel-descriptor
+dictionaries, the numeric types and the pixel and sample formats), the complete
+270-entry pixel-descriptor
 catalog with every name and alias lookup and the derived per-format helpers,
 and the sample-format constants, metadata, format strings and buffer sizes. The Rust
 port recomputes every record in
@@ -111,7 +112,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 204 libavutil tests: 147 unit tests, 51 records replayed from
+`cargo test` runs 206 libavutil tests: 148 unit tests, 52 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

@@ -145,7 +145,7 @@ Rust and compared with the hardcoded tables in `libavutil/crc.c`.
 
 - Unit and property tests for pure logic.
 - Differential checks against the original implementation: recorded results
-  from the compiled `libavutil.a` (`tests/c_reference.rs`, 3,904 records today;
+  from the compiled `libavutil.a` (`tests/c_reference.rs`, 4,138 records today;
   `lls` solve output and `av_bessel_i0` are compared as raw `f64` bit patterns,
   and the CPU record only on the CPU it was recorded from), and the retained
   assembly against scalar Rust references (CPUID, `update_lls`, `evaluate_lls`).

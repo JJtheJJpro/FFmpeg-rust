@@ -7,33 +7,29 @@
 //! loss/score functions are not ported yet.
 
 use crate::avstring::{av_match_name, cstr};
-use crate::error::AVERROR_EINVAL;
+use crate::error::{AVERROR_EINVAL, AVERROR_ENOSYS};
 use crate::pixfmt::*;
 
-/// The original's `AVERROR(ENOSYS)`, used when a format has no descriptor.
-/// `error.rs` does not name it yet.
-const AVERROR_ENOSYS: i32 = crate::error::averror(40);
-
 /// `AV_PIX_FMT_FLAG_BE`: the format is big-endian.
-pub const AV_PIX_FMT_FLAG_BE: u64 = 1 << 0;
+pub const AV_PIX_FMT_FLAG_BE: i32 = 1 << 0;
 /// `AV_PIX_FMT_FLAG_PAL`: the format has a palette in data[1].
-pub const AV_PIX_FMT_FLAG_PAL: u64 = 1 << 1;
+pub const AV_PIX_FMT_FLAG_PAL: i32 = 1 << 1;
 /// `AV_PIX_FMT_FLAG_BITSTREAM`: the components are packed in a bitstream.
-pub const AV_PIX_FMT_FLAG_BITSTREAM: u64 = 1 << 2;
+pub const AV_PIX_FMT_FLAG_BITSTREAM: i32 = 1 << 2;
 /// `AV_PIX_FMT_FLAG_HWACCEL`: the format is an opaque hardware format.
-pub const AV_PIX_FMT_FLAG_HWACCEL: u64 = 1 << 3;
+pub const AV_PIX_FMT_FLAG_HWACCEL: i32 = 1 << 3;
 /// `AV_PIX_FMT_FLAG_PLANAR`: the components are stored in separate planes.
-pub const AV_PIX_FMT_FLAG_PLANAR: u64 = 1 << 4;
+pub const AV_PIX_FMT_FLAG_PLANAR: i32 = 1 << 4;
 /// `AV_PIX_FMT_FLAG_RGB`: the format is RGB.
-pub const AV_PIX_FMT_FLAG_RGB: u64 = 1 << 5;
+pub const AV_PIX_FMT_FLAG_RGB: i32 = 1 << 5;
 /// `AV_PIX_FMT_FLAG_ALPHA`: the format has an alpha component.
-pub const AV_PIX_FMT_FLAG_ALPHA: u64 = 1 << 7;
+pub const AV_PIX_FMT_FLAG_ALPHA: i32 = 1 << 7;
 /// `AV_PIX_FMT_FLAG_BAYER`: the format is a Bayer pattern.
-pub const AV_PIX_FMT_FLAG_BAYER: u64 = 1 << 8;
+pub const AV_PIX_FMT_FLAG_BAYER: i32 = 1 << 8;
 /// `AV_PIX_FMT_FLAG_FLOAT`: the components are floating point.
-pub const AV_PIX_FMT_FLAG_FLOAT: u64 = 1 << 9;
+pub const AV_PIX_FMT_FLAG_FLOAT: i32 = 1 << 9;
 /// `AV_PIX_FMT_FLAG_XYZ`: the format is XYZ.
-pub const AV_PIX_FMT_FLAG_XYZ: u64 = 1 << 10;
+pub const AV_PIX_FMT_FLAG_XYZ: i32 = 1 << 10;
 
 /// One component's position inside a pixel (`AVComponentDescriptor`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,13 +84,13 @@ pub struct AVPixFmtDescriptor {
     /// Component positions; unused entries are all zero.
     pub comp: [AVComponentDescriptor; 4],
     /// Combination of `AV_PIX_FMT_FLAG_*` flags.
-    pub flags: u64,
+    pub flags: i32,
     /// Comma-separated alternative names, if any.
     pub alias: Option<&'static str>,
 }
 
 /// The `av_pix_fmt_descriptors` table, in enum order.
-pub static AV_PIX_FMT_DESCRIPTORS: [AVPixFmtDescriptor; AV_PIX_FMT_NB as usize] = [
+static AV_PIX_FMT_DESCRIPTORS: [AVPixFmtDescriptor; AV_PIX_FMT_NB as usize] = [
     // AV_PIX_FMT_YUV420P (0)
     AVPixFmtDescriptor {
         name: "yuv420p",

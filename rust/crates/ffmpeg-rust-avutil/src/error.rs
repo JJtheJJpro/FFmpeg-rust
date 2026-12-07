@@ -129,6 +129,8 @@ pub const AVERROR_ENOMEM: i32 = averror(errno::ENOMEM);
 pub const AVERROR_EINVAL: i32 = averror(errno::EINVAL);
 /// `AVERROR(ERANGE)`: the out-of-range code option values return.
 pub const AVERROR_ERANGE: i32 = averror(errno::ERANGE);
+/// `AVERROR(ENOSYS)`: the unimplemented code the pixel-format helpers return.
+pub const AVERROR_ENOSYS: i32 = averror(errno::ENOSYS);
 
 /// `error_entries` from `libavutil/error.c`, in table order.
 ///

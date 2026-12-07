@@ -2002,6 +2002,8 @@ typedef struct OptScalarTest {
     double d;
     AVRational q;
     AVDictionary *dict;
+    int pix_fmt;
+    int sample_fmt;
 } OptScalarTest;
 
 static const AVOption opt_scalar_options[] = {
@@ -2017,6 +2019,12 @@ static const AVOption opt_scalar_options[] = {
     { "double", NULL, offsetof(OptScalarTest, d), AV_OPT_TYPE_DOUBLE, { .dbl = 1.5 }, -10, 10, 0 },
     { "rational", NULL, offsetof(OptScalarTest, q), AV_OPT_TYPE_RATIONAL, { .dbl = 1.0 / 3.0 }, -100, 100, 0 },
     { "dict", NULL, offsetof(OptScalarTest, dict), AV_OPT_TYPE_DICT, { .str = NULL }, 0, 0, 0 },
+    { "pix_fmt", NULL, offsetof(OptScalarTest, pix_fmt), AV_OPT_TYPE_PIXEL_FMT, { .i64 = AV_PIX_FMT_NONE }, -1, AV_PIX_FMT_NB - 1, 0 },
+    { "pix_fmt_0", NULL, offsetof(OptScalarTest, pix_fmt), AV_OPT_TYPE_PIXEL_FMT, { .i64 = 0 }, 0, 0, 0 },
+    { "pix_fmt_tight", NULL, offsetof(OptScalarTest, pix_fmt), AV_OPT_TYPE_PIXEL_FMT, { .i64 = AV_PIX_FMT_RGB24 }, AV_PIX_FMT_RGB24, AV_PIX_FMT_BGR24, 0 },
+    { "sample_fmt", NULL, offsetof(OptScalarTest, sample_fmt), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = AV_SAMPLE_FMT_NONE }, -1, AV_SAMPLE_FMT_NB - 1, 0 },
+    { "sample_fmt_0", NULL, offsetof(OptScalarTest, sample_fmt), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = 0 }, 0, 0, 0 },
+    { "sample_fmt_tight", NULL, offsetof(OptScalarTest, sample_fmt), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = AV_SAMPLE_FMT_U8 }, AV_SAMPLE_FMT_U8, AV_SAMPLE_FMT_S16, 0 },
     { "num", NULL, offsetof(OptScalarTest, i), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 100, 0, "num" },
     { "one", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "num" },
     { "two", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 2 }, 0, 0, 0, "num" },
@@ -2034,7 +2042,7 @@ static const AVClass opt_scalar_class = {
 static OptScalarTest new_scalar(void)
 {
     OptScalarTest obj = {
-        &opt_scalar_class, 77, NULL, NULL, 0, 888, 888, 888, 888, 1.75f, 2.75, { 3, 4 }, NULL,
+        &opt_scalar_class, 77, NULL, NULL, 0, 888, 888, 888, 888, 1.75f, 2.75, { 3, 4 }, NULL, 777, 777,
     };
     return obj;
 }
@@ -2129,6 +2137,36 @@ static void opt_dict_records(void)
         }
         printf("\n");
         av_dict_free(&obj.dict);
+    }
+}
+
+/* The AV_OPT_TYPE_PIXEL_FMT and AV_OPT_TYPE_SAMPLE_FMT branches of
+ * opt_set_elem(), including names, numeric fallbacks and the bounds handling. */
+static void opt_format_records(void)
+{
+    static const char *const options[] = {
+        "pix_fmt", "pix_fmt_0", "pix_fmt_tight",
+        "sample_fmt", "sample_fmt_0", "sample_fmt_tight",
+    };
+    static const char *const values[] = {
+        NULL, "none", "", "yuv420p", "gray8", "rgb32", "bgr32", "yuv420p10",
+        "yuv420p10le", "bogus", "u8", "s16", "fltp", "dsd",
+        "0", "1", "3", "8", "12", "13", "16", "269", "270", "-1", "+8",
+        " 8", "8 ", "0x10", "010", "08", "0x", "-0", "00",
+        "0x80000000", "1e2", "16.0",
+        "2147483647", "2147483648", "-2147483649",
+    };
+
+    for (unsigned o = 0; o < sizeof(options) / sizeof(*options); o++) {
+        for (unsigned i = 0; i < sizeof(values) / sizeof(*values); i++) {
+            OptScalarTest obj = new_scalar();
+            int ret = av_opt_set(&obj, options[o], values[i], 0);
+            printf("optfmt ");
+            print_opt_value(options[o]);
+            printf(" ");
+            print_opt_value(values[i]);
+            printf(" %d %d %d\n", ret, obj.pix_fmt, obj.sample_fmt);
+        }
     }
 }
 
@@ -2717,6 +2755,7 @@ int main(void)
     opt_bool_records();
     opt_string_records();
     opt_dict_records();
+    opt_format_records();
     opt_number_records();
     samplefmt_records();
     pixdesc_records();

@@ -3,12 +3,12 @@
 //! Rust counterpart of the value setters in `libavutil/opt.c`: the
 //! `AV_OPT_TYPE_FLAGS` branch of `set_string_number()` and
 //! `av_opt_eval_flags()`, the other numeric kinds through
-//! `set_string_number()`, and the string, binary, boolean, image-size,
-//! video-rate, color and duration setters. The duration setter follows
-//! `av_parse_time()` and is therefore Windows-only. The pixel-format,
-//! sample-format and channel-layout setters need the corresponding table and
-//! channel-layout ports; the rest of the option system (the AVClass lookup
-//! tree, defaults, units, dumping and copying) is not ported yet.
+//! `set_string_number()`, and the string, binary, dictionary, boolean,
+//! image-size, video-rate, color, duration, pixel-format and sample-format
+//! setters. The duration setter follows `av_parse_time()` and is therefore
+//! Windows-only. The channel-layout setter needs the channel-layout port; the
+//! rest of the option system (the AVClass lookup tree, defaults, units,
+//! dumping and copying) is not ported yet.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
@@ -28,7 +28,10 @@ use crate::dict::{AVDictionary, av_dict_parse_string};
 use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
 use crate::eval;
 use crate::parseutils;
+use crate::pixdesc;
+use crate::pixfmt;
 use crate::rational::{self, Rational};
+use crate::samplefmt;
 
 /// The `AV_OPT_TYPE_FLAGS` data `av_opt_eval_flags()` needs.
 ///
@@ -522,6 +525,136 @@ pub fn set_string_dict(value: Option<&[u8]>) -> Result<AVDictionary, i32> {
     Ok(dictionary)
 }
 
+/// `strtol(value, &tail, 0)` as the recorded 32-bit-`long` target implements
+/// it, returning the value and the unconsumed suffix.
+///
+/// A string with no digits reports the whole input as the suffix, as C's
+/// `endptr` does; overflow clamps to `LONG_MIN`/`LONG_MAX`.
+fn parse_strtol_base0(input: &[u8]) -> (i32, &[u8]) {
+    let mut index = skip_isspace(input, 0);
+    let negative = input.get(index) == Some(&b'-');
+    if matches!(input.get(index), Some(b'+' | b'-')) {
+        index += 1;
+    }
+
+    let (base, mut cursor) = if input.get(index) == Some(&b'0') {
+        if matches!(input.get(index + 1), Some(b'x' | b'X'))
+            && input.get(index + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            (16, index + 2)
+        } else {
+            (8, index)
+        }
+    } else {
+        (10, index)
+    };
+    let digits = cursor;
+
+    let mut magnitude = 0u64;
+    while let Some(byte) = input.get(cursor) {
+        let digit = match byte {
+            b'0'..=b'9' => u32::from(byte - b'0'),
+            b'a'..=b'f' => u32::from(byte - b'a') + 10,
+            b'A'..=b'F' => u32::from(byte - b'A') + 10,
+            _ => break,
+        };
+        if digit >= base {
+            break;
+        }
+        magnitude = magnitude
+            .saturating_mul(u64::from(base))
+            .saturating_add(u64::from(digit));
+        cursor += 1;
+    }
+    if cursor == digits {
+        return (0, input);
+    }
+
+    let number = if negative {
+        if magnitude >= 1 << 31 {
+            i32::MIN
+        } else {
+            -(magnitude as i32)
+        }
+    } else if magnitude > i32::MAX as u64 {
+        i32::MAX
+    } else {
+        magnitude as i32
+    };
+    (number, &input[cursor..])
+}
+
+/// `set_string_fmt()`: resolve a pixel or sample format name, alias or number
+/// and check it against the option's bounds.
+///
+/// Null and `none` select `-1`; an unrecognized format falls back to
+/// `strtol(value, &tail, 0)`, so an empty value becomes format 0. The bounds
+/// are clamped to `-1..format_count - 1`, and an option with `min == max == 0`
+/// accepts the whole range for compatibility with old callers.
+fn set_string_fmt(
+    value: Option<&[u8]>,
+    min: f64,
+    max: f64,
+    format_count: i32,
+    get_fmt: fn(&[u8]) -> i32,
+) -> Result<i32, i32> {
+    let format = match value {
+        None => -1,
+        Some(value) => {
+            let value = cstr(value);
+            if value == b"none" {
+                -1
+            } else {
+                let format = get_fmt(value);
+                if format != -1 {
+                    format
+                } else {
+                    let (number, tail) = parse_strtol_base0(value);
+                    if !tail.is_empty() || !(0..format_count).contains(&number) {
+                        return Err(AVERROR_EINVAL);
+                    }
+                    number
+                }
+            }
+        }
+    };
+
+    let mut min = min.max(-1.0) as i32;
+    let mut max = max.min(f64::from(format_count - 1)) as i32;
+    if min == 0 && max == 0 {
+        min = -1;
+        max = format_count - 1;
+    }
+    if format < min || format > max {
+        return Err(AVERROR_ERANGE);
+    }
+    Ok(format)
+}
+
+/// The `AV_OPT_TYPE_PIXEL_FMT` branch of `opt_set_elem()`: resolve a pixel
+/// format by name, alias or number and return it.
+pub fn set_string_pixel_fmt(value: Option<&[u8]>, min: f64, max: f64) -> Result<i32, i32> {
+    set_string_fmt(
+        value,
+        min,
+        max,
+        pixfmt::AV_PIX_FMT_NB,
+        pixdesc::av_get_pix_fmt,
+    )
+}
+
+/// The `AV_OPT_TYPE_SAMPLE_FMT` branch of `opt_set_elem()`: resolve a sample
+/// format by name or number and return it.
+pub fn set_string_sample_fmt(value: Option<&[u8]>, min: f64, max: f64) -> Result<i32, i32> {
+    set_string_fmt(
+        value,
+        min,
+        max,
+        samplefmt::AV_SAMPLE_FMT_NB,
+        samplefmt::av_get_sample_fmt,
+    )
+}
+
 /// One hexadecimal digit, as `hexchar2int()`.
 fn hex_digit(byte: u8) -> Option<u8> {
     match byte {
@@ -720,6 +853,57 @@ mod tests {
         assert_eq!(set_string_dict(Some(b"a=1:b")).unwrap_err(), AVERROR_EINVAL);
         assert_eq!(set_string_dict(Some(b"a")).unwrap_err(), AVERROR_EINVAL);
         assert_eq!(set_string_dict(Some(b":a=1")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn format_setters_use_names_numbers_and_bounds() {
+        assert_eq!(set_string_pixel_fmt(Some(b"yuv420p"), -1.0, 269.0), Ok(0));
+        assert_eq!(set_string_pixel_fmt(Some(b"rgb32"), -1.0, 269.0), Ok(28));
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"yuv420p10"), -1.0, 269.0),
+            Ok(62)
+        );
+        assert_eq!(set_string_pixel_fmt(Some(b"none"), -1.0, 269.0), Ok(-1));
+        assert_eq!(set_string_pixel_fmt(None, -1.0, 269.0), Ok(-1));
+        assert_eq!(set_string_pixel_fmt(Some(b""), -1.0, 269.0), Ok(0));
+        assert_eq!(set_string_pixel_fmt(Some(b"0x10"), -1.0, 269.0), Ok(16));
+        assert_eq!(set_string_pixel_fmt(Some(b"010"), -1.0, 269.0), Ok(8));
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"270"), -1.0, 269.0),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"-1"), -1.0, 269.0),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"8 "), -1.0, 269.0),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"yuv420p"), 2.0, 3.0),
+            Err(AVERROR_ERANGE)
+        );
+        assert_eq!(
+            set_string_pixel_fmt(Some(b"none"), 2.0, 3.0),
+            Err(AVERROR_ERANGE)
+        );
+        // min == max == 0 is widened to the full format range.
+        assert_eq!(set_string_pixel_fmt(Some(b"none"), 0.0, 0.0), Ok(-1));
+        assert_eq!(set_string_pixel_fmt(Some(b"269"), 0.0, 0.0), Ok(269));
+
+        assert_eq!(set_string_sample_fmt(Some(b"fltp"), -1.0, 12.0), Ok(8));
+        assert_eq!(set_string_sample_fmt(Some(b"dsd"), -1.0, 12.0), Ok(12));
+        assert_eq!(set_string_sample_fmt(Some(b"none"), -1.0, 12.0), Ok(-1));
+        assert_eq!(
+            set_string_sample_fmt(Some(b"13"), -1.0, 12.0),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            set_string_sample_fmt(Some(b"u8"), 1.0, 12.0),
+            Err(AVERROR_ERANGE)
+        );
+        assert_eq!(set_string_sample_fmt(Some(b"12"), 0.0, 0.0), Ok(12));
     }
 
     #[test]
