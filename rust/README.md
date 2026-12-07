@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt` | Ported, 158 unit tests and 55 compiled-C reference tests passing, 35 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt` | Ported, 159 unit tests and 56 compiled-C reference tests passing, 35 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 4,721 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 4,742 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |

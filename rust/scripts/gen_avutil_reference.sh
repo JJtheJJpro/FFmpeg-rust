@@ -32,6 +32,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include <inttypes.h>
 #include <limits.h>
 #include <stddef.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -2403,16 +2404,16 @@ static const AVClass opt_probe_child_class = {
 };
 
 static const AVOption opt_probe_options[] = {
-    { "i", NULL, offsetof(OptProbe, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
-    { "name", NULL, offsetof(OptProbe, name), AV_OPT_TYPE_STRING, { .str = "def" }, 0, 0, 0 },
-    { "ch", NULL, offsetof(OptProbe, ch), AV_OPT_TYPE_CHLAYOUT, { .str = "stereo" }, 0, 0, 0 },
-    { "flag", NULL, offsetof(OptProbe, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "parent_flags" },
-    { "ro", NULL, offsetof(OptProbe, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_READONLY },
-    { "dict", NULL, offsetof(OptProbe, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, 0 },
-    { "b", NULL, offsetof(OptProbe, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, 0 },
-    { "size", NULL, offsetof(OptProbe, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, 0 },
-    { "pa", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "parent_flags" },
-    { "pb", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "parent_flags" },
+    { "i", "int", offsetof(OptProbe, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "name", "string", offsetof(OptProbe, name), AV_OPT_TYPE_STRING, { .str = "def" }, 0, 0, 0 },
+    { "ch", "channel layout", offsetof(OptProbe, ch), AV_OPT_TYPE_CHLAYOUT, { .str = "stereo" }, 0, 0, 0 },
+    { "flag", "flags", offsetof(OptProbe, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "parent_flags" },
+    { "ro", "read only", offsetof(OptProbe, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_READONLY },
+    { "dict", "dictionary", offsetof(OptProbe, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, 0 },
+    { "b", "bool", offsetof(OptProbe, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, 0 },
+    { "size", "image size", offsetof(OptProbe, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, 0 },
+    { "pa", "parent flag a", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "parent_flags" },
+    { "pb", "parent flag b", 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "parent_flags" },
     { NULL },
 };
 
@@ -2712,25 +2713,25 @@ typedef struct OptTyped {
 } OptTyped;
 
 static const AVOption opt_typed_options[] = {
-    { "i", NULL, offsetof(OptTyped, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, 0 },
-    { "u", NULL, offsetof(OptTyped, u), AV_OPT_TYPE_UINT, { .i64 = 3 }, 0, 20, 0 },
-    { "i64", NULL, offsetof(OptTyped, i64), AV_OPT_TYPE_INT64, { .i64 = 5 }, -100, 100, 0 },
-    { "u64", NULL, offsetof(OptTyped, u64), AV_OPT_TYPE_UINT64, { .i64 = 4 }, 0, 100, 0 },
-    { "f", NULL, offsetof(OptTyped, f), AV_OPT_TYPE_FLOAT, { .dbl = 1.5 }, -10, 10, 0 },
-    { "d", NULL, offsetof(OptTyped, d), AV_OPT_TYPE_DOUBLE, { .dbl = 2.5 }, -10, 10, 0 },
-    { "q", NULL, offsetof(OptTyped, q), AV_OPT_TYPE_RATIONAL, { .dbl = 0.5 }, -10, 10, 0 },
-    { "flag", NULL, offsetof(OptTyped, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "typed_flags" },
-    { "fa", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "typed_flags" },
-    { "fb", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "typed_flags" },
-    { "b", NULL, offsetof(OptTyped, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, 0 },
-    { "dur", NULL, offsetof(OptTyped, dur), AV_OPT_TYPE_DURATION, { .i64 = 500000 }, 0, 10000000, 0 },
-    { "pix", NULL, offsetof(OptTyped, pix), AV_OPT_TYPE_PIXEL_FMT, { .i64 = 0 }, -1, 300, 0 },
-    { "smp", NULL, offsetof(OptTyped, smp), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = 1 }, -1, 20, 0 },
-    { "vr", NULL, offsetof(OptTyped, vr), AV_OPT_TYPE_VIDEO_RATE, { .str = "25" }, 0, 1000, 0 },
-    { "size", NULL, offsetof(OptTyped, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, 0 },
-    { "bin", NULL, offsetof(OptTyped, bin), AV_OPT_TYPE_BINARY, { .str = NULL }, 0, 0, 0 },
-    { "dict", NULL, offsetof(OptTyped, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, 0 },
-    { "ro", NULL, offsetof(OptTyped, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_READONLY },
+    { "i", "int", offsetof(OptTyped, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "u", "unsigned int", offsetof(OptTyped, u), AV_OPT_TYPE_UINT, { .i64 = 3 }, 0, 20, AV_OPT_FLAG_ENCODING_PARAM },
+    { "i64", "int64", offsetof(OptTyped, i64), AV_OPT_TYPE_INT64, { .i64 = 5 }, -100, 100, AV_OPT_FLAG_ENCODING_PARAM },
+    { "u64", "uint64", offsetof(OptTyped, u64), AV_OPT_TYPE_UINT64, { .i64 = 4 }, 0, 100, AV_OPT_FLAG_ENCODING_PARAM },
+    { "f", "float", offsetof(OptTyped, f), AV_OPT_TYPE_FLOAT, { .dbl = 1.5 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "d", "double", offsetof(OptTyped, d), AV_OPT_TYPE_DOUBLE, { .dbl = 2.5 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "q", "rational", offsetof(OptTyped, q), AV_OPT_TYPE_RATIONAL, { .dbl = 0.5 }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "flag", "flags", offsetof(OptTyped, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, AV_OPT_FLAG_ENCODING_PARAM, "typed_flags" },
+    { "fa", "flag a", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM, "typed_flags" },
+    { "fb", "flag b", 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM, "typed_flags" },
+    { "b", "bool", offsetof(OptTyped, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, AV_OPT_FLAG_ENCODING_PARAM },
+    { "dur", "duration", offsetof(OptTyped, dur), AV_OPT_TYPE_DURATION, { .i64 = 500000 }, 0, 10000000, AV_OPT_FLAG_ENCODING_PARAM },
+    { "pix", "pixel format", offsetof(OptTyped, pix), AV_OPT_TYPE_PIXEL_FMT, { .i64 = 0 }, -1, 300, AV_OPT_FLAG_ENCODING_PARAM },
+    { "smp", "sample format", offsetof(OptTyped, smp), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = 1 }, -1, 20, AV_OPT_FLAG_ENCODING_PARAM },
+    { "vr", "video rate", offsetof(OptTyped, vr), AV_OPT_TYPE_VIDEO_RATE, { .str = "25" }, 0, 1000, AV_OPT_FLAG_ENCODING_PARAM },
+    { "size", "image size", offsetof(OptTyped, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "bin", "binary", offsetof(OptTyped, bin), AV_OPT_TYPE_BINARY, { .str = NULL }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "dict", "dictionary", offsetof(OptTyped, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "ro", "read only", offsetof(OptTyped, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_ENCODING_PARAM | AV_OPT_FLAG_READONLY },
     { NULL },
 };
 
@@ -3030,6 +3031,128 @@ static void opt_typed_records(void)
         av_dict_free(&dictionary);
         av_opt_free(&t);
     }
+}
+
+/* libavutil/opt.c: av_opt_show2() and av_opt_serialize(). */
+static char opt_show2_log[65536];
+static size_t opt_show2_len;
+
+static void opt_show2_log_callback(void *avcl, int level, const char *fmt, va_list vl)
+{
+    int written;
+
+    if ((level & 0xff) != AV_LOG_INFO)
+        return;
+    written = vsnprintf(opt_show2_log + opt_show2_len,
+                        sizeof(opt_show2_log) - opt_show2_len, fmt, vl);
+    if (written > 0)
+        opt_show2_len += FFMIN((size_t)written,
+                               sizeof(opt_show2_log) - opt_show2_len - 1);
+}
+
+static void opt_show2_record(void *obj, int req_flags, int rej_flags)
+{
+    int ret;
+
+    opt_show2_len = 0;
+    opt_show2_log[0] = 0;
+    av_log_set_callback(opt_show2_log_callback);
+    ret = av_opt_show2(obj, NULL, req_flags, rej_flags);
+    av_log_set_callback(av_log_default_callback);
+
+    printf("optshow2 %d %d %d ", req_flags, rej_flags, ret);
+    print_opt_value(opt_show2_log);
+    printf("\n");
+}
+
+static void opt_serialize_record(const char *record, void *obj, int opt_flags,
+                                 int flags, int key_val_sep, int pairs_sep)
+{
+    char *buffer = NULL;
+    int ret = av_opt_serialize(obj, opt_flags, flags, &buffer,
+                               (char)key_val_sep, (char)pairs_sep);
+
+    printf("%s %d %d %d %d %d ", record, opt_flags, flags,
+           key_val_sep, pairs_sep, ret);
+    print_opt_value(ret >= 0 ? buffer : NULL);
+    printf("\n");
+    av_free(buffer);
+}
+
+static void opt_show_serialize_records(void)
+{
+    OptTyped t = new_typed();
+    OptProbe p;
+
+    opt_show2_record(&t, AV_OPT_FLAG_ENCODING_PARAM, 0);
+    opt_show2_record(&t, AV_OPT_FLAG_ENCODING_PARAM, AV_OPT_FLAG_READONLY);
+    opt_show2_record(&t, AV_OPT_FLAG_ENCODING_PARAM | AV_OPT_FLAG_READONLY, 0);
+
+    p = new_probe();
+    av_opt_set_defaults(&p);
+    av_opt_set_defaults(&p.child);
+    opt_show2_record(&p, AV_OPT_FLAG_ENCODING_PARAM, 0);
+    opt_show2_record(&p, 0, 0);
+    av_opt_free(&t);
+
+    t = new_typed();
+    opt_serialize_record("optserialize", &t, 0, 0, '=', ':');
+    opt_serialize_record("optserialize", &t, AV_OPT_FLAG_ENCODING_PARAM,
+                         AV_OPT_SERIALIZE_SKIP_DEFAULTS, '=', ':');
+    av_opt_free(&t);
+
+    t = new_typed();
+    av_opt_set_int(&t, "i", 4, 0);
+    av_opt_set_int(&t, "flag", 5, 0);
+    av_opt_set_int(&t, "b", 1, 0);
+    av_opt_set_int(&t, "dur", 1234, 0);
+    av_opt_set_pixel_fmt(&t, "pix", 2, 0);
+    av_opt_set_sample_fmt(&t, "smp", 3, 0);
+    av_opt_set_q(&t, "vr", (AVRational){30000, 1001}, 0);
+    av_opt_set_image_size(&t, "size", 640, 480, 0);
+    {
+        const uint8_t bin[] = { 0x00, 0xff, 0x10 };
+        av_opt_set_bin(&t, "bin", bin, sizeof(bin), 0);
+    }
+    {
+        AVDictionary *dictionary = NULL;
+        av_dict_set(&dictionary, "x", "3", 0);
+        av_dict_set(&dictionary, "y", "4", 0);
+        av_opt_set_dict_val(&t, "dict", dictionary, 0);
+        av_dict_free(&dictionary);
+    }
+    opt_serialize_record("optserialize", &t, 0, 0, '=', ':');
+    opt_serialize_record("optserialize", &t, AV_OPT_FLAG_ENCODING_PARAM,
+                         AV_OPT_SERIALIZE_SKIP_DEFAULTS, '=', ':');
+    opt_serialize_record("optserialize", &t, AV_OPT_FLAG_READONLY, 0, '=', ':');
+    opt_serialize_record("optserialize", &t, AV_OPT_FLAG_READONLY,
+                         AV_OPT_SERIALIZE_OPT_FLAGS_EXACT, '=', ':');
+    opt_serialize_record("optserialize", &t, AV_OPT_FLAG_ENCODING_PARAM,
+                         AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE, '=', ':');
+    opt_serialize_record("optserialize", &t, 0,
+                         AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE, '=', ':');
+    opt_serialize_record("optserialize", &t, 0, 0, 0, ':');
+    opt_serialize_record("optserialize", &t, 0, 0, '=', '=');
+    opt_serialize_record("optserialize", &t, 0, 0, '\\', ':');
+    opt_serialize_record("optserialize", &t, 0, 0, '=', '\\');
+    av_opt_free(&t);
+
+    p = new_probe();
+    av_opt_set_defaults(&p);
+    av_opt_set_defaults(&p.child);
+    av_opt_set(&p, "name", "x=y:z\\w", 0);
+    av_opt_set_int(&p.child, "ci", 9, 0);
+    opt_serialize_record("optserialize", &p, 0,
+                         AV_OPT_SERIALIZE_SEARCH_CHILDREN, '=', ':');
+    opt_serialize_record("optserialize", &p, 0,
+                         AV_OPT_SERIALIZE_SEARCH_CHILDREN |
+                         AV_OPT_SERIALIZE_SKIP_DEFAULTS, '=', ':');
+    av_opt_set_int(&p, "i", 3, 0);
+    opt_serialize_record("optserialize", &p, AV_OPT_FLAG_ENCODING_PARAM, 0, '=', ':');
+    opt_serialize_record("optserialize", &p, AV_OPT_FLAG_ENCODING_PARAM,
+                         AV_OPT_SERIALIZE_OPT_FLAGS_EXACT, '=', ':');
+    av_opt_free(&p);
+    av_opt_free(&p.child);
 }
 
 /* av_small_strptime(), av_timegm(), av_parse_time() and av_find_info_tag(). */
@@ -3561,6 +3684,7 @@ int main(void)
     channel_layout_records();
     opt_class_records();
     opt_typed_records();
+    opt_show_serialize_records();
     samplefmt_records();
     pixdesc_records();
 

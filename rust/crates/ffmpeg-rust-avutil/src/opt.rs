@@ -4,9 +4,13 @@
 //! `set_string_number()` and `av_opt_eval_flags()`, the other numeric kinds
 //! through `set_string_number()`, the string, binary, dictionary, boolean,
 //! image-size, video-rate, color, duration, pixel-format, sample-format and
-//! channel-layout setters, and the safe `AVClass`/`AVOption` tables with
-//! lookup, children, defaults, set/get, copying, flag checks and dictionaries.
-//! The duration setter follows `av_parse_time()` and is therefore Windows-only.
+//! channel-layout setters, the typed `av_opt_set_*`/`av_opt_get_*` helpers, and
+//! the safe `AVClass`/`AVOption` tables with lookup, children, defaults,
+//! set/get, copying, flag checks, dictionaries, `av_opt_show2` and
+//! `av_opt_serialize`. The duration setter follows `av_parse_time()` and is
+//! therefore Windows-only. `av_opt_show2` returns its listing instead of
+//! logging it, and covers the default range query; per-class `query_ranges`
+//! callbacks are not modeled.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
@@ -21,7 +25,11 @@
 
 use core::ffi::c_uint;
 
-use crate::avstring::{av_match_name, cstr};
+use crate::avstring::{AV_ESCAPE_MODE_BACKSLASH, av_match_name, cstr};
+use crate::bprint::{
+    AV_BPRINT_SIZE_UNLIMITED, AVBPrint, av_bprint_append_data, av_bprint_escape,
+    av_bprint_finalize, av_bprint_init,
+};
 use crate::channel_layout::AVChannelLayout;
 use crate::dict::{AV_DICT_MULTIKEY, AVDictionary, av_dict_parse_string};
 use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
@@ -804,6 +812,15 @@ pub const AV_OPT_FLAG_DEPRECATED: i32 = 1 << 17;
 pub const AV_OPT_FLAG_CHILD_CONSTS: i32 = 1 << 18;
 /// `AV_OPT_FLAG_IMPLICIT_KEY` (an `av_opt_get_key_value()` flag).
 pub const AV_OPT_FLAG_IMPLICIT_KEY: u32 = 1;
+
+/// `AV_OPT_SERIALIZE_SKIP_DEFAULTS`.
+pub const AV_OPT_SERIALIZE_SKIP_DEFAULTS: i32 = 0x0000_0001;
+/// `AV_OPT_SERIALIZE_OPT_FLAGS_EXACT`.
+pub const AV_OPT_SERIALIZE_OPT_FLAGS_EXACT: i32 = 0x0000_0002;
+/// `AV_OPT_SERIALIZE_SEARCH_CHILDREN`.
+pub const AV_OPT_SERIALIZE_SEARCH_CHILDREN: i32 = 0x0000_0004;
+/// `AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE`.
+pub const AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE: i32 = 0x0000_0008;
 
 /// `enum AVOptionType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1889,6 +1906,425 @@ impl OptObject {
         }
         Ok(count)
     }
+
+    /// `av_opt_show2()`: the option listing, returned as text instead of being
+    /// written through `av_log()`.
+    ///
+    /// Ranges come from the default `av_opt_query_ranges()` implementation;
+    /// the port has no per-class `query_ranges` callback.
+    #[must_use]
+    pub fn show2(&self, req_flags: i32, rej_flags: i32) -> Vec<u8> {
+        let mut output = format!("{} AVOptions:\n", self.class.class_name).into_bytes();
+        self.show_options(None, req_flags, rej_flags, None, &mut output);
+        output
+    }
+
+    fn show_options(
+        &self,
+        unit: Option<&str>,
+        req_flags: i32,
+        rej_flags: i32,
+        parent: Option<OptionType>,
+        output: &mut Vec<u8>,
+    ) {
+        for option in self.class.options {
+            if option.flags & req_flags == 0 || option.flags & rej_flags != 0 {
+                continue;
+            }
+            match unit {
+                None if option.kind == OptionType::Const => continue,
+                Some(unit) if option.kind != OptionType::Const || option.unit != Some(unit) => {
+                    continue;
+                }
+                _ => {}
+            }
+
+            if unit.is_some() {
+                output.extend_from_slice(format!("     {:<15} ", option.name).as_bytes());
+            } else {
+                let marker = if option.flags & AV_OPT_FLAG_FILTERING_PARAM != 0 {
+                    ' '
+                } else {
+                    '-'
+                };
+                output.extend_from_slice(format!("  {marker}{:<17} ", option.name).as_bytes());
+            }
+
+            if option.kind == OptionType::Const
+                && matches!(parent, Some(OptionType::Int | OptionType::Int64))
+            {
+                output.extend_from_slice(format!("{:<12} ", default_i64(option)).as_bytes());
+            } else if let Some(description) = option_type_description(option.kind) {
+                output.extend_from_slice(format!("{description:<12} ").as_bytes());
+            } else {
+                output.extend_from_slice(format!("{:<12} ", "").as_bytes());
+            }
+
+            for (flag, letter) in [
+                (AV_OPT_FLAG_ENCODING_PARAM, b'E'),
+                (AV_OPT_FLAG_DECODING_PARAM, b'D'),
+                (AV_OPT_FLAG_FILTERING_PARAM, b'F'),
+                (AV_OPT_FLAG_VIDEO_PARAM, b'V'),
+                (AV_OPT_FLAG_AUDIO_PARAM, b'A'),
+                (AV_OPT_FLAG_SUBTITLE_PARAM, b'S'),
+                (AV_OPT_FLAG_EXPORT, b'X'),
+                (AV_OPT_FLAG_READONLY, b'R'),
+                (AV_OPT_FLAG_BSF_PARAM, b'B'),
+                (AV_OPT_FLAG_RUNTIME_PARAM, b'T'),
+                (AV_OPT_FLAG_DEPRECATED, b'P'),
+            ] {
+                output.push(if option.flags & flag != 0 {
+                    letter
+                } else {
+                    b'.'
+                });
+            }
+            if !option.help.is_empty() {
+                output.push(b' ');
+                output.extend_from_slice(option.help.as_bytes());
+            }
+
+            if matches!(
+                option.kind,
+                OptionType::Int
+                    | OptionType::UInt
+                    | OptionType::Int64
+                    | OptionType::UInt64
+                    | OptionType::Double
+                    | OptionType::Float
+                    | OptionType::Rational
+            ) {
+                output.extend_from_slice(
+                    format!(
+                        " (from {} to {})",
+                        log_value(option.min),
+                        log_value(option.max)
+                    )
+                    .as_bytes(),
+                );
+            }
+
+            self.log_option_default(option, output);
+            output.push(b'\n');
+            if option.kind != OptionType::Const && option.unit.is_some() {
+                self.show_options(option.unit, req_flags, rej_flags, Some(option.kind), output);
+            }
+        }
+    }
+
+    fn log_option_default(&self, option: &AVOption, output: &mut Vec<u8>) {
+        if matches!(option.kind, OptionType::Const | OptionType::Binary) {
+            return;
+        }
+        if matches!(
+            option.kind,
+            OptionType::Color
+                | OptionType::ImageSize
+                | OptionType::String
+                | OptionType::Dict
+                | OptionType::ChLayout
+                | OptionType::VideoRate
+        ) && default_bytes(option).is_none()
+        {
+            return;
+        }
+
+        output.extend_from_slice(b" (default ");
+        match option.kind {
+            OptionType::Bool => output.extend_from_slice(get_bool_name(default_i64(option))),
+            OptionType::Flags => {
+                if let Some(flags) = self.flags_string(option.unit, default_i64(option)) {
+                    output.extend_from_slice(flags.as_bytes());
+                } else {
+                    output
+                        .extend_from_slice(format!("{:X}", default_i64(option) as u64).as_bytes());
+                }
+            }
+            OptionType::Duration => output.extend_from_slice(&format_duration(default_i64(option))),
+            OptionType::UInt | OptionType::Int | OptionType::UInt64 | OptionType::Int64 => {
+                if let Some(name) = self.const_name(option.unit, default_i64(option)) {
+                    output.extend_from_slice(name.as_bytes());
+                } else {
+                    output.extend_from_slice(log_int_value(default_i64(option)).as_bytes());
+                }
+            }
+            OptionType::Double | OptionType::Float => {
+                output.extend_from_slice(log_value(default_f64(option)).as_bytes());
+            }
+            OptionType::Rational => {
+                let value = rational::d2q(default_f64(option), i32::MAX);
+                output.extend_from_slice(format!("{}/{}", value.num, value.den).as_bytes());
+            }
+            OptionType::PixelFmt => output.extend_from_slice(
+                pixdesc::av_get_pix_fmt_name(default_i64(option) as i32)
+                    .map_or(b"none", str::as_bytes),
+            ),
+            OptionType::SampleFmt => output.extend_from_slice(
+                samplefmt::av_get_sample_fmt_name(default_i64(option) as i32)
+                    .map_or(b"none", str::as_bytes),
+            ),
+            OptionType::Color
+            | OptionType::ImageSize
+            | OptionType::String
+            | OptionType::Dict
+            | OptionType::VideoRate
+            | OptionType::ChLayout => {
+                output.push(b'"');
+                output.extend_from_slice(cstr(default_bytes(option).unwrap_or_default()));
+                output.push(b'"');
+            }
+            OptionType::Const | OptionType::Binary => {}
+        }
+        output.push(b')');
+    }
+
+    fn flags_string(&self, unit: Option<&str>, value: i64) -> Option<String> {
+        let unit = unit?;
+        let mut flags = String::new();
+        for option in self.class.options {
+            if option.kind == OptionType::Const
+                && option.unit == Some(unit)
+                && default_i64(option) & value != 0
+            {
+                if !flags.is_empty() {
+                    flags.push('+');
+                }
+                flags.push_str(option.name);
+            }
+        }
+        (!flags.is_empty()).then_some(flags)
+    }
+
+    fn const_name(&self, unit: Option<&str>, value: i64) -> Option<&'static str> {
+        let unit = unit?;
+        self.class
+            .options
+            .iter()
+            .find(|option| {
+                option.kind == OptionType::Const
+                    && option.unit == Some(unit)
+                    && default_i64(option) == value
+            })
+            .map(|option| option.name)
+    }
+
+    /// `av_opt_serialize()`: option values escaped with the requested
+    /// separators, or `AVERROR(EINVAL)` for invalid ones.
+    pub fn serialize(
+        &self,
+        opt_flags: i32,
+        flags: i32,
+        key_val_sep: u8,
+        pairs_sep: u8,
+    ) -> Result<Vec<u8>, i32> {
+        if pairs_sep == 0
+            || key_val_sep == 0
+            || pairs_sep == key_val_sep
+            || pairs_sep == b'\\'
+            || key_val_sep == b'\\'
+        {
+            return Err(AVERROR_EINVAL);
+        }
+
+        let mut output = av_bprint_init(64, AV_BPRINT_SIZE_UNLIMITED);
+        let mut count = 0;
+        self.serialize_options(
+            opt_flags,
+            flags,
+            key_val_sep,
+            pairs_sep,
+            &mut count,
+            &mut output,
+        )?;
+        Ok(av_bprint_finalize(&mut output))
+    }
+
+    fn serialize_options(
+        &self,
+        opt_flags: i32,
+        flags: i32,
+        key_val_sep: u8,
+        pairs_sep: u8,
+        count: &mut usize,
+        output: &mut AVBPrint,
+    ) -> Result<(), i32> {
+        if flags & AV_OPT_SERIALIZE_SEARCH_CHILDREN != 0 {
+            for child in &self.children {
+                child.serialize_options(opt_flags, flags, key_val_sep, pairs_sep, count, output)?;
+            }
+        }
+
+        for option in self.class.options {
+            if option.kind == OptionType::Const {
+                continue;
+            }
+            if flags & AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE != 0 {
+                if flags & AV_OPT_SERIALIZE_OPT_FLAGS_EXACT != 0 {
+                    if option.flags == opt_flags {
+                        continue;
+                    }
+                } else if option.flags & opt_flags == opt_flags {
+                    continue;
+                }
+            } else if (flags & AV_OPT_SERIALIZE_OPT_FLAGS_EXACT != 0 && option.flags != opt_flags)
+                || option.flags & opt_flags != opt_flags
+            {
+                continue;
+            }
+            if flags & AV_OPT_SERIALIZE_SKIP_DEFAULTS != 0
+                && matches!(self.is_set_to_default(option), Ok(true))
+            {
+                continue;
+            }
+
+            let Some(value) = self.get(option.name.as_bytes(), 0)? else {
+                continue;
+            };
+            if *count > 0 {
+                av_bprint_append_data(output, &[pairs_sep]);
+            }
+            *count += 1;
+            av_bprint_escape(
+                output,
+                option.name.as_bytes(),
+                Some(&[pairs_sep, key_val_sep, 0]),
+                AV_ESCAPE_MODE_BACKSLASH,
+                0,
+            );
+            av_bprint_append_data(output, &[key_val_sep]);
+            av_bprint_escape(
+                output,
+                &value,
+                Some(&[pairs_sep, key_val_sep, 0]),
+                AV_ESCAPE_MODE_BACKSLASH,
+                0,
+            );
+        }
+        Ok(())
+    }
+}
+
+fn option_type_description(kind: OptionType) -> Option<&'static str> {
+    Some(match kind {
+        OptionType::Flags => "<flags>",
+        OptionType::Int => "<int>",
+        OptionType::Int64 => "<int64>",
+        OptionType::UInt => "<unsigned>",
+        OptionType::UInt64 => "<uint64>",
+        OptionType::Double => "<double>",
+        OptionType::Float => "<float>",
+        OptionType::String => "<string>",
+        OptionType::Rational => "<rational>",
+        OptionType::Binary => "<binary>",
+        OptionType::Dict => "<dictionary>",
+        OptionType::ImageSize => "<image_size>",
+        OptionType::VideoRate => "<video_rate>",
+        OptionType::PixelFmt => "<pix_fmt>",
+        OptionType::SampleFmt => "<sample_fmt>",
+        OptionType::Duration => "<duration>",
+        OptionType::Color => "<color>",
+        OptionType::ChLayout => "<channel_layout>",
+        OptionType::Bool => "<boolean>",
+        OptionType::Const => return None,
+    })
+}
+
+fn get_bool_name(value: i64) -> &'static [u8] {
+    if value < 0 {
+        b"auto"
+    } else if value != 0 {
+        b"true"
+    } else {
+        b"false"
+    }
+}
+
+fn log_int_value(value: i64) -> String {
+    if value == i64::from(i32::MAX) {
+        "INT_MAX".into()
+    } else if value == i64::from(i32::MIN) {
+        "INT_MIN".into()
+    } else if value == i64::from(u32::MAX) {
+        "UINT32_MAX".into()
+    } else if value == i64::MAX {
+        "I64_MAX".into()
+    } else if value == i64::MIN {
+        "I64_MIN".into()
+    } else {
+        value.to_string()
+    }
+}
+
+fn log_value(value: f64) -> String {
+    if value == f64::from(i32::MAX) {
+        "INT_MAX".into()
+    } else if value == f64::from(i32::MIN) {
+        "INT_MIN".into()
+    } else if value == f64::from(u32::MAX) {
+        "UINT32_MAX".into()
+    } else if value == i64::MAX as f64 {
+        "I64_MAX".into()
+    } else if value == i64::MIN as f64 {
+        "I64_MIN".into()
+    } else if value == f64::from(f32::MAX) {
+        "FLT_MAX".into()
+    } else if value == f64::from(f32::MIN_POSITIVE) {
+        "FLT_MIN".into()
+    } else if value == -f64::from(f32::MAX) {
+        "-FLT_MAX".into()
+    } else if value == -f64::from(f32::MIN_POSITIVE) {
+        "-FLT_MIN".into()
+    } else if value == f64::MAX {
+        "DBL_MAX".into()
+    } else if value == f64::MIN_POSITIVE {
+        "DBL_MIN".into()
+    } else if value == -f64::MAX {
+        "-DBL_MAX".into()
+    } else if value == -f64::MIN_POSITIVE {
+        "-DBL_MIN".into()
+    } else {
+        format_g(value)
+    }
+}
+
+/// The default `%g` conversion: six significant digits, trailing zeros
+/// removed, and scientific notation outside `[1e-4, 1e6)`.
+fn format_g(value: f64) -> String {
+    if value.is_nan() {
+        return "nan".into();
+    }
+    if value.is_infinite() {
+        return if value < 0.0 { "-inf" } else { "inf" }.into();
+    }
+    if value == 0.0 {
+        return "0".into();
+    }
+
+    let scientific = format!("{value:.5e}");
+    let (mantissa, exponent) = scientific.split_once('e').unwrap();
+    let exponent: i32 = exponent.parse().unwrap();
+    if (-4..6).contains(&exponent) {
+        let precision = (5 - exponent).max(0) as usize;
+        let mut fixed = format!("{value:.precision$}");
+        trim_trailing_zeros(&mut fixed);
+        fixed
+    } else {
+        let mut mantissa = mantissa.to_string();
+        trim_trailing_zeros(&mut mantissa);
+        let sign = if exponent < 0 { '-' } else { '+' };
+        format!("{mantissa}e{sign}{:02}", exponent.abs())
+    }
+}
+
+fn trim_trailing_zeros(value: &mut String) {
+    if value.contains('.') {
+        while value.ends_with('0') {
+            value.pop();
+        }
+        if value.ends_with('.') {
+            value.pop();
+        }
+    }
 }
 
 fn hex_uppercase(value: &[u8]) -> Vec<u8> {
@@ -1943,15 +2379,7 @@ fn format_option_value(value: &OptValue) -> Vec<u8> {
         OptValue::Rational(value) | OptValue::VideoRate(value) => {
             format!("{}/{}", value.num, value.den).into_bytes()
         }
-        OptValue::Bool(value) => {
-            if *value < 0 {
-                b"auto".to_vec()
-            } else if *value != 0 {
-                b"true".to_vec()
-            } else {
-                b"false".to_vec()
-            }
-        }
+        OptValue::Bool(value) => get_bool_name(i64::from(*value)).to_vec(),
         OptValue::ImageSize(value) => format!("{}x{}", value[0], value[1]).into_bytes(),
         OptValue::PixelFmt(value) => pixdesc::av_get_pix_fmt_name(*value)
             .map_or_else(|| b"none".to_vec(), |name| name.as_bytes().to_vec()),
@@ -2813,6 +3241,20 @@ mod tests {
             object.set_dict_val(b"i", Some(&dictionary), 0),
             Err(AVERROR_EINVAL)
         );
+    }
+
+    #[test]
+    fn generic_float_formatting_uses_six_significant_digits() {
+        assert_eq!(format_g(0.0), "0");
+        assert_eq!(format_g(1.5), "1.5");
+        assert_eq!(format_g(-10.0), "-10");
+        assert_eq!(format_g(100_000.0), "100000");
+        assert_eq!(format_g(0.0001), "0.0001");
+        assert_eq!(format_g(1_000_000.0), "1e+06");
+        assert_eq!(format_g(0.00001), "1e-05");
+        assert_eq!(format_g(1_234_567.0), "1.23457e+06");
+        assert_eq!(format_g(f64::INFINITY), "inf");
+        assert_eq!(format_g(f64::NAN), "nan");
     }
 
     #[test]

@@ -3319,7 +3319,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(7),
         min: -10.0,
         max: 10.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3330,7 +3330,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(3),
         min: 0.0,
         max: 20.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3341,7 +3341,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(5),
         min: -100.0,
         max: 100.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3352,7 +3352,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(4),
         min: 0.0,
         max: 100.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3363,7 +3363,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Double(1.5),
         min: -10.0,
         max: 10.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3374,7 +3374,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Double(2.5),
         min: -10.0,
         max: 10.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3385,7 +3385,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Double(0.5),
         min: -10.0,
         max: 10.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3396,7 +3396,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(1),
         min: -1.0,
         max: u32::MAX as f64,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: Some("typed_flags"),
     },
     opt::AVOption {
@@ -3407,7 +3407,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(1),
         min: 0.0,
         max: 0.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: Some("typed_flags"),
     },
     opt::AVOption {
@@ -3418,7 +3418,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(4),
         min: 0.0,
         max: 0.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: Some("typed_flags"),
     },
     opt::AVOption {
@@ -3429,7 +3429,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(-1),
         min: -1.0,
         max: 1.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3440,7 +3440,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(500_000),
         min: 0.0,
         max: 10_000_000.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3451,7 +3451,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(0),
         min: -1.0,
         max: 300.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3462,7 +3462,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(1),
         min: -1.0,
         max: 20.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3473,7 +3473,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Bytes(Some(b"25")),
         min: 0.0,
         max: 1000.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3484,7 +3484,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Bytes(Some(b"320x240")),
         min: 0.0,
         max: 0.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3495,7 +3495,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::None,
         min: 0.0,
         max: 0.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3506,7 +3506,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Bytes(Some(b"a=1:b=2")),
         min: 0.0,
         max: 0.0,
-        flags: 0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
         unit: None,
     },
     opt::AVOption {
@@ -3517,7 +3517,7 @@ static TYPED_OPTIONS: [opt::AVOption; 19] = [
         default: opt::OptionDefault::Int(3),
         min: i32::MIN as f64,
         max: i32::MAX as f64,
-        flags: opt::AV_OPT_FLAG_READONLY,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM | opt::AV_OPT_FLAG_READONLY,
         unit: None,
     },
 ];
@@ -4047,6 +4047,175 @@ fn typed_helpers_match_the_compiled_reference() {
             }
             Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
             Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+}
+
+#[test]
+fn show2_and_serialization_match_the_compiled_reference() {
+    let typed_object = typed();
+    let probe_object = probe();
+    let show_cases = [
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            0,
+            typed_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
+        ),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            opt::AV_OPT_FLAG_READONLY,
+            typed_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, opt::AV_OPT_FLAG_READONLY),
+        ),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM | opt::AV_OPT_FLAG_READONLY,
+            0,
+            typed_object.show2(
+                opt::AV_OPT_FLAG_ENCODING_PARAM | opt::AV_OPT_FLAG_READONLY,
+                0,
+            ),
+        ),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            0,
+            probe_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
+        ),
+        (0, 0, probe_object.show2(0, 0)),
+    ];
+    let show_records = cases("optshow2");
+    assert_eq!(show_records.len(), show_cases.len());
+    for (fields, (req, rej, actual)) in show_records.iter().zip(show_cases) {
+        assert_eq!(fields[0].parse::<i32>(), Ok(req));
+        assert_eq!(fields[1].parse::<i32>(), Ok(rej));
+        assert_eq!(fields[2], "0");
+        assert_eq!(actual, hex_field(fields[3]));
+    }
+
+    let mut calls = Vec::new();
+    let object = typed();
+    calls.push((0, 0, b'=', b':', object.serialize(0, 0, b'=', b':')));
+    calls.push((
+        opt::AV_OPT_FLAG_ENCODING_PARAM,
+        opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+        b'=',
+        b':',
+        object.serialize(
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+            b'=',
+            b':',
+        ),
+    ));
+    let mut object = typed();
+    object.set_int(b"i", 4, 0).unwrap();
+    object.set_int(b"flag", 5, 0).unwrap();
+    object.set_int(b"b", 1, 0).unwrap();
+    object.set_int(b"dur", 1234, 0).unwrap();
+    object.set_pixel_fmt(b"pix", 2, 0).unwrap();
+    object.set_sample_fmt(b"smp", 3, 0).unwrap();
+    object
+        .set_q(b"vr", rational::make_q(30000, 1001), 0)
+        .unwrap();
+    object.set_image_size(b"size", 640, 480, 0).unwrap();
+    object
+        .set_bin(b"bin", Some(&[0x00, 0xff, 0x10]), 0)
+        .unwrap();
+    let dictionary = opt::set_string_dict(Some(b"x=3:y=4")).unwrap();
+    object.set_dict_val(b"dict", Some(&dictionary), 0).unwrap();
+    for (opt_flags, flags, key_val_sep, pairs_sep) in [
+        (0, 0, b'=', b':'),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+            b'=',
+            b':',
+        ),
+        (opt::AV_OPT_FLAG_READONLY, 0, b'=', b':'),
+        (
+            opt::AV_OPT_FLAG_READONLY,
+            opt::AV_OPT_SERIALIZE_OPT_FLAGS_EXACT,
+            b'=',
+            b':',
+        ),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            opt::AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE,
+            b'=',
+            b':',
+        ),
+        (0, opt::AV_OPT_SERIALIZE_OPT_FLAGS_EXCLUDE, b'=', b':'),
+        (0, 0, 0, b':'),
+        (0, 0, b'=', b'='),
+        (0, 0, b'\\', b':'),
+        (0, 0, b'=', b'\\'),
+    ] {
+        calls.push((
+            opt_flags,
+            flags,
+            key_val_sep,
+            pairs_sep,
+            object.serialize(opt_flags, flags, key_val_sep, pairs_sep),
+        ));
+    }
+    let mut object = probe();
+    object.set(b"name", Some(b"x=y:z\\w"), 0).unwrap();
+    object
+        .set_int(b"ci", 9, opt::AV_OPT_SEARCH_CHILDREN)
+        .unwrap();
+    calls.push((
+        0,
+        opt::AV_OPT_SERIALIZE_SEARCH_CHILDREN,
+        b'=',
+        b':',
+        object.serialize(0, opt::AV_OPT_SERIALIZE_SEARCH_CHILDREN, b'=', b':'),
+    ));
+    calls.push((
+        0,
+        opt::AV_OPT_SERIALIZE_SEARCH_CHILDREN | opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+        b'=',
+        b':',
+        object.serialize(
+            0,
+            opt::AV_OPT_SERIALIZE_SEARCH_CHILDREN | opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+            b'=',
+            b':',
+        ),
+    ));
+    object.set_int(b"i", 3, 0).unwrap();
+    calls.push((
+        opt::AV_OPT_FLAG_ENCODING_PARAM,
+        0,
+        b'=',
+        b':',
+        object.serialize(opt::AV_OPT_FLAG_ENCODING_PARAM, 0, b'=', b':'),
+    ));
+    calls.push((
+        opt::AV_OPT_FLAG_ENCODING_PARAM,
+        opt::AV_OPT_SERIALIZE_OPT_FLAGS_EXACT,
+        b'=',
+        b':',
+        object.serialize(
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            opt::AV_OPT_SERIALIZE_OPT_FLAGS_EXACT,
+            b'=',
+            b':',
+        ),
+    ));
+
+    let serialize_records = cases("optserialize");
+    assert_eq!(serialize_records.len(), calls.len());
+    for (fields, (opt_flags, flags, key_val_sep, pairs_sep, expected)) in
+        serialize_records.iter().zip(calls)
+    {
+        assert_eq!(fields[0].parse::<i32>(), Ok(opt_flags));
+        assert_eq!(fields[1].parse::<i32>(), Ok(flags));
+        assert_eq!(fields[2].parse::<u8>(), Ok(key_val_sep));
+        assert_eq!(fields[3].parse::<u8>(), Ok(pairs_sep));
+        match expected {
+            Ok(actual) => {
+                assert_eq!(fields[4], "0");
+                assert_eq!(actual, hex_field(fields[5]));
+            }
+            Err(error) => assert_eq!(fields[4].parse::<i32>(), Ok(error)),
         }
     }
 }
