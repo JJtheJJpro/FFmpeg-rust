@@ -1,0 +1,4557 @@
+//! Pixel format descriptors.
+//!
+//! Rust counterpart of `libavutil/pixdesc.c` and `libavutil/pixdesc.h`.
+//! The catalog contains every descriptor of the original `AV_PIX_FMT_NB`
+//! array, in enum order; the lookup, iterator and derived-bit helpers follow
+//! the original. The image-line readers/writers, color metadata names and
+//! loss/score functions are not ported yet.
+
+use crate::avstring::{av_match_name, cstr};
+use crate::error::AVERROR_EINVAL;
+use crate::pixfmt::*;
+
+/// The original's `AVERROR(ENOSYS)`, used when a format has no descriptor.
+/// `error.rs` does not name it yet.
+const AVERROR_ENOSYS: i32 = crate::error::averror(40);
+
+/// `AV_PIX_FMT_FLAG_BE`: the format is big-endian.
+pub const AV_PIX_FMT_FLAG_BE: u64 = 1 << 0;
+/// `AV_PIX_FMT_FLAG_PAL`: the format has a palette in data[1].
+pub const AV_PIX_FMT_FLAG_PAL: u64 = 1 << 1;
+/// `AV_PIX_FMT_FLAG_BITSTREAM`: the components are packed in a bitstream.
+pub const AV_PIX_FMT_FLAG_BITSTREAM: u64 = 1 << 2;
+/// `AV_PIX_FMT_FLAG_HWACCEL`: the format is an opaque hardware format.
+pub const AV_PIX_FMT_FLAG_HWACCEL: u64 = 1 << 3;
+/// `AV_PIX_FMT_FLAG_PLANAR`: the components are stored in separate planes.
+pub const AV_PIX_FMT_FLAG_PLANAR: u64 = 1 << 4;
+/// `AV_PIX_FMT_FLAG_RGB`: the format is RGB.
+pub const AV_PIX_FMT_FLAG_RGB: u64 = 1 << 5;
+/// `AV_PIX_FMT_FLAG_ALPHA`: the format has an alpha component.
+pub const AV_PIX_FMT_FLAG_ALPHA: u64 = 1 << 7;
+/// `AV_PIX_FMT_FLAG_BAYER`: the format is a Bayer pattern.
+pub const AV_PIX_FMT_FLAG_BAYER: u64 = 1 << 8;
+/// `AV_PIX_FMT_FLAG_FLOAT`: the components are floating point.
+pub const AV_PIX_FMT_FLAG_FLOAT: u64 = 1 << 9;
+/// `AV_PIX_FMT_FLAG_XYZ`: the format is XYZ.
+pub const AV_PIX_FMT_FLAG_XYZ: u64 = 1 << 10;
+
+/// One component's position inside a pixel (`AVComponentDescriptor`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AVComponentDescriptor {
+    /// Which of the four planes contains the component.
+    pub plane: i32,
+    /// Elements between two horizontally consecutive pixels.
+    pub step: i32,
+    /// Elements before the component of the first pixel.
+    pub offset: i32,
+    /// Least significant bits that must be shifted away.
+    pub shift: i32,
+    /// Number of bits in the component.
+    pub depth: i32,
+}
+
+const EMPTY_COMPONENT: AVComponentDescriptor = AVComponentDescriptor {
+    plane: 0,
+    step: 0,
+    offset: 0,
+    shift: 0,
+    depth: 0,
+};
+
+const fn component(
+    plane: i32,
+    step: i32,
+    offset: i32,
+    shift: i32,
+    depth: i32,
+) -> AVComponentDescriptor {
+    AVComponentDescriptor {
+        plane,
+        step,
+        offset,
+        shift,
+        depth,
+    }
+}
+
+/// Descriptor of one pixel format (`AVPixFmtDescriptor`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AVPixFmtDescriptor {
+    /// The short name of the format.
+    pub name: &'static str,
+    /// Number of components each pixel has, 1 to 4.
+    pub nb_components: u8,
+    /// Amount to shift the luma width right to find the chroma width.
+    pub log2_chroma_w: u8,
+    /// Amount to shift the luma height right to find the chroma height.
+    pub log2_chroma_h: u8,
+    /// Component positions; unused entries are all zero.
+    pub comp: [AVComponentDescriptor; 4],
+    /// Combination of `AV_PIX_FMT_FLAG_*` flags.
+    pub flags: u64,
+    /// Comma-separated alternative names, if any.
+    pub alias: Option<&'static str>,
+}
+
+/// The `av_pix_fmt_descriptors` table, in enum order.
+pub static AV_PIX_FMT_DESCRIPTORS: [AVPixFmtDescriptor; AV_PIX_FMT_NB as usize] = [
+    // AV_PIX_FMT_YUV420P (0)
+    AVPixFmtDescriptor {
+        name: "yuv420p",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUYV422 (1)
+    AVPixFmtDescriptor {
+        name: "yuyv422",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 3, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB24 (2)
+    AVPixFmtDescriptor {
+        name: "rgb24",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 3, 0, 0, 8),
+            component(0, 3, 1, 0, 8),
+            component(0, 3, 2, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR24 (3)
+    AVPixFmtDescriptor {
+        name: "bgr24",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 3, 2, 0, 8),
+            component(0, 3, 1, 0, 8),
+            component(0, 3, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P (4)
+    AVPixFmtDescriptor {
+        name: "yuv422p",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P (5)
+    AVPixFmtDescriptor {
+        name: "yuv444p",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV410P (6)
+    AVPixFmtDescriptor {
+        name: "yuv410p",
+        nb_components: 3,
+        log2_chroma_w: 2,
+        log2_chroma_h: 2,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV411P (7)
+    AVPixFmtDescriptor {
+        name: "yuv411p",
+        nb_components: 3,
+        log2_chroma_w: 2,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY8 (8)
+    AVPixFmtDescriptor {
+        name: "gray",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("gray8,y8"),
+    },
+    // AV_PIX_FMT_MONOWHITE (9)
+    AVPixFmtDescriptor {
+        name: "monow",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 1),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BITSTREAM,
+        alias: None,
+    },
+    // AV_PIX_FMT_MONOBLACK (10)
+    AVPixFmtDescriptor {
+        name: "monob",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 7, 1),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BITSTREAM,
+        alias: None,
+    },
+    // AV_PIX_FMT_PAL8 (11)
+    AVPixFmtDescriptor {
+        name: "pal8",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVJ420P (12)
+    AVPixFmtDescriptor {
+        name: "yuvj420p",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVJ422P (13)
+    AVPixFmtDescriptor {
+        name: "yuvj422p",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVJ444P (14)
+    AVPixFmtDescriptor {
+        name: "yuvj444p",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_UYVY422 (15)
+    AVPixFmtDescriptor {
+        name: "uyvy422",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 2, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_UYYVYY411 (16)
+    AVPixFmtDescriptor {
+        name: "uyyvyy411",
+        nb_components: 3,
+        log2_chroma_w: 2,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 0, 8),
+            component(0, 6, 0, 0, 8),
+            component(0, 6, 3, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR8 (17)
+    AVPixFmtDescriptor {
+        name: "bgr8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 3),
+            component(0, 1, 0, 3, 3),
+            component(0, 1, 0, 6, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR4 (18)
+    AVPixFmtDescriptor {
+        name: "bgr4",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 3, 0, 1),
+            component(0, 4, 1, 0, 2),
+            component(0, 4, 0, 0, 1),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR4_BYTE (19)
+    AVPixFmtDescriptor {
+        name: "bgr4_byte",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 1),
+            component(0, 1, 0, 1, 2),
+            component(0, 1, 0, 3, 1),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB8 (20)
+    AVPixFmtDescriptor {
+        name: "rgb8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 5, 3),
+            component(0, 1, 0, 2, 3),
+            component(0, 1, 0, 0, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB4 (21)
+    AVPixFmtDescriptor {
+        name: "rgb4",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 1),
+            component(0, 4, 1, 0, 2),
+            component(0, 4, 3, 0, 1),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB4_BYTE (22)
+    AVPixFmtDescriptor {
+        name: "rgb4_byte",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 3, 1),
+            component(0, 1, 0, 1, 2),
+            component(0, 1, 0, 0, 1),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV12 (23)
+    AVPixFmtDescriptor {
+        name: "nv12",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 2, 0, 0, 8),
+            component(1, 2, 1, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV21 (24)
+    AVPixFmtDescriptor {
+        name: "nv21",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 2, 1, 0, 8),
+            component(1, 2, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_ARGB (25)
+    AVPixFmtDescriptor {
+        name: "argb",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBA (26)
+    AVPixFmtDescriptor {
+        name: "rgba",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_ABGR (27)
+    AVPixFmtDescriptor {
+        name: "abgr",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGRA (28)
+    AVPixFmtDescriptor {
+        name: "bgra",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY16BE (29)
+    AVPixFmtDescriptor {
+        name: "gray16be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y16be"),
+    },
+    // AV_PIX_FMT_GRAY16LE (30)
+    AVPixFmtDescriptor {
+        name: "gray16le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y16le"),
+    },
+    // AV_PIX_FMT_YUV440P (31)
+    AVPixFmtDescriptor {
+        name: "yuv440p",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVJ440P (32)
+    AVPixFmtDescriptor {
+        name: "yuvj440p",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P (33)
+    AVPixFmtDescriptor {
+        name: "yuva420p",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            component(3, 1, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB48BE (34)
+    AVPixFmtDescriptor {
+        name: "rgb48be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 4, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB48LE (35)
+    AVPixFmtDescriptor {
+        name: "rgb48le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 4, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB565BE (36)
+    AVPixFmtDescriptor {
+        name: "rgb565be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, -1, 3, 5),
+            component(0, 2, 0, 5, 6),
+            component(0, 2, 0, 0, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB565LE (37)
+    AVPixFmtDescriptor {
+        name: "rgb565le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 1, 3, 5),
+            component(0, 2, 0, 5, 6),
+            component(0, 2, 0, 0, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB555BE (38)
+    AVPixFmtDescriptor {
+        name: "rgb555be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, -1, 2, 5),
+            component(0, 2, 0, 5, 5),
+            component(0, 2, 0, 0, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB555LE (39)
+    AVPixFmtDescriptor {
+        name: "rgb555le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 1, 2, 5),
+            component(0, 2, 0, 5, 5),
+            component(0, 2, 0, 0, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR565BE (40)
+    AVPixFmtDescriptor {
+        name: "bgr565be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 5),
+            component(0, 2, 0, 5, 6),
+            component(0, 2, -1, 3, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR565LE (41)
+    AVPixFmtDescriptor {
+        name: "bgr565le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 5),
+            component(0, 2, 0, 5, 6),
+            component(0, 2, 1, 3, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR555BE (42)
+    AVPixFmtDescriptor {
+        name: "bgr555be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 5),
+            component(0, 2, 0, 5, 5),
+            component(0, 2, -1, 2, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR555LE (43)
+    AVPixFmtDescriptor {
+        name: "bgr555le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 5),
+            component(0, 2, 0, 5, 5),
+            component(0, 2, 1, 2, 5),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_VAAPI (44)
+    AVPixFmtDescriptor {
+        name: "vaapi",
+        nb_components: 0,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P16LE (45)
+    AVPixFmtDescriptor {
+        name: "yuv420p16le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P16BE (46)
+    AVPixFmtDescriptor {
+        name: "yuv420p16be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P16LE (47)
+    AVPixFmtDescriptor {
+        name: "yuv422p16le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P16BE (48)
+    AVPixFmtDescriptor {
+        name: "yuv422p16be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P16LE (49)
+    AVPixFmtDescriptor {
+        name: "yuv444p16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P16BE (50)
+    AVPixFmtDescriptor {
+        name: "yuv444p16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_DXVA2_VLD (51)
+    AVPixFmtDescriptor {
+        name: "dxva2_vld",
+        nb_components: 0,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB444LE (52)
+    AVPixFmtDescriptor {
+        name: "rgb444le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 1, 0, 4),
+            component(0, 2, 0, 4, 4),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB444BE (53)
+    AVPixFmtDescriptor {
+        name: "rgb444be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, -1, 0, 4),
+            component(0, 2, 0, 4, 4),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR444LE (54)
+    AVPixFmtDescriptor {
+        name: "bgr444le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 4, 4),
+            component(0, 2, 1, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR444BE (55)
+    AVPixFmtDescriptor {
+        name: "bgr444be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 4, 4),
+            component(0, 2, -1, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YA8 (56)
+    AVPixFmtDescriptor {
+        name: "ya8",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 1, 0, 8),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: Some("gray8a"),
+    },
+    // AV_PIX_FMT_BGR48BE (57)
+    AVPixFmtDescriptor {
+        name: "bgr48be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 4, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR48LE (58)
+    AVPixFmtDescriptor {
+        name: "bgr48le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 4, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P9BE (59)
+    AVPixFmtDescriptor {
+        name: "yuv420p9be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P9LE (60)
+    AVPixFmtDescriptor {
+        name: "yuv420p9le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P10BE (61)
+    AVPixFmtDescriptor {
+        name: "yuv420p10be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P10LE (62)
+    AVPixFmtDescriptor {
+        name: "yuv420p10le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P10BE (63)
+    AVPixFmtDescriptor {
+        name: "yuv422p10be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P10LE (64)
+    AVPixFmtDescriptor {
+        name: "yuv422p10le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P9BE (65)
+    AVPixFmtDescriptor {
+        name: "yuv444p9be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P9LE (66)
+    AVPixFmtDescriptor {
+        name: "yuv444p9le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P10BE (67)
+    AVPixFmtDescriptor {
+        name: "yuv444p10be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P10LE (68)
+    AVPixFmtDescriptor {
+        name: "yuv444p10le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P9BE (69)
+    AVPixFmtDescriptor {
+        name: "yuv422p9be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P9LE (70)
+    AVPixFmtDescriptor {
+        name: "yuv422p9le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP (71)
+    AVPixFmtDescriptor {
+        name: "gbrp",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 1, 0, 0, 8),
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP9BE (72)
+    AVPixFmtDescriptor {
+        name: "gbrp9be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 9),
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP9LE (73)
+    AVPixFmtDescriptor {
+        name: "gbrp9le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 9),
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP10BE (74)
+    AVPixFmtDescriptor {
+        name: "gbrp10be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 10),
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP10LE (75)
+    AVPixFmtDescriptor {
+        name: "gbrp10le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 10),
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP16BE (76)
+    AVPixFmtDescriptor {
+        name: "gbrp16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP16LE (77)
+    AVPixFmtDescriptor {
+        name: "gbrp16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P (78)
+    AVPixFmtDescriptor {
+        name: "yuva422p",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            component(3, 1, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P (79)
+    AVPixFmtDescriptor {
+        name: "yuva444p",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            component(3, 1, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P9BE (80)
+    AVPixFmtDescriptor {
+        name: "yuva420p9be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P9LE (81)
+    AVPixFmtDescriptor {
+        name: "yuva420p9le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P9BE (82)
+    AVPixFmtDescriptor {
+        name: "yuva422p9be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P9LE (83)
+    AVPixFmtDescriptor {
+        name: "yuva422p9le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P9BE (84)
+    AVPixFmtDescriptor {
+        name: "yuva444p9be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P9LE (85)
+    AVPixFmtDescriptor {
+        name: "yuva444p9le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            component(1, 2, 0, 0, 9),
+            component(2, 2, 0, 0, 9),
+            component(3, 2, 0, 0, 9),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P10BE (86)
+    AVPixFmtDescriptor {
+        name: "yuva420p10be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P10LE (87)
+    AVPixFmtDescriptor {
+        name: "yuva420p10le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P10BE (88)
+    AVPixFmtDescriptor {
+        name: "yuva422p10be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P10LE (89)
+    AVPixFmtDescriptor {
+        name: "yuva422p10le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P10BE (90)
+    AVPixFmtDescriptor {
+        name: "yuva444p10be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P10LE (91)
+    AVPixFmtDescriptor {
+        name: "yuva444p10le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P16BE (92)
+    AVPixFmtDescriptor {
+        name: "yuva420p16be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA420P16LE (93)
+    AVPixFmtDescriptor {
+        name: "yuva420p16le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P16BE (94)
+    AVPixFmtDescriptor {
+        name: "yuva422p16be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P16LE (95)
+    AVPixFmtDescriptor {
+        name: "yuva422p16le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P16BE (96)
+    AVPixFmtDescriptor {
+        name: "yuva444p16be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P16LE (97)
+    AVPixFmtDescriptor {
+        name: "yuva444p16le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(2, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_VDPAU (98)
+    AVPixFmtDescriptor {
+        name: "vdpau",
+        nb_components: 0,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_XYZ12LE (99)
+    AVPixFmtDescriptor {
+        name: "xyz12le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 4, 12),
+            component(0, 6, 2, 4, 12),
+            component(0, 6, 4, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_XYZ,
+        alias: None,
+    },
+    // AV_PIX_FMT_XYZ12BE (100)
+    AVPixFmtDescriptor {
+        name: "xyz12be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 4, 12),
+            component(0, 6, 2, 4, 12),
+            component(0, 6, 4, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_XYZ | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV16 (101)
+    AVPixFmtDescriptor {
+        name: "nv16",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 2, 0, 0, 8),
+            component(1, 2, 1, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV20LE (102)
+    AVPixFmtDescriptor {
+        name: "nv20le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 4, 0, 0, 10),
+            component(1, 4, 2, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV20BE (103)
+    AVPixFmtDescriptor {
+        name: "nv20be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 4, 0, 0, 10),
+            component(1, 4, 2, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBA64BE (104)
+    AVPixFmtDescriptor {
+        name: "rgba64be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBA64LE (105)
+    AVPixFmtDescriptor {
+        name: "rgba64le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGRA64BE (106)
+    AVPixFmtDescriptor {
+        name: "bgra64be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGRA64LE (107)
+    AVPixFmtDescriptor {
+        name: "bgra64le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YVYU422 (108)
+    AVPixFmtDescriptor {
+        name: "yvyu422",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 8),
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 1, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_YA16BE (109)
+    AVPixFmtDescriptor {
+        name: "ya16be",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YA16LE (110)
+    AVPixFmtDescriptor {
+        name: "ya16le",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP (111)
+    AVPixFmtDescriptor {
+        name: "gbrap",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 1, 0, 0, 8),
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(3, 1, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP16BE (112)
+    AVPixFmtDescriptor {
+        name: "gbrap16be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP16LE (113)
+    AVPixFmtDescriptor {
+        name: "gbrap16le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_QSV (114)
+    AVPixFmtDescriptor {
+        name: "qsv",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_MMAL (115)
+    AVPixFmtDescriptor {
+        name: "mmal",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_D3D11VA_VLD (116)
+    AVPixFmtDescriptor {
+        name: "d3d11va_vld",
+        nb_components: 0,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_CUDA (117)
+    AVPixFmtDescriptor {
+        name: "cuda",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_0RGB (118)
+    AVPixFmtDescriptor {
+        name: "0rgb",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB0 (119)
+    AVPixFmtDescriptor {
+        name: "rgb0",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_0BGR (120)
+    AVPixFmtDescriptor {
+        name: "0bgr",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_BGR0 (121)
+    AVPixFmtDescriptor {
+        name: "bgr0",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P12BE (122)
+    AVPixFmtDescriptor {
+        name: "yuv420p12be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P12LE (123)
+    AVPixFmtDescriptor {
+        name: "yuv420p12le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P14BE (124)
+    AVPixFmtDescriptor {
+        name: "yuv420p14be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV420P14LE (125)
+    AVPixFmtDescriptor {
+        name: "yuv420p14le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P12BE (126)
+    AVPixFmtDescriptor {
+        name: "yuv422p12be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P12LE (127)
+    AVPixFmtDescriptor {
+        name: "yuv422p12le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P14BE (128)
+    AVPixFmtDescriptor {
+        name: "yuv422p14be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV422P14LE (129)
+    AVPixFmtDescriptor {
+        name: "yuv422p14le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P12BE (130)
+    AVPixFmtDescriptor {
+        name: "yuv444p12be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P12LE (131)
+    AVPixFmtDescriptor {
+        name: "yuv444p12le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P14BE (132)
+    AVPixFmtDescriptor {
+        name: "yuv444p14be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P14LE (133)
+    AVPixFmtDescriptor {
+        name: "yuv444p14le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(2, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP12BE (134)
+    AVPixFmtDescriptor {
+        name: "gbrp12be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 12),
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP12LE (135)
+    AVPixFmtDescriptor {
+        name: "gbrp12le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 12),
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP14BE (136)
+    AVPixFmtDescriptor {
+        name: "gbrp14be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 14),
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP14LE (137)
+    AVPixFmtDescriptor {
+        name: "gbrp14le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 14),
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVJ411P (138)
+    AVPixFmtDescriptor {
+        name: "yuvj411p",
+        nb_components: 3,
+        log2_chroma_w: 2,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 1, 0, 0, 8),
+            component(2, 1, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_BGGR8 (139)
+    AVPixFmtDescriptor {
+        name: "bayer_bggr8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 2),
+            component(0, 1, 0, 0, 4),
+            component(0, 1, 0, 0, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_RGGB8 (140)
+    AVPixFmtDescriptor {
+        name: "bayer_rggb8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 2),
+            component(0, 1, 0, 0, 4),
+            component(0, 1, 0, 0, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GBRG8 (141)
+    AVPixFmtDescriptor {
+        name: "bayer_gbrg8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 2),
+            component(0, 1, 0, 0, 4),
+            component(0, 1, 0, 0, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GRBG8 (142)
+    AVPixFmtDescriptor {
+        name: "bayer_grbg8",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 2),
+            component(0, 1, 0, 0, 4),
+            component(0, 1, 0, 0, 2),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_BGGR16LE (143)
+    AVPixFmtDescriptor {
+        name: "bayer_bggr16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_BGGR16BE (144)
+    AVPixFmtDescriptor {
+        name: "bayer_bggr16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_RGGB16LE (145)
+    AVPixFmtDescriptor {
+        name: "bayer_rggb16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_RGGB16BE (146)
+    AVPixFmtDescriptor {
+        name: "bayer_rggb16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GBRG16LE (147)
+    AVPixFmtDescriptor {
+        name: "bayer_gbrg16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GBRG16BE (148)
+    AVPixFmtDescriptor {
+        name: "bayer_gbrg16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GRBG16LE (149)
+    AVPixFmtDescriptor {
+        name: "bayer_grbg16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_BAYER_GRBG16BE (150)
+    AVPixFmtDescriptor {
+        name: "bayer_grbg16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 4),
+            component(0, 2, 0, 0, 8),
+            component(0, 2, 0, 0, 4),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV440P10LE (151)
+    AVPixFmtDescriptor {
+        name: "yuv440p10le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV440P10BE (152)
+    AVPixFmtDescriptor {
+        name: "yuv440p10be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(2, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV440P12LE (153)
+    AVPixFmtDescriptor {
+        name: "yuv440p12le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV440P12BE (154)
+    AVPixFmtDescriptor {
+        name: "yuv440p12be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_AYUV64LE (155)
+    AVPixFmtDescriptor {
+        name: "ayuv64le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+            component(0, 8, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_AYUV64BE (156)
+    AVPixFmtDescriptor {
+        name: "ayuv64be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+            component(0, 8, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_VIDEOTOOLBOX (157)
+    AVPixFmtDescriptor {
+        name: "videotoolbox_vld",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_P010LE (158)
+    AVPixFmtDescriptor {
+        name: "p010le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P010BE (159)
+    AVPixFmtDescriptor {
+        name: "p010be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP12BE (160)
+    AVPixFmtDescriptor {
+        name: "gbrap12be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 12),
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP12LE (161)
+    AVPixFmtDescriptor {
+        name: "gbrap12le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 12),
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP10BE (162)
+    AVPixFmtDescriptor {
+        name: "gbrap10be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 10),
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP10LE (163)
+    AVPixFmtDescriptor {
+        name: "gbrap10le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 10),
+            component(0, 2, 0, 0, 10),
+            component(1, 2, 0, 0, 10),
+            component(3, 2, 0, 0, 10),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_MEDIACODEC (164)
+    AVPixFmtDescriptor {
+        name: "mediacodec",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY12BE (165)
+    AVPixFmtDescriptor {
+        name: "gray12be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y12be"),
+    },
+    // AV_PIX_FMT_GRAY12LE (166)
+    AVPixFmtDescriptor {
+        name: "gray12le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y12le"),
+    },
+    // AV_PIX_FMT_GRAY10BE (167)
+    AVPixFmtDescriptor {
+        name: "gray10be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y10be"),
+    },
+    // AV_PIX_FMT_GRAY10LE (168)
+    AVPixFmtDescriptor {
+        name: "gray10le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 10),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y10le"),
+    },
+    // AV_PIX_FMT_P016LE (169)
+    AVPixFmtDescriptor {
+        name: "p016le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P016BE (170)
+    AVPixFmtDescriptor {
+        name: "p016be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_D3D11 (171)
+    AVPixFmtDescriptor {
+        name: "d3d11",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY9BE (172)
+    AVPixFmtDescriptor {
+        name: "gray9be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y9be"),
+    },
+    // AV_PIX_FMT_GRAY9LE (173)
+    AVPixFmtDescriptor {
+        name: "gray9le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 9),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y9le"),
+    },
+    // AV_PIX_FMT_GBRPF32BE (174)
+    AVPixFmtDescriptor {
+        name: "gbrpf32be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRPF32LE (175)
+    AVPixFmtDescriptor {
+        name: "gbrpf32le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAPF32BE (176)
+    AVPixFmtDescriptor {
+        name: "gbrapf32be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            component(3, 4, 0, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_ALPHA
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAPF32LE (177)
+    AVPixFmtDescriptor {
+        name: "gbrapf32le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            component(3, 4, 0, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_ALPHA
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_DRM_PRIME (178)
+    AVPixFmtDescriptor {
+        name: "drm_prime",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_OPENCL (179)
+    AVPixFmtDescriptor {
+        name: "opencl",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY14BE (180)
+    AVPixFmtDescriptor {
+        name: "gray14be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y14be"),
+    },
+    // AV_PIX_FMT_GRAY14LE (181)
+    AVPixFmtDescriptor {
+        name: "gray14le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 14),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y14le"),
+    },
+    // AV_PIX_FMT_GRAYF32BE (182)
+    AVPixFmtDescriptor {
+        name: "grayf32be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_FLOAT,
+        alias: Some("yf32be"),
+    },
+    // AV_PIX_FMT_GRAYF32LE (183)
+    AVPixFmtDescriptor {
+        name: "grayf32le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_FLOAT,
+        alias: Some("yf32le"),
+    },
+    // AV_PIX_FMT_YUVA422P12BE (184)
+    AVPixFmtDescriptor {
+        name: "yuva422p12be",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA422P12LE (185)
+    AVPixFmtDescriptor {
+        name: "yuva422p12le",
+        nb_components: 4,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P12BE (186)
+    AVPixFmtDescriptor {
+        name: "yuva444p12be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUVA444P12LE (187)
+    AVPixFmtDescriptor {
+        name: "yuva444p12le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 12),
+            component(1, 2, 0, 0, 12),
+            component(2, 2, 0, 0, 12),
+            component(3, 2, 0, 0, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV24 (188)
+    AVPixFmtDescriptor {
+        name: "nv24",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 2, 0, 0, 8),
+            component(1, 2, 1, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_NV42 (189)
+    AVPixFmtDescriptor {
+        name: "nv42",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 1, 0, 0, 8),
+            component(1, 2, 1, 0, 8),
+            component(1, 2, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_VULKAN (190)
+    AVPixFmtDescriptor {
+        name: "vulkan",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y210BE (191)
+    AVPixFmtDescriptor {
+        name: "y210be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 6, 10),
+            component(0, 8, 2, 6, 10),
+            component(0, 8, 6, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y210LE (192)
+    AVPixFmtDescriptor {
+        name: "y210le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 6, 10),
+            component(0, 8, 2, 6, 10),
+            component(0, 8, 6, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_X2RGB10LE (193)
+    AVPixFmtDescriptor {
+        name: "x2rgb10le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 4, 10),
+            component(0, 4, 1, 2, 10),
+            component(0, 4, 0, 0, 10),
+            component(0, 4, 3, 6, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_X2RGB10BE (194)
+    AVPixFmtDescriptor {
+        name: "x2rgb10be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 4, 10),
+            component(0, 4, 1, 2, 10),
+            component(0, 4, 2, 0, 10),
+            component(0, 4, 3, 6, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_X2BGR10LE (195)
+    AVPixFmtDescriptor {
+        name: "x2bgr10le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 10),
+            component(0, 4, 1, 2, 10),
+            component(0, 4, 2, 4, 10),
+            component(0, 4, 3, 6, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_X2BGR10BE (196)
+    AVPixFmtDescriptor {
+        name: "x2bgr10be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 0, 10),
+            component(0, 4, 1, 2, 10),
+            component(0, 4, 0, 4, 10),
+            component(0, 4, 3, 6, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P210BE (197)
+    AVPixFmtDescriptor {
+        name: "p210be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P210LE (198)
+    AVPixFmtDescriptor {
+        name: "p210le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P410BE (199)
+    AVPixFmtDescriptor {
+        name: "p410be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P410LE (200)
+    AVPixFmtDescriptor {
+        name: "p410le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 4, 0, 6, 10),
+            component(1, 4, 2, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P216BE (201)
+    AVPixFmtDescriptor {
+        name: "p216be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P216LE (202)
+    AVPixFmtDescriptor {
+        name: "p216le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P416BE (203)
+    AVPixFmtDescriptor {
+        name: "p416be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P416LE (204)
+    AVPixFmtDescriptor {
+        name: "p416le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            component(1, 4, 0, 0, 16),
+            component(1, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_VUYA (205)
+    AVPixFmtDescriptor {
+        name: "vuya",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBAF16BE (206)
+    AVPixFmtDescriptor {
+        name: "rgbaf16be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBAF16LE (207)
+    AVPixFmtDescriptor {
+        name: "rgbaf16le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_VUYX (208)
+    AVPixFmtDescriptor {
+        name: "vuyx",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_P012LE (209)
+    AVPixFmtDescriptor {
+        name: "p012le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P012BE (210)
+    AVPixFmtDescriptor {
+        name: "p012be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 1,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y212BE (211)
+    AVPixFmtDescriptor {
+        name: "y212be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 4, 12),
+            component(0, 8, 2, 4, 12),
+            component(0, 8, 6, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y212LE (212)
+    AVPixFmtDescriptor {
+        name: "y212le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 4, 12),
+            component(0, 8, 2, 4, 12),
+            component(0, 8, 6, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV30BE (213)
+    AVPixFmtDescriptor {
+        name: "xv30be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 32, 10, 0, 10),
+            component(0, 32, 0, 0, 10),
+            component(0, 32, 20, 0, 10),
+            component(0, 32, 30, 0, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_BITSTREAM,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV30LE (214)
+    AVPixFmtDescriptor {
+        name: "xv30le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 2, 10),
+            component(0, 4, 0, 0, 10),
+            component(0, 4, 2, 4, 10),
+            component(0, 4, 3, 6, 2),
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV36BE (215)
+    AVPixFmtDescriptor {
+        name: "xv36be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 4, 12),
+            component(0, 8, 0, 4, 12),
+            component(0, 8, 4, 4, 12),
+            component(0, 8, 6, 4, 12),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV36LE (216)
+    AVPixFmtDescriptor {
+        name: "xv36le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 4, 12),
+            component(0, 8, 0, 4, 12),
+            component(0, 8, 4, 4, 12),
+            component(0, 8, 6, 4, 12),
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBF32BE (217)
+    AVPixFmtDescriptor {
+        name: "rgbf32be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 12, 0, 0, 32),
+            component(0, 12, 4, 0, 32),
+            component(0, 12, 8, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBF32LE (218)
+    AVPixFmtDescriptor {
+        name: "rgbf32le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 12, 0, 0, 32),
+            component(0, 12, 4, 0, 32),
+            component(0, 12, 8, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBAF32BE (219)
+    AVPixFmtDescriptor {
+        name: "rgbaf32be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 16, 0, 0, 32),
+            component(0, 16, 4, 0, 32),
+            component(0, 16, 8, 0, 32),
+            component(0, 16, 12, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBAF32LE (220)
+    AVPixFmtDescriptor {
+        name: "rgbaf32le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 16, 0, 0, 32),
+            component(0, 16, 4, 0, 32),
+            component(0, 16, 8, 0, 32),
+            component(0, 16, 12, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_P212BE (221)
+    AVPixFmtDescriptor {
+        name: "p212be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P212LE (222)
+    AVPixFmtDescriptor {
+        name: "p212le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_P412BE (223)
+    AVPixFmtDescriptor {
+        name: "p412be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_P412LE (224)
+    AVPixFmtDescriptor {
+        name: "p412le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 4, 0, 4, 12),
+            component(1, 4, 2, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP14BE (225)
+    AVPixFmtDescriptor {
+        name: "gbrap14be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 14),
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(3, 2, 0, 0, 14),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP14LE (226)
+    AVPixFmtDescriptor {
+        name: "gbrap14le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 14),
+            component(0, 2, 0, 0, 14),
+            component(1, 2, 0, 0, 14),
+            component(3, 2, 0, 0, 14),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_D3D12 (227)
+    AVPixFmtDescriptor {
+        name: "d3d12",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_AYUV (228)
+    AVPixFmtDescriptor {
+        name: "ayuv",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+            component(0, 4, 0, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_UYVA (229)
+    AVPixFmtDescriptor {
+        name: "uyva",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 0, 8),
+            component(0, 4, 0, 0, 8),
+            component(0, 4, 2, 0, 8),
+            component(0, 4, 3, 0, 8),
+        ],
+        flags: AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_VYU444 (230)
+    AVPixFmtDescriptor {
+        name: "vyu444",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 3, 1, 0, 8),
+            component(0, 3, 2, 0, 8),
+            component(0, 3, 0, 0, 8),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_V30XBE (231)
+    AVPixFmtDescriptor {
+        name: "v30xbe",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 32, 12, 0, 10),
+            component(0, 32, 2, 0, 10),
+            component(0, 32, 22, 0, 10),
+            component(0, 32, 0, 0, 2),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_BITSTREAM,
+        alias: None,
+    },
+    // AV_PIX_FMT_V30XLE (232)
+    AVPixFmtDescriptor {
+        name: "v30xle",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 1, 4, 10),
+            component(0, 4, 0, 2, 10),
+            component(0, 4, 2, 6, 10),
+            component(0, 4, 0, 0, 2),
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBF16BE (233)
+    AVPixFmtDescriptor {
+        name: "rgbf16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 4, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBF16LE (234)
+    AVPixFmtDescriptor {
+        name: "rgbf16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 6, 0, 0, 16),
+            component(0, 6, 2, 0, 16),
+            component(0, 6, 4, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBA128BE (235)
+    AVPixFmtDescriptor {
+        name: "rgba128be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 16, 0, 0, 32),
+            component(0, 16, 4, 0, 32),
+            component(0, 16, 8, 0, 32),
+            component(0, 16, 12, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGBA128LE (236)
+    AVPixFmtDescriptor {
+        name: "rgba128le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 16, 0, 0, 32),
+            component(0, 16, 4, 0, 32),
+            component(0, 16, 8, 0, 32),
+            component(0, 16, 12, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB96BE (237)
+    AVPixFmtDescriptor {
+        name: "rgb96be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 12, 0, 0, 32),
+            component(0, 12, 4, 0, 32),
+            component(0, 12, 8, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_RGB96LE (238)
+    AVPixFmtDescriptor {
+        name: "rgb96le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 12, 0, 0, 32),
+            component(0, 12, 4, 0, 32),
+            component(0, 12, 8, 0, 32),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y216BE (239)
+    AVPixFmtDescriptor {
+        name: "y216be",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 6, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_Y216LE (240)
+    AVPixFmtDescriptor {
+        name: "y216le",
+        nb_components: 3,
+        log2_chroma_w: 1,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 6, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV48BE (241)
+    AVPixFmtDescriptor {
+        name: "xv48be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+    // AV_PIX_FMT_XV48LE (242)
+    AVPixFmtDescriptor {
+        name: "xv48le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 2, 0, 16),
+            component(0, 8, 0, 0, 16),
+            component(0, 8, 4, 0, 16),
+            component(0, 8, 6, 0, 16),
+        ],
+        flags: 0,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRPF16BE (243)
+    AVPixFmtDescriptor {
+        name: "gbrpf16be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRPF16LE (244)
+    AVPixFmtDescriptor {
+        name: "gbrpf16le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAPF16BE (245)
+    AVPixFmtDescriptor {
+        name: "gbrapf16be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_ALPHA
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAPF16LE (246)
+    AVPixFmtDescriptor {
+        name: "gbrapf16le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 0, 16),
+            component(0, 2, 0, 0, 16),
+            component(1, 2, 0, 0, 16),
+            component(3, 2, 0, 0, 16),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_ALPHA
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAYF16BE (247)
+    AVPixFmtDescriptor {
+        name: "grayf16be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAYF16LE (248)
+    AVPixFmtDescriptor {
+        name: "grayf16le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_FLOAT,
+        alias: None,
+    },
+    // AV_PIX_FMT_AMF_SURFACE (249)
+    AVPixFmtDescriptor {
+        name: "amf",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_GRAY32BE (250)
+    AVPixFmtDescriptor {
+        name: "gray32be",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE,
+        alias: Some("y32be"),
+    },
+    // AV_PIX_FMT_GRAY32LE (251)
+    AVPixFmtDescriptor {
+        name: "gray32le",
+        nb_components: 1,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: 0,
+        alias: Some("y32le"),
+    },
+    // AV_PIX_FMT_YAF32BE (252)
+    AVPixFmtDescriptor {
+        name: "yaf32be",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 32),
+            component(0, 8, 4, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YAF32LE (253)
+    AVPixFmtDescriptor {
+        name: "yaf32le",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 8, 0, 0, 32),
+            component(0, 8, 4, 0, 32),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YAF16BE (254)
+    AVPixFmtDescriptor {
+        name: "yaf16be",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YAF16LE (255)
+    AVPixFmtDescriptor {
+        name: "yaf16le",
+        nb_components: 2,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 4, 0, 0, 16),
+            component(0, 4, 2, 0, 16),
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP32BE (256)
+    AVPixFmtDescriptor {
+        name: "gbrap32be",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            component(3, 4, 0, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_BE
+            | AV_PIX_FMT_FLAG_PLANAR
+            | AV_PIX_FMT_FLAG_RGB
+            | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRAP32LE (257)
+    AVPixFmtDescriptor {
+        name: "gbrap32le",
+        nb_components: 4,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 4, 0, 0, 32),
+            component(0, 4, 0, 0, 32),
+            component(1, 4, 0, 0, 32),
+            component(3, 4, 0, 0, 32),
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_ALPHA,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P10MSBBE (258)
+    AVPixFmtDescriptor {
+        name: "yuv444p10msbbe",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 2, 0, 6, 10),
+            component(2, 2, 0, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P10MSBLE (259)
+    AVPixFmtDescriptor {
+        name: "yuv444p10msble",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 6, 10),
+            component(1, 2, 0, 6, 10),
+            component(2, 2, 0, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P12MSBBE (260)
+    AVPixFmtDescriptor {
+        name: "yuv444p12msbbe",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            component(2, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_YUV444P12MSBLE (261)
+    AVPixFmtDescriptor {
+        name: "yuv444p12msble",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            component(2, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP10MSBBE (262)
+    AVPixFmtDescriptor {
+        name: "gbrp10msbbe",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 6, 10),
+            component(0, 2, 0, 6, 10),
+            component(1, 2, 0, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP10MSBLE (263)
+    AVPixFmtDescriptor {
+        name: "gbrp10msble",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 6, 10),
+            component(0, 2, 0, 6, 10),
+            component(1, 2, 0, 6, 10),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP12MSBBE (264)
+    AVPixFmtDescriptor {
+        name: "gbrp12msbbe",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 4, 12),
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_GBRP12MSBLE (265)
+    AVPixFmtDescriptor {
+        name: "gbrp12msble",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(2, 2, 0, 4, 12),
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_RGB,
+        alias: None,
+    },
+    // AV_PIX_FMT_OHCODEC (266)
+    AVPixFmtDescriptor {
+        name: "ohcodec",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_CUARRAY (267)
+    AVPixFmtDescriptor {
+        name: "cuarray",
+        nb_components: 0,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_HWACCEL,
+        alias: None,
+    },
+    // AV_PIX_FMT_XYZP12LE (268)
+    AVPixFmtDescriptor {
+        name: "xyzp12le",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            component(2, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_XYZ,
+        alias: None,
+    },
+    // AV_PIX_FMT_XYZP12BE (269)
+    AVPixFmtDescriptor {
+        name: "xyzp12be",
+        nb_components: 3,
+        log2_chroma_w: 0,
+        log2_chroma_h: 0,
+        comp: [
+            component(0, 2, 0, 4, 12),
+            component(1, 2, 0, 4, 12),
+            component(2, 2, 0, 4, 12),
+            EMPTY_COMPONENT,
+        ],
+        flags: AV_PIX_FMT_FLAG_PLANAR | AV_PIX_FMT_FLAG_XYZ | AV_PIX_FMT_FLAG_BE,
+        alias: None,
+    },
+];
+
+/// The first format with `name`, or `AV_PIX_FMT_NONE`.
+fn get_pix_fmt_internal(name: &[u8]) -> i32 {
+    for (index, descriptor) in AV_PIX_FMT_DESCRIPTORS.iter().enumerate() {
+        if descriptor.name.as_bytes() == name
+            || descriptor
+                .alias
+                .is_some_and(|alias| av_match_name(name, alias.as_bytes()))
+        {
+            return index as i32;
+        }
+    }
+    AV_PIX_FMT_NONE
+}
+
+/// `av_get_pix_fmt_name()`: the descriptor name, or `None` when the format
+/// has no descriptor.
+#[must_use]
+pub fn av_get_pix_fmt_name(pix_fmt: i32) -> Option<&'static str> {
+    av_pix_fmt_desc_get(pix_fmt).map(|descriptor| descriptor.name)
+}
+
+/// `av_get_pix_fmt()`: look a format up by name, alias or endian suffix.
+///
+/// `rgb32` and `bgr32` are remapped to their endian-specific names first, and
+/// a failed lookup is retried with `le` appended, as in the original.
+#[must_use]
+pub fn av_get_pix_fmt(name: &[u8]) -> i32 {
+    let name = cstr(name);
+    let name = match name {
+        b"rgb32" => b"bgra".as_slice(),
+        b"bgr32" => b"rgba".as_slice(),
+        _ => name,
+    };
+    let pix_fmt = get_pix_fmt_internal(name);
+    if pix_fmt != AV_PIX_FMT_NONE {
+        return pix_fmt;
+    }
+
+    let mut suffixed = name.to_vec();
+    suffixed.extend_from_slice(b"le");
+    suffixed.truncate(31);
+    get_pix_fmt_internal(&suffixed)
+}
+
+/// `av_pix_fmt_desc_get()`: the descriptor of a format, if it is in range.
+#[must_use]
+pub fn av_pix_fmt_desc_get(pix_fmt: i32) -> Option<&'static AVPixFmtDescriptor> {
+    if !(0..AV_PIX_FMT_NB).contains(&pix_fmt) {
+        return None;
+    }
+    AV_PIX_FMT_DESCRIPTORS.get(pix_fmt as usize)
+}
+
+/// The index of a descriptor taken from [`AV_PIX_FMT_DESCRIPTORS`].
+fn descriptor_index(descriptor: &AVPixFmtDescriptor) -> Option<usize> {
+    AV_PIX_FMT_DESCRIPTORS
+        .iter()
+        .position(|candidate| core::ptr::eq(candidate, descriptor))
+}
+
+/// `av_pix_fmt_desc_next()`: the descriptor after `prev`, starting at the
+/// first one when `prev` is `None`.
+#[must_use]
+pub fn av_pix_fmt_desc_next(
+    prev: Option<&AVPixFmtDescriptor>,
+) -> Option<&'static AVPixFmtDescriptor> {
+    match prev {
+        None => AV_PIX_FMT_DESCRIPTORS.first(),
+        Some(prev) => {
+            let index = descriptor_index(prev)?;
+            AV_PIX_FMT_DESCRIPTORS.get(index + 1)
+        }
+    }
+}
+
+/// `av_pix_fmt_desc_get_id()`: the format id of a descriptor.
+#[must_use]
+pub fn av_pix_fmt_desc_get_id(descriptor: &AVPixFmtDescriptor) -> i32 {
+    descriptor_index(descriptor).map_or(AV_PIX_FMT_NONE, |index| index as i32)
+}
+
+/// `av_get_bits_per_pixel()`: the average bits per pixel.
+#[must_use]
+pub fn av_get_bits_per_pixel(pixdesc: &AVPixFmtDescriptor) -> i32 {
+    let log2_pixels = i32::from(pixdesc.log2_chroma_w) + i32::from(pixdesc.log2_chroma_h);
+    let mut bits = 0;
+    for (component, comp) in pixdesc
+        .comp
+        .iter()
+        .take(usize::from(pixdesc.nb_components))
+        .enumerate()
+    {
+        let shift = if component == 1 || component == 2 {
+            0
+        } else {
+            log2_pixels
+        };
+        bits += comp.depth << shift;
+    }
+    bits >> log2_pixels
+}
+
+/// `av_get_padded_bits_per_pixel()`: bits per pixel including padding.
+#[must_use]
+pub fn av_get_padded_bits_per_pixel(pixdesc: &AVPixFmtDescriptor) -> i32 {
+    let log2_pixels = i32::from(pixdesc.log2_chroma_w) + i32::from(pixdesc.log2_chroma_h);
+    let mut steps = [0i32; 4];
+    for (component, comp) in pixdesc
+        .comp
+        .iter()
+        .take(usize::from(pixdesc.nb_components))
+        .enumerate()
+    {
+        let shift = if component == 1 || component == 2 {
+            0
+        } else {
+            log2_pixels
+        };
+        if let Some(step) = steps.get_mut(comp.plane as usize) {
+            *step = comp.step << shift;
+        }
+    }
+    let mut bits: i32 = steps.iter().sum();
+    if pixdesc.flags & AV_PIX_FMT_FLAG_BITSTREAM == 0 {
+        bits *= 8;
+    }
+    bits >> log2_pixels
+}
+
+/// `av_pix_fmt_get_chroma_sub_sample()`: the horizontal and vertical chroma
+/// subsampling shifts.
+pub fn av_pix_fmt_get_chroma_sub_sample(pix_fmt: i32) -> Result<(i32, i32), i32> {
+    let descriptor = av_pix_fmt_desc_get(pix_fmt).ok_or(AVERROR_ENOSYS)?;
+    Ok((
+        i32::from(descriptor.log2_chroma_w),
+        i32::from(descriptor.log2_chroma_h),
+    ))
+}
+
+/// `av_pix_fmt_count_planes()`: the number of planes the format uses.
+pub fn av_pix_fmt_count_planes(pix_fmt: i32) -> Result<i32, i32> {
+    let descriptor = av_pix_fmt_desc_get(pix_fmt).ok_or(AVERROR_EINVAL)?;
+    let mut planes = [false; 4];
+    for comp in descriptor
+        .comp
+        .iter()
+        .take(usize::from(descriptor.nb_components))
+    {
+        if let Some(plane) = planes.get_mut(comp.plane as usize) {
+            *plane = true;
+        }
+    }
+    Ok(planes.iter().filter(|&&used| used).count() as i32)
+}
+
+/// `av_pix_fmt_swap_endianness()`: the same format with the opposite byte
+/// order, or `AV_PIX_FMT_NONE` when the name has no `be`/`le` suffix.
+#[must_use]
+pub fn av_pix_fmt_swap_endianness(pix_fmt: i32) -> i32 {
+    let Some(descriptor) = av_pix_fmt_desc_get(pix_fmt) else {
+        return AV_PIX_FMT_NONE;
+    };
+    let name = descriptor.name.as_bytes();
+    let length = name.len().min(15);
+    if length < 2 {
+        return AV_PIX_FMT_NONE;
+    }
+    let mut copied = [0u8; 16];
+    copied[..length].copy_from_slice(&name[..length]);
+    if &copied[length - 2..length] != b"be" && &copied[length - 2..length] != b"le" {
+        return AV_PIX_FMT_NONE;
+    }
+    copied[length - 2] ^= b'b' ^ b'l';
+    get_pix_fmt_internal(&copied[..length])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_descriptor_name_resolves_to_its_id() {
+        assert_eq!(AV_PIX_FMT_DESCRIPTORS.len(), AV_PIX_FMT_NB as usize);
+        for (index, descriptor) in AV_PIX_FMT_DESCRIPTORS.iter().enumerate() {
+            assert_eq!(av_get_pix_fmt(descriptor.name.as_bytes()), index as i32);
+            assert_eq!(av_get_pix_fmt_name(index as i32), Some(descriptor.name));
+            assert_eq!(av_pix_fmt_desc_get(index as i32), Some(descriptor));
+            assert_eq!(av_pix_fmt_desc_get_id(descriptor), index as i32);
+        }
+    }
+
+    #[test]
+    fn representative_descriptors_match_the_original_table() {
+        let yuv420p = av_pix_fmt_desc_get(AV_PIX_FMT_YUV420P).unwrap();
+        assert_eq!(yuv420p.name, "yuv420p");
+        assert_eq!(yuv420p.nb_components, 3);
+        assert_eq!((yuv420p.log2_chroma_w, yuv420p.log2_chroma_h), (1, 1));
+        assert_eq!(
+            yuv420p.comp[0],
+            AVComponentDescriptor {
+                plane: 0,
+                step: 1,
+                offset: 0,
+                shift: 0,
+                depth: 8
+            }
+        );
+        assert_eq!(yuv420p.comp[1].plane, 1);
+        assert_eq!(yuv420p.flags, AV_PIX_FMT_FLAG_PLANAR);
+
+        let rgb24 = av_pix_fmt_desc_get(AV_PIX_FMT_RGB24).unwrap();
+        assert_eq!(
+            rgb24.comp[2],
+            AVComponentDescriptor {
+                plane: 0,
+                step: 3,
+                offset: 2,
+                shift: 0,
+                depth: 8
+            }
+        );
+        assert_eq!(rgb24.flags, AV_PIX_FMT_FLAG_RGB);
+
+        let mono = av_pix_fmt_desc_get(AV_PIX_FMT_MONOBLACK).unwrap();
+        assert_eq!(mono.comp[0].depth, 1);
+        assert_eq!(mono.comp[0].shift, 7);
+        assert_eq!(mono.flags, AV_PIX_FMT_FLAG_BITSTREAM);
+
+        let yuv444p16be = av_pix_fmt_desc_get(AV_PIX_FMT_YUV444P16BE).unwrap();
+        assert_eq!(yuv444p16be.comp[0].depth, 16);
+        assert_eq!(
+            yuv444p16be.flags,
+            AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PLANAR
+        );
+
+        let vaapi = av_pix_fmt_desc_get(AV_PIX_FMT_VAAPI).unwrap();
+        assert_eq!(vaapi.nb_components, 0);
+        assert_eq!(vaapi.flags, AV_PIX_FMT_FLAG_HWACCEL);
+
+        let bayer = av_pix_fmt_desc_get(AV_PIX_FMT_BAYER_BGGR16BE).unwrap();
+        assert_eq!(bayer.nb_components, 3);
+        assert_eq!(
+            bayer.comp[1],
+            AVComponentDescriptor {
+                plane: 0,
+                step: 2,
+                offset: 0,
+                shift: 0,
+                depth: 8
+            }
+        );
+        assert_eq!(
+            bayer.flags,
+            AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_BAYER
+        );
+    }
+
+    #[test]
+    fn aliases_and_endian_suffixes_resolve_like_the_original() {
+        assert_eq!(av_get_pix_fmt(b"gray8"), AV_PIX_FMT_GRAY8);
+        assert_eq!(av_get_pix_fmt(b"y8"), AV_PIX_FMT_GRAY8);
+        assert_eq!(av_get_pix_fmt(b"rgb32"), AV_PIX_FMT_BGRA);
+        assert_eq!(av_get_pix_fmt(b"bgr32"), AV_PIX_FMT_RGBA);
+        assert_eq!(av_get_pix_fmt(b"yuv420p10"), AV_PIX_FMT_YUV420P10LE);
+        assert_eq!(av_get_pix_fmt(b"yuv420p10le"), AV_PIX_FMT_YUV420P10LE);
+        assert_eq!(av_get_pix_fmt(b"none"), AV_PIX_FMT_NONE);
+        assert_eq!(av_get_pix_fmt(b""), AV_PIX_FMT_NONE);
+    }
+
+    #[test]
+    fn bits_per_pixel_and_plane_helpers_match_the_table() {
+        let yuv420p = av_pix_fmt_desc_get(AV_PIX_FMT_YUV420P).unwrap();
+        assert_eq!(av_get_bits_per_pixel(yuv420p), 12);
+        assert_eq!(av_get_padded_bits_per_pixel(yuv420p), 12);
+        assert_eq!(av_pix_fmt_count_planes(AV_PIX_FMT_YUV420P), Ok(3));
+        assert_eq!(
+            av_pix_fmt_get_chroma_sub_sample(AV_PIX_FMT_YUV420P),
+            Ok((1, 1))
+        );
+
+        let rgb24 = av_pix_fmt_desc_get(AV_PIX_FMT_RGB24).unwrap();
+        assert_eq!(av_get_bits_per_pixel(rgb24), 24);
+        assert_eq!(av_get_padded_bits_per_pixel(rgb24), 24);
+        assert_eq!(av_pix_fmt_count_planes(AV_PIX_FMT_RGB24), Ok(1));
+        assert_eq!(
+            av_pix_fmt_get_chroma_sub_sample(AV_PIX_FMT_RGB24),
+            Ok((0, 0))
+        );
+
+        let mono = av_pix_fmt_desc_get(AV_PIX_FMT_MONOWHITE).unwrap();
+        assert_eq!(av_get_bits_per_pixel(mono), 1);
+        assert_eq!(av_get_padded_bits_per_pixel(mono), 1);
+
+        assert_eq!(av_pix_fmt_count_planes(AV_PIX_FMT_VAAPI), Ok(0));
+        assert_eq!(av_pix_fmt_get_chroma_sub_sample(-1), Err(AVERROR_ENOSYS));
+        assert_eq!(av_pix_fmt_count_planes(-1), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn endianness_swapping_only_touches_be_and_le_names() {
+        assert_eq!(
+            av_pix_fmt_swap_endianness(AV_PIX_FMT_YUV444P16LE),
+            AV_PIX_FMT_YUV444P16BE
+        );
+        assert_eq!(
+            av_pix_fmt_swap_endianness(AV_PIX_FMT_YUV444P16BE),
+            AV_PIX_FMT_YUV444P16LE
+        );
+        assert_eq!(
+            av_pix_fmt_swap_endianness(AV_PIX_FMT_RGBA64LE),
+            AV_PIX_FMT_RGBA64BE
+        );
+        assert_eq!(
+            av_pix_fmt_swap_endianness(AV_PIX_FMT_GRAY8),
+            AV_PIX_FMT_NONE
+        );
+        assert_eq!(
+            av_pix_fmt_swap_endianness(AV_PIX_FMT_VAAPI),
+            AV_PIX_FMT_NONE
+        );
+        assert_eq!(av_pix_fmt_swap_endianness(-1), AV_PIX_FMT_NONE);
+    }
+
+    #[test]
+    fn every_descriptor_has_consistent_derived_values() {
+        for (index, descriptor) in AV_PIX_FMT_DESCRIPTORS.iter().enumerate() {
+            assert!(descriptor.nb_components <= 4);
+            for comp in descriptor
+                .comp
+                .iter()
+                .take(usize::from(descriptor.nb_components))
+            {
+                assert!((0..4).contains(&comp.plane), "{} plane", descriptor.name);
+                assert!(comp.step > 0, "{} step", descriptor.name);
+                assert!(comp.depth > 0, "{} depth", descriptor.name);
+            }
+            let bits = av_get_bits_per_pixel(descriptor);
+            let padded = av_get_padded_bits_per_pixel(descriptor);
+            assert!(bits >= 0, "{} bits", descriptor.name);
+            assert!(padded >= bits, "{} padded bits", descriptor.name);
+            assert_eq!(av_pix_fmt_desc_get_id(descriptor), index as i32);
+            let planes = av_pix_fmt_count_planes(index as i32).unwrap();
+            assert!((0..=4).contains(&planes), "{} planes", descriptor.name);
+            if let Some(name) = descriptor.name.strip_suffix("le") {
+                assert!(
+                    AV_PIX_FMT_DESCRIPTORS
+                        .iter()
+                        .any(|candidate| candidate.name == format!("{name}be")),
+                    "{} has no big-endian counterpart",
+                    descriptor.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn descriptor_iteration_walks_every_format_once() {
+        let mut count = 0;
+        let mut descriptor = av_pix_fmt_desc_next(None);
+        while let Some(current) = descriptor {
+            assert_eq!(av_pix_fmt_desc_get_id(current), count);
+            count += 1;
+            descriptor = av_pix_fmt_desc_next(Some(current));
+        }
+        assert_eq!(count, AV_PIX_FMT_NB);
+    }
+}

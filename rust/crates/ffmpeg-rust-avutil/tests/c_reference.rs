@@ -13,7 +13,7 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, avstring, base64, bprint, common, crc, dict, eval, intmath, mathematics, opt,
-    parseutils, rational,
+    parseutils, pixdesc, rational, samplefmt,
 };
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
@@ -2660,4 +2660,270 @@ fn bprint_grow_matches_the_compiled_original() {
             (second, size, complete)
         );
     }
+}
+
+#[test]
+fn opt_dictionary_setter_matches_the_compiled_original() {
+    for fields in cases("optdict") {
+        let input = nullable_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_count: usize = fields[2].parse().unwrap();
+        let expected: Vec<dict::AVDictionaryEntry> = fields[3..]
+            .chunks(2)
+            .map(|pair| dict::AVDictionaryEntry {
+                key: hex_field(pair[0]),
+                value: hex_field(pair[1]),
+            })
+            .collect();
+        assert_eq!(expected.len(), expected_count, "{input:?}: record count");
+
+        let Some(input) = input else {
+            assert_eq!(expected_ret, -22, "null must be rejected");
+            assert_eq!(expected_count, 0, "null must leave the dictionary empty");
+            continue;
+        };
+        match opt::set_string_dict(Some(&input)) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value.count() as usize, expected_count, "{input:?}: count");
+                assert_eq!(value.entries(), expected.as_slice(), "{input:?}: entries");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert_eq!(
+                    expected_count, 0,
+                    "{input:?}: failure must discard the parsed entries"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn samplefmt_matches_the_compiled_original() {
+    for fields in cases("sfmtid") {
+        let expected: i32 = fields[1].parse().unwrap();
+        let actual = match fields[0] {
+            "NONE" => samplefmt::AV_SAMPLE_FMT_NONE,
+            "U8" => samplefmt::AV_SAMPLE_FMT_U8,
+            "S16" => samplefmt::AV_SAMPLE_FMT_S16,
+            "S32" => samplefmt::AV_SAMPLE_FMT_S32,
+            "FLT" => samplefmt::AV_SAMPLE_FMT_FLT,
+            "DBL" => samplefmt::AV_SAMPLE_FMT_DBL,
+            "U8P" => samplefmt::AV_SAMPLE_FMT_U8P,
+            "S16P" => samplefmt::AV_SAMPLE_FMT_S16P,
+            "S32P" => samplefmt::AV_SAMPLE_FMT_S32P,
+            "FLTP" => samplefmt::AV_SAMPLE_FMT_FLTP,
+            "DBLP" => samplefmt::AV_SAMPLE_FMT_DBLP,
+            "S64" => samplefmt::AV_SAMPLE_FMT_S64,
+            "S64P" => samplefmt::AV_SAMPLE_FMT_S64P,
+            "DSD" => samplefmt::AV_SAMPLE_FMT_DSD,
+            "NB" => samplefmt::AV_SAMPLE_FMT_NB,
+            other => panic!("unknown sample format constant {other}"),
+        };
+        assert_eq!(actual, expected, "{}", fields[0]);
+    }
+
+    for fields in cases("sfmt") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let expected_name = nullable_field(fields[1]);
+        assert_eq!(
+            samplefmt::av_get_sample_fmt_name(fmt).map(str::as_bytes),
+            expected_name.as_deref(),
+            "name of {fmt}"
+        );
+        let expected: Vec<i32> = fields[2..7]
+            .iter()
+            .map(|field| field.parse().unwrap())
+            .collect();
+        assert_eq!(
+            vec![
+                samplefmt::av_get_bytes_per_sample(fmt),
+                samplefmt::av_sample_fmt_is_planar(fmt),
+                samplefmt::av_get_packed_sample_fmt(fmt),
+                samplefmt::av_get_planar_sample_fmt(fmt),
+                samplefmt::av_get_alt_sample_fmt(fmt, 1),
+            ],
+            expected,
+            "metadata of {fmt}"
+        );
+    }
+
+    for fields in cases("sfmtname") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(samplefmt::av_get_sample_fmt(&name), expected, "{name:?}");
+    }
+
+    for fields in cases("sfmtstr") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        assert_eq!(fields[2], "1", "the original always returns buf");
+        let mut buf = [0xAAu8; 16];
+        let _ = samplefmt::av_get_sample_fmt_string(&mut buf[..size], fmt);
+        assert_eq!(hex_encode(&buf), fields[3], "{fmt} with size {size}");
+    }
+
+    for fields in cases("sfmtbuf") {
+        let channels: i32 = fields[0].parse().unwrap();
+        let samples: i32 = fields[1].parse().unwrap();
+        let fmt: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let null_linesize = fields[5] == "1";
+        let expected_linesize: i32 = fields[6].parse().unwrap();
+        let mut linesize = -1;
+        let ret = samplefmt::av_samples_get_buffer_size(
+            if null_linesize {
+                None
+            } else {
+                Some(&mut linesize)
+            },
+            channels,
+            samples,
+            fmt,
+            align,
+        );
+        assert_eq!(
+            ret, expected_ret,
+            "{channels} channels, {samples} samples, format {fmt}, align {align}"
+        );
+        assert_eq!(
+            linesize, expected_linesize,
+            "{channels} channels, {samples} samples, format {fmt}, align {align}"
+        );
+    }
+}
+
+#[test]
+fn pixdesc_matches_the_compiled_original() {
+    for fields in cases("pixlookup") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(pixdesc::av_get_pix_fmt(&name), expected, "{name:?}");
+    }
+
+    for fields in cases("pixdesc") {
+        let id: i32 = fields[0].parse().unwrap();
+        let expected_name = String::from_utf8(hex_field(fields[1])).unwrap();
+        let desc = pixdesc::av_pix_fmt_desc_get(id).expect("descriptor in range");
+        assert_eq!(desc.name, expected_name, "name of {id}");
+        assert_eq!(pixdesc::av_get_pix_fmt_name(id), Some(desc.name));
+        assert_eq!(
+            i32::from(desc.nb_components),
+            fields[2].parse::<i32>().unwrap(),
+            "components of {id}"
+        );
+        assert_eq!(
+            i32::from(desc.log2_chroma_w),
+            fields[3].parse::<i32>().unwrap(),
+            "chroma width of {id}"
+        );
+        assert_eq!(
+            i32::from(desc.log2_chroma_h),
+            fields[4].parse::<i32>().unwrap(),
+            "chroma height of {id}"
+        );
+        assert_eq!(
+            desc.flags,
+            u64::from(fields[5].parse::<u32>().unwrap()),
+            "flags of {id}"
+        );
+        for (component, comp) in desc.comp.iter().enumerate() {
+            let comp = *comp;
+            let base = 6 + component * 5;
+            assert_eq!(
+                comp.plane,
+                fields[base].parse::<i32>().unwrap(),
+                "plane of component {component} of {id}"
+            );
+            assert_eq!(
+                comp.step,
+                fields[base + 1].parse::<i32>().unwrap(),
+                "step of component {component} of {id}"
+            );
+            assert_eq!(
+                comp.offset,
+                fields[base + 2].parse::<i32>().unwrap(),
+                "offset of component {component} of {id}"
+            );
+            assert_eq!(
+                comp.shift,
+                fields[base + 3].parse::<i32>().unwrap(),
+                "shift of component {component} of {id}"
+            );
+            assert_eq!(
+                comp.depth,
+                fields[base + 4].parse::<i32>().unwrap(),
+                "depth of component {component} of {id}"
+            );
+        }
+        assert_eq!(
+            desc.alias.map(str::as_bytes),
+            nullable_field(fields[26]).as_deref(),
+            "alias of {id}"
+        );
+        assert_eq!(
+            pixdesc::av_get_bits_per_pixel(desc),
+            fields[27].parse::<i32>().unwrap(),
+            "bits per pixel of {id}"
+        );
+        assert_eq!(
+            pixdesc::av_get_padded_bits_per_pixel(desc),
+            fields[28].parse::<i32>().unwrap(),
+            "padded bits per pixel of {id}"
+        );
+        assert_eq!(
+            pixdesc::av_pix_fmt_count_planes(id),
+            Ok(fields[29].parse::<i32>().unwrap()),
+            "planes of {id}"
+        );
+        let chroma_ret: i32 = fields[30].parse().unwrap();
+        let h_shift: i32 = fields[31].parse().unwrap();
+        let v_shift: i32 = fields[32].parse().unwrap();
+        match pixdesc::av_pix_fmt_get_chroma_sub_sample(id) {
+            Ok(value) => {
+                assert_eq!(chroma_ret, 0, "chroma return of {id}");
+                assert_eq!(value, (h_shift, v_shift), "chroma of {id}");
+            }
+            Err(error) => {
+                assert_eq!(error, chroma_ret, "chroma return of {id}");
+                assert!(chroma_ret < 0, "chroma of {id}");
+            }
+        }
+        assert_eq!(
+            pixdesc::av_pix_fmt_swap_endianness(id),
+            fields[33].parse::<i32>().unwrap(),
+            "endianness swap of {id}"
+        );
+        assert_eq!(
+            pixdesc::av_pix_fmt_desc_get_id(desc),
+            fields[34].parse::<i32>().unwrap(),
+            "descriptor id of {id}"
+        );
+    }
+
+    for fields in cases("pixget") {
+        let id: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_pix_fmt_desc_get(id).is_some(),
+            fields[1] == "1",
+            "descriptor {id}"
+        );
+    }
+
+    let expected_next: Vec<String> = cases("pixnext")
+        .into_iter()
+        .map(|fields| String::from_utf8(hex_field(fields[1])).unwrap())
+        .collect();
+    let expected_end: usize = cases("pixnextend")[0][0].parse().unwrap();
+    assert_eq!(expected_next.len(), expected_end);
+
+    let mut descriptor = None;
+    let mut actual_next = Vec::new();
+    while let Some(current) = pixdesc::av_pix_fmt_desc_next(descriptor) {
+        actual_next.push(current.name.to_owned());
+        descriptor = Some(current);
+    }
+    assert_eq!(actual_next, expected_next);
 }

@@ -21,7 +21,10 @@ pub mod lls;
 pub mod mathematics;
 pub mod opt;
 pub mod parseutils;
+pub mod pixdesc;
+pub mod pixfmt;
 pub mod rational;
+pub mod samplefmt;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
 /// targets. The assembly itself needs a selection file, which the build

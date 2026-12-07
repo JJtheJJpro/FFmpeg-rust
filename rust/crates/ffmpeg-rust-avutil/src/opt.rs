@@ -6,10 +6,9 @@
 //! `set_string_number()`, and the string, binary, boolean, image-size,
 //! video-rate, color and duration setters. The duration setter follows
 //! `av_parse_time()` and is therefore Windows-only. The pixel-format,
-//! sample-format, dictionary and channel-layout setters need the corresponding
-//! table and dictionary-parsing ports; the rest of the option system (the
-//! AVClass lookup tree, defaults, units, dumping and copying) is not ported
-//! yet.
+//! sample-format and channel-layout setters need the corresponding table and
+//! channel-layout ports; the rest of the option system (the AVClass lookup
+//! tree, defaults, units, dumping and copying) is not ported yet.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
@@ -25,6 +24,7 @@
 use core::ffi::c_uint;
 
 use crate::avstring::{av_match_name, cstr};
+use crate::dict::{AVDictionary, av_dict_parse_string};
 use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
 use crate::eval;
 use crate::parseutils;
@@ -508,6 +508,20 @@ pub fn set_string_binary(value: Option<&[u8]>) -> Result<Option<Vec<u8>>, i32> {
     Ok(Some(bytes))
 }
 
+/// `set_string_dict()`: parse `key=value:key=value` pairs into a fresh
+/// dictionary. A null value selects an empty dictionary; a parse failure
+/// discards the entries parsed so far.
+pub fn set_string_dict(value: Option<&[u8]>) -> Result<AVDictionary, i32> {
+    let mut dictionary = AVDictionary::default();
+    if let Some(value) = value {
+        let ret = av_dict_parse_string(&mut dictionary, value, b"=", b":", 0);
+        if ret < 0 {
+            return Err(ret);
+        }
+    }
+    Ok(dictionary)
+}
+
 /// One hexadecimal digit, as `hexchar2int()`.
 fn hex_digit(byte: u8) -> Option<u8> {
     match byte {
@@ -694,6 +708,18 @@ mod tests {
         assert_eq!(set_string_binary(None), Ok(None));
         assert_eq!(set_string_binary(Some(b"0")), Err(AVERROR_EINVAL));
         assert_eq!(set_string_binary(Some(b"0g")), Err(AVERROR_EINVAL));
+
+        let dictionary = set_string_dict(Some(b"a=1:b=2")).unwrap();
+        assert_eq!(dictionary.count(), 2);
+        assert_eq!(dictionary.entries()[0].key.as_slice(), b"a");
+        assert_eq!(dictionary.entries()[0].value.as_slice(), b"1");
+        assert_eq!(dictionary.entries()[1].key.as_slice(), b"b");
+        assert_eq!(dictionary.entries()[1].value.as_slice(), b"2");
+        assert_eq!(set_string_dict(None).unwrap().count(), 0);
+        assert!(set_string_dict(Some(b"a=1:")).is_ok());
+        assert_eq!(set_string_dict(Some(b"a=1:b")).unwrap_err(), AVERROR_EINVAL);
+        assert_eq!(set_string_dict(Some(b"a")).unwrap_err(), AVERROR_EINVAL);
+        assert_eq!(set_string_dict(Some(b":a=1")).unwrap().count(), 1);
     }
 
     #[test]

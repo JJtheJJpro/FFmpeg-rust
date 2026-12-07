@@ -55,7 +55,9 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/mem.h"
 #include "libavutil/opt.h"
 #include "libavutil/parseutils.h"
+#include "libavutil/pixdesc.h"
 #include "libavutil/rational.h"
+#include "libavutil/samplefmt.h"
 
 static uint8_t data[512];
 
@@ -1999,6 +2001,7 @@ typedef struct OptScalarTest {
     float f;
     double d;
     AVRational q;
+    AVDictionary *dict;
 } OptScalarTest;
 
 static const AVOption opt_scalar_options[] = {
@@ -2013,6 +2016,7 @@ static const AVOption opt_scalar_options[] = {
     { "float", NULL, offsetof(OptScalarTest, f), AV_OPT_TYPE_FLOAT, { .dbl = 1.5 }, -10, 10, 0 },
     { "double", NULL, offsetof(OptScalarTest, d), AV_OPT_TYPE_DOUBLE, { .dbl = 1.5 }, -10, 10, 0 },
     { "rational", NULL, offsetof(OptScalarTest, q), AV_OPT_TYPE_RATIONAL, { .dbl = 1.0 / 3.0 }, -100, 100, 0 },
+    { "dict", NULL, offsetof(OptScalarTest, dict), AV_OPT_TYPE_DICT, { .str = NULL }, 0, 0, 0 },
     { "num", NULL, offsetof(OptScalarTest, i), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 100, 0, "num" },
     { "one", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "num" },
     { "two", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 2 }, 0, 0, 0, "num" },
@@ -2030,7 +2034,7 @@ static const AVClass opt_scalar_class = {
 static OptScalarTest new_scalar(void)
 {
     OptScalarTest obj = {
-        &opt_scalar_class, 77, NULL, NULL, 0, 888, 888, 888, 888, 1.75f, 2.75, { 3, 4 },
+        &opt_scalar_class, 77, NULL, NULL, 0, 888, 888, 888, 888, 1.75f, 2.75, { 3, 4 }, NULL,
     };
     return obj;
 }
@@ -2095,6 +2099,36 @@ static void opt_string_records(void)
             printf("-");
         printf("\n");
         av_free(obj.bin);
+    }
+}
+
+/* The AV_OPT_TYPE_DICT branch of opt_set_elem(); keys and values are printed
+ * as hex because they may contain spaces or separators. */
+static void opt_dict_records(void)
+{
+    static const char *const cases[] = {
+        NULL, "", "a=1", "a=1:b=2", "a=1:b=2:c=3", "a=1:a=2",
+        "a=1:b", ":a=1", "=1", "a=", "a=1:", "a=1::b=2",
+        "a=1=2", "a=1,b=2", "a=1\\:b=2", "a\\=1:b=2",
+        " a = 1 : b = 2 ", "a=1: b=2", "a=1:b=2:", "a==1",
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        OptScalarTest obj = new_scalar();
+        int ret = av_opt_set(&obj, "dict", cases[i], 0);
+        const AVDictionaryEntry *entry = NULL;
+
+        printf("optdict ");
+        print_opt_value(cases[i]);
+        printf(" %d %d", ret, av_dict_count(obj.dict));
+        while ((entry = av_dict_iterate(obj.dict, entry))) {
+            printf(" ");
+            print_hex((const uint8_t *)entry->key, (int)strlen(entry->key));
+            printf(" ");
+            print_hex((const uint8_t *)entry->value, (int)strlen(entry->value));
+        }
+        printf("\n");
+        av_dict_free(&obj.dict);
     }
 }
 
@@ -2414,6 +2448,168 @@ static void parseutils_records(void)
     }
 }
 
+/* libavutil/samplefmt.h: identifiers, metadata queries, format strings and
+ * buffer sizes. */
+static void samplefmt_records(void)
+{
+#define SFMT_ID(name) printf("sfmtid %s %d\n", #name, (int)AV_SAMPLE_FMT_##name)
+    SFMT_ID(NONE);
+    SFMT_ID(U8);
+    SFMT_ID(S16);
+    SFMT_ID(S32);
+    SFMT_ID(FLT);
+    SFMT_ID(DBL);
+    SFMT_ID(U8P);
+    SFMT_ID(S16P);
+    SFMT_ID(S32P);
+    SFMT_ID(FLTP);
+    SFMT_ID(DBLP);
+    SFMT_ID(S64);
+    SFMT_ID(S64P);
+    SFMT_ID(DSD);
+    SFMT_ID(NB);
+#undef SFMT_ID
+
+    for (int fmt = -2; fmt <= AV_SAMPLE_FMT_NB + 1; fmt++) {
+        printf("sfmt %d ", fmt);
+        print_opt_value(av_get_sample_fmt_name(fmt));
+        printf(" %d %d %d %d %d\n", av_get_bytes_per_sample(fmt),
+               av_sample_fmt_is_planar(fmt), av_get_packed_sample_fmt(fmt),
+               av_get_planar_sample_fmt(fmt), av_get_alt_sample_fmt(fmt, 1));
+    }
+
+    static const char *const names[] = {
+        "u8", "s16", "s32", "flt", "dbl", "u8p", "s16p", "s32p", "fltp",
+        "dblp", "s64", "s64p", "dsd", "U8", "S16P", "bogus", "",
+        "u8p ",
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(*names); i++) {
+        printf("sfmtname ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_get_sample_fmt(names[i]));
+    }
+
+    static const struct { int fmt, size; } strings[] = {
+        { -2, 16 }, { -1, 16 }, { 0, 16 }, { 1, 16 }, { 9, 16 },
+        { 12, 16 }, { 13, 16 }, { 100, 16 }, { 1, 0 }, { 1, 1 },
+        { 1, 5 }, { 1, 12 }, { 1, 13 },
+    };
+    for (unsigned i = 0; i < sizeof(strings) / sizeof(*strings); i++) {
+        char buf[16];
+        char *ret;
+        memset(buf, 0xAA, sizeof(buf));
+        ret = av_get_sample_fmt_string(buf, strings[i].size, strings[i].fmt);
+        printf("sfmtstr %d %d %d ", strings[i].fmt, strings[i].size,
+               ret == buf);
+        print_hex((const uint8_t *)buf, sizeof(buf));
+        printf("\n");
+    }
+
+    static const struct { int channels, samples, fmt, align, null_linesize; } buffers[] = {
+        { 2, 1024, AV_SAMPLE_FMT_U8, 0, 0 },
+        { 1, 33, AV_SAMPLE_FMT_U8, 0, 0 },
+        { 2, 1000, AV_SAMPLE_FMT_U8, 32, 0 },
+        { 2, 1000, AV_SAMPLE_FMT_S16P, 32, 0 },
+        { 1, 1, AV_SAMPLE_FMT_U8, 3, 0 },
+        { 2, 2, AV_SAMPLE_FMT_U8, 3, 0 },
+        { 2, 2, AV_SAMPLE_FMT_S16P, 1, 0 },
+        { 0, 10, AV_SAMPLE_FMT_U8, 1, 0 },
+        { 1, 0, AV_SAMPLE_FMT_U8, 1, 0 },
+        { 1, 10, AV_SAMPLE_FMT_NONE, 1, 0 },
+        { 1, 10, AV_SAMPLE_FMT_NB, 1, 0 },
+        { 1, INT_MAX - 30, AV_SAMPLE_FMT_U8, 0, 0 },
+        { INT_MAX, 2, AV_SAMPLE_FMT_U8, 1, 0 },
+        { 2, INT_MAX / 2, AV_SAMPLE_FMT_U8, 32, 0 },
+        { 1, 1024, AV_SAMPLE_FMT_DSD, 32, 0 },
+        { 3, 100, AV_SAMPLE_FMT_S64P, 64, 0 },
+        { 2, 1000, AV_SAMPLE_FMT_U8, 32, 1 },
+    };
+    for (unsigned i = 0; i < sizeof(buffers) / sizeof(*buffers); i++) {
+        int linesize = -1;
+        int ret = av_samples_get_buffer_size(
+            buffers[i].null_linesize ? NULL : &linesize, buffers[i].channels,
+            buffers[i].samples, buffers[i].fmt, buffers[i].align);
+        printf("sfmtbuf %d %d %d %d %d %d %d\n", buffers[i].channels,
+               buffers[i].samples, buffers[i].fmt, buffers[i].align, ret,
+               buffers[i].null_linesize, linesize);
+    }
+}
+
+static void print_pix_comp(const AVComponentDescriptor *comp)
+{
+    printf(" %d %d %d %d %d", comp->plane, comp->step, comp->offset,
+           comp->shift, comp->depth);
+}
+
+/* libavutil/pixdesc.c: the catalog, name lookup and derived helpers. */
+static void pixdesc_records(void)
+{
+    static const char *const extra_lookups[] = {
+        "yuv420p", "rgb24", "gray", "gray8", "y8", "bgra", "rgb32", "bgr32",
+        "argb", "rgba", "none", "bogus", "yuv420p10", "yuv420p10le",
+        "yuv420p10be", "gbrp", "xyz12", "xyz12le", "monow", "pal8", "",
+    };
+
+    for (unsigned i = 0; i < sizeof(extra_lookups) / sizeof(*extra_lookups); i++) {
+        printf("pixlookup ");
+        print_opt_value(extra_lookups[i]);
+        printf(" %d\n", av_get_pix_fmt(extra_lookups[i]));
+    }
+
+    for (int i = 0; i < AV_PIX_FMT_NB; i++) {
+        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(i);
+        int h_shift = -1, v_shift = -1;
+        int chroma_ret;
+
+        printf("pixlookup ");
+        print_opt_value(desc->name);
+        printf(" %d\n", av_get_pix_fmt(desc->name));
+        if (desc->alias) {
+            char aliases[128];
+            char *save = NULL;
+            av_strlcpy(aliases, desc->alias, sizeof(aliases));
+            for (char *alias = av_strtok(aliases, ",", &save); alias;
+                 alias = av_strtok(NULL, ",", &save)) {
+                printf("pixlookup ");
+                print_opt_value(alias);
+                printf(" %d\n", av_get_pix_fmt(alias));
+            }
+        }
+
+        printf("pixdesc %d ", i);
+        print_opt_value(av_get_pix_fmt_name(i));
+        printf(" %d %d %d %d", desc->nb_components, desc->log2_chroma_w,
+               desc->log2_chroma_h, (int)desc->flags);
+        for (int c = 0; c < 4; c++)
+            print_pix_comp(&desc->comp[c]);
+        printf(" ");
+        print_opt_value(desc->alias);
+        chroma_ret = av_pix_fmt_get_chroma_sub_sample(i, &h_shift, &v_shift);
+        printf(" %d %d %d %d %d %d %d %d\n",
+               av_get_bits_per_pixel(desc), av_get_padded_bits_per_pixel(desc),
+               av_pix_fmt_count_planes(i), chroma_ret, h_shift, v_shift,
+               av_pix_fmt_swap_endianness(i), av_pix_fmt_desc_get_id(desc));
+    }
+
+    {
+        static const int ids[] = { -1, AV_PIX_FMT_NB, INT_MIN, INT_MAX };
+        for (unsigned i = 0; i < sizeof(ids) / sizeof(*ids); i++)
+            printf("pixget %d %d\n", ids[i], av_pix_fmt_desc_get(ids[i]) != NULL);
+    }
+
+    {
+        const AVPixFmtDescriptor *desc = NULL;
+        int count = 0;
+        while ((desc = av_pix_fmt_desc_next(desc))) {
+            printf("pixnext %d ", count);
+            print_opt_value(desc->name);
+            printf("\n");
+            count++;
+        }
+        printf("pixnextend %d\n", count);
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -2520,7 +2716,10 @@ int main(void)
     opt_duration_records();
     opt_bool_records();
     opt_string_records();
+    opt_dict_records();
     opt_number_records();
+    samplefmt_records();
+    pixdesc_records();
 
     return 0;
 }
