@@ -3310,6 +3310,227 @@ fn probe() -> opt::OptObject {
     object
 }
 
+static TYPED_OPTIONS: [opt::AVOption; 19] = [
+    opt::AVOption {
+        name: "i",
+        help: "int",
+        offset: 0,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Int(7),
+        min: -10.0,
+        max: 10.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "u",
+        help: "unsigned int",
+        offset: 1,
+        kind: opt::OptionType::UInt,
+        default: opt::OptionDefault::Int(3),
+        min: 0.0,
+        max: 20.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "i64",
+        help: "int64",
+        offset: 2,
+        kind: opt::OptionType::Int64,
+        default: opt::OptionDefault::Int(5),
+        min: -100.0,
+        max: 100.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "u64",
+        help: "uint64",
+        offset: 3,
+        kind: opt::OptionType::UInt64,
+        default: opt::OptionDefault::Int(4),
+        min: 0.0,
+        max: 100.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "f",
+        help: "float",
+        offset: 4,
+        kind: opt::OptionType::Float,
+        default: opt::OptionDefault::Double(1.5),
+        min: -10.0,
+        max: 10.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "d",
+        help: "double",
+        offset: 5,
+        kind: opt::OptionType::Double,
+        default: opt::OptionDefault::Double(2.5),
+        min: -10.0,
+        max: 10.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "q",
+        help: "rational",
+        offset: 6,
+        kind: opt::OptionType::Rational,
+        default: opt::OptionDefault::Double(0.5),
+        min: -10.0,
+        max: 10.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "flag",
+        help: "flags",
+        offset: 7,
+        kind: opt::OptionType::Flags,
+        default: opt::OptionDefault::Int(1),
+        min: -1.0,
+        max: u32::MAX as f64,
+        flags: 0,
+        unit: Some("typed_flags"),
+    },
+    opt::AVOption {
+        name: "fa",
+        help: "flag a",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(1),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("typed_flags"),
+    },
+    opt::AVOption {
+        name: "fb",
+        help: "flag b",
+        offset: 0,
+        kind: opt::OptionType::Const,
+        default: opt::OptionDefault::Int(4),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: Some("typed_flags"),
+    },
+    opt::AVOption {
+        name: "b",
+        help: "bool",
+        offset: 8,
+        kind: opt::OptionType::Bool,
+        default: opt::OptionDefault::Int(-1),
+        min: -1.0,
+        max: 1.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "dur",
+        help: "duration",
+        offset: 9,
+        kind: opt::OptionType::Duration,
+        default: opt::OptionDefault::Int(500_000),
+        min: 0.0,
+        max: 10_000_000.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "pix",
+        help: "pixel format",
+        offset: 10,
+        kind: opt::OptionType::PixelFmt,
+        default: opt::OptionDefault::Int(0),
+        min: -1.0,
+        max: 300.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "smp",
+        help: "sample format",
+        offset: 11,
+        kind: opt::OptionType::SampleFmt,
+        default: opt::OptionDefault::Int(1),
+        min: -1.0,
+        max: 20.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "vr",
+        help: "video rate",
+        offset: 12,
+        kind: opt::OptionType::VideoRate,
+        default: opt::OptionDefault::Bytes(Some(b"25")),
+        min: 0.0,
+        max: 1000.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "size",
+        help: "image size",
+        offset: 13,
+        kind: opt::OptionType::ImageSize,
+        default: opt::OptionDefault::Bytes(Some(b"320x240")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "bin",
+        help: "binary",
+        offset: 14,
+        kind: opt::OptionType::Binary,
+        default: opt::OptionDefault::None,
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "dict",
+        help: "dictionary",
+        offset: 15,
+        kind: opt::OptionType::Dict,
+        default: opt::OptionDefault::Bytes(Some(b"a=1:b=2")),
+        min: 0.0,
+        max: 0.0,
+        flags: 0,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "ro",
+        help: "read only",
+        offset: 16,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Int(3),
+        min: i32::MIN as f64,
+        max: i32::MAX as f64,
+        flags: opt::AV_OPT_FLAG_READONLY,
+        unit: None,
+    },
+];
+static TYPED_CLASS: opt::AVClass = opt::AVClass {
+    class_name: "opt-typed",
+    options: &TYPED_OPTIONS,
+    child_classes: &[],
+};
+
+fn typed() -> opt::OptObject {
+    opt::OptObject::with_defaults(&TYPED_CLASS)
+}
+
 #[test]
 fn option_classes_match_the_compiled_reference() {
     let defaults = &cases("optclass_def")[0];
@@ -3526,6 +3747,306 @@ fn option_classes_match_the_compiled_reference() {
                 assert_eq!(rest, hex_field(fields[3]));
             }
             Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+}
+
+#[test]
+fn typed_helpers_match_the_compiled_reference() {
+    let object = typed();
+    for fields in cases("opttyped_getint") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected: i64 = fields[2].parse().unwrap();
+        match object.get_int(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getdouble") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected: f64 = fields[2].parse().unwrap();
+        match object.get_double(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getq") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = rational::Rational {
+            num: fields[2].parse().unwrap(),
+            den: fields[3].parse().unwrap(),
+        };
+        match object.get_q(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getvrate") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = rational::Rational {
+            num: fields[2].parse().unwrap(),
+            den: fields[3].parse().unwrap(),
+        };
+        match object.get_video_rate(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getpixel") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        match object.get_pixel_fmt(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getsample") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        match object.get_sample_fmt(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getsize") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected: [i32; 2] = [fields[2].parse().unwrap(), fields[3].parse().unwrap()];
+        match object.get_image_size(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual, expected);
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+    for fields in cases("opttyped_getdict") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_count: usize = fields[2].parse().unwrap();
+        match object.get_dict_val(&name, 0) {
+            Ok(actual) => {
+                assert_eq!(expected_ret, 0);
+                assert_eq!(actual.entries().len(), expected_count);
+                for (entry, pair) in actual.entries().iter().zip(fields[3..].chunks(2)) {
+                    assert_eq!(entry.key, hex_field(pair[0]));
+                    assert_eq!(entry.value, hex_field(pair[1]));
+                }
+            }
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    let mut object = typed();
+    for fields in cases("opttyped_setint") {
+        let name = hex_field(fields[0]);
+        let argument: i64 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_int(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setdouble") {
+        let name = hex_field(fields[0]);
+        let argument: f64 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_double(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setq") {
+        let name = hex_field(fields[0]);
+        let (num, den) = fields[1].split_once('/').unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        let argument = rational::Rational {
+            num: num.parse().unwrap(),
+            den: den.parse().unwrap(),
+        };
+        match object.set_q(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setvrate") {
+        let name = hex_field(fields[0]);
+        let (num, den) = fields[1].split_once('/').unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        let argument = rational::Rational {
+            num: num.parse().unwrap(),
+            den: den.parse().unwrap(),
+        };
+        match object.set_video_rate(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setbin") {
+        let name = hex_field(fields[0]);
+        let data = (fields[1] != "n").then(|| hex_field(fields[1]));
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_bin(&name, data.as_deref(), 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setimage") {
+        let name = hex_field(fields[0]);
+        let (width, height) = fields[1].split_once('x').unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_image_size(&name, width.parse().unwrap(), height.parse().unwrap(), 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setpixel") {
+        let name = hex_field(fields[0]);
+        let argument: i32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_pixel_fmt(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setsample") {
+        let name = hex_field(fields[0]);
+        let argument: i32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        match object.set_sample_fmt(&name, argument, 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
+        }
+    }
+    object = typed();
+    for fields in cases("opttyped_setdict") {
+        let name = hex_field(fields[0]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected_get: i32 = fields[3].parse().unwrap();
+        let argument = if fields[1] == "n" {
+            None
+        } else {
+            let mut parsed = dict::AVDictionary::default();
+            for pair in fields[1].split(':') {
+                let (key, value) = pair.split_once('=').unwrap();
+                dict::av_dict_set(&mut parsed, key.as_bytes(), Some(value.as_bytes()), 0);
+            }
+            Some(parsed)
+        };
+        match object.set_dict_val(&name, argument.as_ref(), 0) {
+            Ok(()) => assert_eq!(expected_ret, 0),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+        match object.get(&name, 0) {
+            Ok(Some(actual)) => {
+                assert_eq!(expected_get, 0);
+                assert_eq!(actual, hex_field(fields[4]));
+            }
+            Ok(None) => panic!("unexpected null for {}", String::from_utf8_lossy(&name)),
+            Err(error) => assert_eq!(error, expected_get),
         }
     }
 }

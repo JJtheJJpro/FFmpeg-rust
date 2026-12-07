@@ -274,6 +274,76 @@ fn write_number(
     })
 }
 
+/// `write_number()` for a typed setter: range-check and convert the value to
+/// the option's stored variant, following the original's per-type switch.
+fn write_option_number(
+    kind: OptionType,
+    min: f64,
+    max: f64,
+    num: f64,
+    den: i32,
+    intnum: i64,
+) -> Result<OptValue, i32> {
+    if kind != OptionType::Flags
+        && (den == 0
+            || max * f64::from(den) < num * intnum as f64
+            || min * f64::from(den) > num * intnum as f64)
+    {
+        return Err(AVERROR_ERANGE);
+    }
+    if kind == OptionType::Flags {
+        return flags_bits(num * intnum as f64 / f64::from(den)).map(OptValue::Flags);
+    }
+
+    let d = num / f64::from(den);
+    let rounded = d.round_ties_even() as i64;
+    const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
+    const TWO_POW_64: f64 = 18_446_744_073_709_551_616.0;
+
+    Ok(match kind {
+        OptionType::PixelFmt => OptValue::PixelFmt(rounded.wrapping_mul(intnum) as i32),
+        OptionType::SampleFmt => OptValue::SampleFmt(rounded.wrapping_mul(intnum) as i32),
+        OptionType::Bool => OptValue::Bool(rounded.wrapping_mul(intnum) as i32),
+        OptionType::Int => OptValue::Int(rounded.wrapping_mul(intnum) as i32),
+        OptionType::UInt => OptValue::UInt(rounded.wrapping_mul(intnum) as u32),
+        OptionType::Duration => OptValue::Duration(if intnum == 1 && d == TWO_POW_63 {
+            i64::MAX
+        } else {
+            rounded.wrapping_mul(intnum)
+        }),
+        OptionType::Int64 => OptValue::Int64(if intnum == 1 && d == TWO_POW_63 {
+            i64::MAX
+        } else {
+            rounded.wrapping_mul(intnum)
+        }),
+        OptionType::UInt64 => {
+            if intnum == 1 && d == TWO_POW_64 {
+                OptValue::UInt64(u64::MAX)
+            } else if d > TWO_POW_63 {
+                let low = (d - TWO_POW_63).round_ties_even() as i64 as u64;
+                OptValue::UInt64(low.wrapping_add(1 << 63).wrapping_mul(intnum as u64))
+            } else {
+                OptValue::UInt64((rounded as u64).wrapping_mul(intnum as u64))
+            }
+        }
+        OptionType::Float => OptValue::Float((num * intnum as f64 / f64::from(den)) as f32),
+        OptionType::Double => OptValue::Double(num * intnum as f64 / f64::from(den)),
+        OptionType::Rational | OptionType::VideoRate => {
+            let value = if num as i32 as f64 == num {
+                rational::make_q((num * intnum as f64) as i32, den)
+            } else {
+                double_to_rational(num * intnum as f64 / f64::from(den))
+            };
+            if kind == OptionType::Rational {
+                OptValue::Rational(value)
+            } else {
+                OptValue::VideoRate(value)
+            }
+        }
+        _ => return Err(AVERROR_EINVAL),
+    })
+}
+
 /// The whitespace `isspace()`/`strtol()` skip, stopping at a NUL byte.
 fn skip_isspace(value: &[u8], mut index: usize) -> usize {
     while value
@@ -1032,7 +1102,7 @@ impl OptObject {
             .map(|option| (Vec::new(), option))
     }
 
-    fn class_at(&self, path: &[usize]) -> &AVClass {
+    fn class_at(&self, path: &[usize]) -> &'static AVClass {
         let mut object = self;
         for index in path {
             object = &object.children[*index];
@@ -1054,6 +1124,77 @@ impl OptObject {
             object = &mut object.children[*index];
         }
         &mut object.values
+    }
+
+    fn option_value(
+        &self,
+        name: &[u8],
+        search_flags: i32,
+    ) -> Result<(&'static AVOption, &OptValue), i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let option = &self.class_at(&path).options[index];
+        Ok((option, &self.values_at(&path)[option.offset]))
+    }
+
+    fn writable_option(
+        &self,
+        name: &[u8],
+        search_flags: i32,
+    ) -> Result<(Vec<usize>, &'static AVOption), i32> {
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        let option = &self.class_at(&path).options[index];
+        if option.flags & AV_OPT_FLAG_READONLY != 0 {
+            return Err(AVERROR_EINVAL);
+        }
+        Ok((path, option))
+    }
+
+    fn set_numeric(
+        &mut self,
+        name: &[u8],
+        search_flags: i32,
+        num: f64,
+        den: i32,
+        intnum: i64,
+        required: Option<OptionType>,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if let Some(required) = required
+            && option.kind != required
+        {
+            return Err(AVERROR_EINVAL);
+        }
+        let value = write_option_number(option.kind, option.min, option.max, num, den, intnum)?;
+        self.values_at_mut(&path)[option.offset] = value;
+        Ok(())
+    }
+
+    fn set_format(
+        &mut self,
+        name: &[u8],
+        format: i32,
+        search_flags: i32,
+        required: OptionType,
+        format_count: i32,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if option.kind != required {
+            return Err(AVERROR_EINVAL);
+        }
+        let min = option.min.max(-1.0) as i32;
+        let max = option.max.min(f64::from(format_count - 1)) as i32;
+        if format < min || format > max {
+            return Err(AVERROR_ERANGE);
+        }
+        self.values_at_mut(&path)[option.offset] = match required {
+            OptionType::PixelFmt => OptValue::PixelFmt(format),
+            _ => OptValue::SampleFmt(format),
+        };
+        Ok(())
     }
 
     /// `av_opt_find2()`. The returned match names the class that owns the
@@ -1241,6 +1382,121 @@ impl OptObject {
         Ok(())
     }
 
+    /// `av_opt_set_int()`.
+    pub fn set_int(&mut self, name: &[u8], value: i64, search_flags: i32) -> Result<(), i32> {
+        self.set_numeric(name, search_flags, 1.0, 1, value, None)
+    }
+
+    /// `av_opt_set_double()`.
+    pub fn set_double(&mut self, name: &[u8], value: f64, search_flags: i32) -> Result<(), i32> {
+        self.set_numeric(name, search_flags, value, 1, 1, None)
+    }
+
+    /// `av_opt_set_q()`.
+    pub fn set_q(&mut self, name: &[u8], value: Rational, search_flags: i32) -> Result<(), i32> {
+        self.set_numeric(name, search_flags, f64::from(value.num), value.den, 1, None)
+    }
+
+    /// `av_opt_set_bin()`: copy `value`; `None` or an empty slice clears it.
+    pub fn set_bin(
+        &mut self,
+        name: &[u8],
+        value: Option<&[u8]>,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if option.kind != OptionType::Binary {
+            return Err(AVERROR_EINVAL);
+        }
+        let value = value.filter(|value| !value.is_empty()).map(<[u8]>::to_vec);
+        self.values_at_mut(&path)[option.offset] = OptValue::Binary(value);
+        Ok(())
+    }
+
+    /// `av_opt_set_image_size()`.
+    pub fn set_image_size(
+        &mut self,
+        name: &[u8],
+        width: i32,
+        height: i32,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if option.kind != OptionType::ImageSize {
+            return Err(AVERROR_EINVAL);
+        }
+        if width < 0 || height < 0 {
+            return Err(AVERROR_EINVAL);
+        }
+        self.values_at_mut(&path)[option.offset] = OptValue::ImageSize([width, height]);
+        Ok(())
+    }
+
+    /// `av_opt_set_video_rate()`.
+    pub fn set_video_rate(
+        &mut self,
+        name: &[u8],
+        value: Rational,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        self.set_numeric(
+            name,
+            search_flags,
+            f64::from(value.num),
+            value.den,
+            1,
+            Some(OptionType::VideoRate),
+        )
+    }
+
+    /// `av_opt_set_pixel_fmt()`.
+    pub fn set_pixel_fmt(
+        &mut self,
+        name: &[u8],
+        format: i32,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        self.set_format(
+            name,
+            format,
+            search_flags,
+            OptionType::PixelFmt,
+            pixfmt::AV_PIX_FMT_NB,
+        )
+    }
+
+    /// `av_opt_set_sample_fmt()`.
+    pub fn set_sample_fmt(
+        &mut self,
+        name: &[u8],
+        format: i32,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        self.set_format(
+            name,
+            format,
+            search_flags,
+            OptionType::SampleFmt,
+            samplefmt::AV_SAMPLE_FMT_NB,
+        )
+    }
+
+    /// `av_opt_set_dict_val()`.
+    pub fn set_dict_val(
+        &mut self,
+        name: &[u8],
+        value: Option<&AVDictionary>,
+        search_flags: i32,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if option.kind != OptionType::Dict {
+            return Err(AVERROR_EINVAL);
+        }
+        self.values_at_mut(&path)[option.offset] =
+            OptValue::Dict(value.cloned().unwrap_or_default());
+        Ok(())
+    }
+
     /// `av_opt_set_chlayout()`.
     pub fn set_chlayout(
         &mut self,
@@ -1248,12 +1504,8 @@ impl OptObject {
         layout: &AVChannelLayout,
         search_flags: i32,
     ) -> Result<(), i32> {
-        let (path, index) = self
-            .find_path(name, None, 0, search_flags)
-            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
-        let class = self.class_at(&path);
-        let option = &class.options[index];
-        if option.kind != OptionType::ChLayout || option.flags & AV_OPT_FLAG_READONLY != 0 {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        if option.kind != OptionType::ChLayout {
             return Err(AVERROR_EINVAL);
         }
         self.values_at_mut(&path)[option.offset] = OptValue::ChLayout(layout.copy_layout());
@@ -1261,12 +1513,7 @@ impl OptObject {
     }
 
     fn numeric_parts(&self, name: &[u8], search_flags: i32) -> Result<(f64, i32, i64), i32> {
-        let (path, index) = self
-            .find_path(name, None, 0, search_flags)
-            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
-        let class = self.class_at(&path);
-        let option = &class.options[index];
-        let value = &self.values_at(&path)[option.offset];
+        let (_, value) = self.option_value(name, search_flags)?;
         match value {
             OptValue::Flags(value) => Ok((1.0, 1, i64::from(*value))),
             OptValue::PixelFmt(value) | OptValue::SampleFmt(value) => {
@@ -1280,7 +1527,6 @@ impl OptObject {
             OptValue::Float(value) => Ok((f64::from(*value), 1, 1)),
             OptValue::Double(value) => Ok((*value, 1, 1)),
             OptValue::Rational(value) => Ok((1.0, value.den, i64::from(value.num))),
-            OptValue::VideoRate(value) => Ok((1.0, value.den, i64::from(value.num))),
             _ => Err(AVERROR_EINVAL),
         }
     }
@@ -1344,16 +1590,65 @@ impl OptObject {
 
     /// `av_opt_get_chlayout()`.
     pub fn get_chlayout(&self, name: &[u8], search_flags: i32) -> Result<AVChannelLayout, i32> {
-        let (path, index) = self
-            .find_path(name, None, 0, search_flags)
-            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
-        let class = self.class_at(&path);
-        let option = &class.options[index];
+        let (option, value) = self.option_value(name, search_flags)?;
         if option.kind != OptionType::ChLayout {
             return Err(AVERROR_EINVAL);
         }
-        match &self.values_at(&path)[option.offset] {
+        match value {
             OptValue::ChLayout(value) => Ok(value.copy_layout()),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_image_size()`.
+    pub fn get_image_size(&self, name: &[u8], search_flags: i32) -> Result<[i32; 2], i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if option.kind != OptionType::ImageSize {
+            return Err(AVERROR_EINVAL);
+        }
+        match value {
+            OptValue::ImageSize(value) => Ok(*value),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_pixel_fmt()`.
+    pub fn get_pixel_fmt(&self, name: &[u8], search_flags: i32) -> Result<i32, i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if option.kind != OptionType::PixelFmt {
+            return Err(AVERROR_EINVAL);
+        }
+        match value {
+            OptValue::PixelFmt(value) => Ok(*value),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_sample_fmt()`.
+    pub fn get_sample_fmt(&self, name: &[u8], search_flags: i32) -> Result<i32, i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if option.kind != OptionType::SampleFmt {
+            return Err(AVERROR_EINVAL);
+        }
+        match value {
+            OptValue::SampleFmt(value) => Ok(*value),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_video_rate()`: an alias of [`Self::get_q`], as in the original.
+    pub fn get_video_rate(&self, name: &[u8], search_flags: i32) -> Result<Rational, i32> {
+        self.get_q(name, search_flags)
+    }
+
+    /// `av_opt_get_dict_val()`.
+    pub fn get_dict_val(&self, name: &[u8], search_flags: i32) -> Result<AVDictionary, i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if option.kind != OptionType::Dict {
+            return Err(AVERROR_EINVAL);
+        }
+        match value {
+            OptValue::Dict(value) => Ok(value.clone()),
             _ => Err(AVERROR_EINVAL),
         }
     }
@@ -2431,6 +2726,93 @@ mod tests {
         assert!(object.is_set_to_default(&PARENT_OPTIONS[1]).unwrap());
         assert!(object.is_set_to_default(&PARENT_OPTIONS[2]).unwrap());
         assert!(object.is_set_to_default(&PARENT_OPTIONS[5]).unwrap());
+    }
+
+    #[test]
+    fn typed_set_get_helpers_convert_and_check_types() {
+        let mut object = parent();
+
+        assert_eq!(object.set_int(b"i", 5, 0), Ok(()));
+        assert_eq!(object.get_int(b"i", 0), Ok(5));
+        assert_eq!(object.set_int(b"i", 11, 0), Err(AVERROR_ERANGE));
+        assert_eq!(object.set_double(b"i", 5.5, 0), Ok(()));
+        assert_eq!(object.get_int(b"i", 0), Ok(6));
+
+        assert_eq!(object.set_int(b"vr", 5, 0), Ok(()));
+        assert_eq!(
+            object.get(b"vr", 0).unwrap().as_deref(),
+            Some(b"5/1".as_slice())
+        );
+        assert_eq!(object.set_double(b"vr", 12.5, 0), Ok(()));
+        assert_eq!(
+            object.get(b"vr", 0).unwrap().as_deref(),
+            Some(b"25/2".as_slice())
+        );
+        // `read_number()` has no VIDEO_RATE case, so the plain getter rejects
+        // it even though the typed video-rate getter is an alias of `get_q()`.
+        assert_eq!(object.get_int(b"vr", 0), Err(AVERROR_EINVAL));
+        assert_eq!(object.get_video_rate(b"vr", 0), Err(AVERROR_EINVAL));
+        assert_eq!(
+            object.set_q(b"vr", rational::make_q(24000, 1001), 0),
+            Ok(())
+        );
+        assert_eq!(
+            object.get(b"vr", 0).unwrap().as_deref(),
+            Some(b"24000/1001".as_slice())
+        );
+        assert_eq!(object.get_video_rate(b"vr", 0), Err(AVERROR_EINVAL));
+
+        assert_eq!(object.set_q(b"i", rational::make_q(7, 2), 0), Ok(()));
+        assert_eq!(object.get_int(b"i", 0), Ok(4));
+
+        assert_eq!(object.set_pixel_fmt(b"pix", 2, 0), Ok(()));
+        assert_eq!(object.get_pixel_fmt(b"pix", 0), Ok(2));
+        assert_eq!(
+            object.get(b"pix", 0).unwrap().as_deref(),
+            Some(b"rgb24".as_slice())
+        );
+        assert_eq!(object.set_pixel_fmt(b"pix", 300, 0), Err(AVERROR_ERANGE));
+        assert_eq!(object.set_pixel_fmt(b"i", 2, 0), Err(AVERROR_EINVAL));
+
+        assert_eq!(object.set_sample_fmt(b"smp", 3, 0), Ok(()));
+        assert_eq!(object.get_sample_fmt(b"smp", 0), Ok(3));
+        assert_eq!(object.set_sample_fmt(b"smp", 20, 0), Err(AVERROR_ERANGE));
+
+        assert_eq!(object.set_image_size(b"size", 640, 480, 0), Ok(()));
+        assert_eq!(object.get_image_size(b"size", 0), Ok([640, 480]));
+        assert_eq!(
+            object.set_image_size(b"size", -1, 5, 0),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(object.get_int(b"size", 0), Err(AVERROR_EINVAL));
+
+        assert_eq!(object.set_bin(b"bin", Some(b"\x00\xff\x10"), 0), Ok(()));
+        assert_eq!(
+            object.get(b"bin", 0).unwrap().as_deref(),
+            Some(b"00FF10".as_slice())
+        );
+        assert_eq!(object.set_bin(b"bin", None, 0), Ok(()));
+        assert_eq!(
+            object.get(b"bin", 0).unwrap().as_deref(),
+            Some(b"".as_slice())
+        );
+        assert_eq!(object.set_bin(b"i", Some(b"00"), 0), Err(AVERROR_EINVAL));
+
+        let dictionary = set_string_dict(Some(b"x=3:y=4")).unwrap();
+        assert_eq!(object.set_dict_val(b"dict", Some(&dictionary), 0), Ok(()));
+        assert_eq!(
+            object.get(b"dict", 0).unwrap().as_deref(),
+            Some(b"x=3:y=4".as_slice())
+        );
+        assert_eq!(object.set_dict_val(b"dict", None, 0), Ok(()));
+        assert_eq!(
+            object.get(b"dict", 0).unwrap().as_deref(),
+            Some(b"".as_slice())
+        );
+        assert_eq!(
+            object.set_dict_val(b"i", Some(&dictionary), 0),
+            Err(AVERROR_EINVAL)
+        );
     }
 
     #[test]

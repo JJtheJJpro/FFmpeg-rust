@@ -3709,6 +3709,83 @@ optclass_key 6e616d65 - 0 -
 optclass_key - 76616c7565 0 -
 optclass_key n n -22 6120623d63
 optclass_key n n -22 615c2e623d63
+opttyped_getint 69 0 7
+opttyped_getint 75 0 3
+opttyped_getint 693634 0 5
+opttyped_getint 753634 0 4
+opttyped_getint 71 0 0
+opttyped_getint 7672 -22 0
+opttyped_getint 73697a65 -22 0
+opttyped_getint 6d697373696e67 -1414549496 0
+opttyped_getdouble 66 0 1.5
+opttyped_getdouble 64 0 2.5
+opttyped_getdouble 69 0 7
+opttyped_getdouble 7672 -22 0
+opttyped_getq 71 0 1 2
+opttyped_getq 69 0 7 1
+opttyped_getq 7672 -22 0 0
+opttyped_getvrate 7672 -22 0 0
+opttyped_getpixel 706978 0 0
+opttyped_getpixel 69 -22 0
+opttyped_getsample 736d70 0 1
+opttyped_getsample 69 -22 0
+opttyped_getsize 73697a65 0 320 240
+opttyped_getsize 69 -22 0 0
+opttyped_getdict 64696374 0 2 61 31 62 32
+opttyped_getdict 69 -22 0
+opttyped_setint 69 5 0 0 35
+opttyped_setint 75 9 0 0 39
+opttyped_setint 693634 42 0 0 3432
+opttyped_setint 753634 17 0 0 3137
+opttyped_setint 66 3 0 0 332e303030303030
+opttyped_setint 64 4 0 0 342e303030303030
+opttyped_setint 71 5 0 0 352f31
+opttyped_setint 666c6167 3 0 0 30783030303030303033
+opttyped_setint 62 1 0 0 74727565
+opttyped_setint 647572 1234 0 0 302e303031323334
+opttyped_setint 706978 2 0 0 7267623234
+opttyped_setint 736d70 3 0 0 666c74
+opttyped_setint 7672 5 0 0 352f31
+opttyped_setint 73697a65 0 -22 0 33323078323430
+opttyped_setint 73697a65 1 -34 0 33323078323430
+opttyped_setint 69 11 -34 0 35
+opttyped_setint 726f 1 -22 0 30
+opttyped_setint 6d697373696e67 1 -1414549496 -1414549496 n
+opttyped_setdouble 64 2.25 0 0 322e323530303030
+opttyped_setdouble 69 4.5 0 0 34
+opttyped_setdouble 69 5.5 0 0 36
+opttyped_setdouble 66 1.75 0 0 312e373530303030
+opttyped_setdouble 71 0.25 0 0 312f34
+opttyped_setdouble 7672 12.5 0 0 32352f32
+opttyped_setdouble 69 10.5 -34 0 36
+opttyped_setdouble 73697a65 0 -22 0 33323078323430
+opttyped_setdouble 6d697373696e67 1 -1414549496 -1414549496 n
+opttyped_setq 71 3/4 0 0 332f34
+opttyped_setq 7672 30000/1001 0 0 33303030302f31303031
+opttyped_setq 69 7/2 0 0 34
+opttyped_setq 64 1/3 0 0 302e333333333333
+opttyped_setq 71 1/0 -34 0 332f34
+opttyped_setq 71 30/1 -34 0 332f34
+opttyped_setbin 62696e 00FF10 0 0 303046463130
+opttyped_setbin 62696e n 0 0 -
+opttyped_setbin 69 00FF10 -22 0 37
+opttyped_setimage 73697a65 640x480 0 0 36343078343830
+opttyped_setimage 73697a65 -1x5 -22 0 36343078343830
+opttyped_setimage 69 1x2 -22 0 37
+opttyped_setpixel 706978 2 0 0 7267623234
+opttyped_setpixel 706978 -1 0 0 6e6f6e65
+opttyped_setpixel 706978 300 -34 0 6e6f6e65
+opttyped_setpixel 69 2 -22 0 37
+opttyped_setsample 736d70 3 0 0 666c74
+opttyped_setsample 736d70 20 -34 0 666c74
+opttyped_setsample 736d70 -2 -34 0 666c74
+opttyped_setsample 69 1 -22 0 37
+opttyped_setvrate 7672 24000/1001 0 0 32343030302f31303031
+opttyped_setvrate 71 1/2 -22 0 312f32
+opttyped_setvrate 7672 1/0 -34 0 32343030302f31303031
+opttyped_setdict 64696374 x=3:y=4 0 0 783d333a793d34
+opttyped_setdict 64696374 n 0 0 -
+opttyped_setdict 69 x=3:y=4 -22 0 37
 sfmtid NONE -1
 sfmtid U8 0
 sfmtid S16 1

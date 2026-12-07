@@ -2687,6 +2687,351 @@ static void opt_class_records(void)
     }
 }
 
+/* libavutil/opt.c: the typed av_opt_set_* and av_opt_get_* helpers, exercised
+ * against one option of every writable type. */
+typedef struct OptTyped {
+    const AVClass *class;
+    int i;
+    unsigned u;
+    int64_t i64;
+    uint64_t u64;
+    float f;
+    double d;
+    AVRational q;
+    int flag;
+    int b;
+    int64_t dur;
+    int pix;
+    int smp;
+    AVRational vr;
+    int size[2];
+    uint8_t *bin;
+    int bin_len;
+    AVDictionary *dict;
+    int ro;
+} OptTyped;
+
+static const AVOption opt_typed_options[] = {
+    { "i", NULL, offsetof(OptTyped, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -10, 10, 0 },
+    { "u", NULL, offsetof(OptTyped, u), AV_OPT_TYPE_UINT, { .i64 = 3 }, 0, 20, 0 },
+    { "i64", NULL, offsetof(OptTyped, i64), AV_OPT_TYPE_INT64, { .i64 = 5 }, -100, 100, 0 },
+    { "u64", NULL, offsetof(OptTyped, u64), AV_OPT_TYPE_UINT64, { .i64 = 4 }, 0, 100, 0 },
+    { "f", NULL, offsetof(OptTyped, f), AV_OPT_TYPE_FLOAT, { .dbl = 1.5 }, -10, 10, 0 },
+    { "d", NULL, offsetof(OptTyped, d), AV_OPT_TYPE_DOUBLE, { .dbl = 2.5 }, -10, 10, 0 },
+    { "q", NULL, offsetof(OptTyped, q), AV_OPT_TYPE_RATIONAL, { .dbl = 0.5 }, -10, 10, 0 },
+    { "flag", NULL, offsetof(OptTyped, flag), AV_OPT_TYPE_FLAGS, { .i64 = 1 }, -1, UINT_MAX, 0, "typed_flags" },
+    { "fa", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "typed_flags" },
+    { "fb", NULL, 0, AV_OPT_TYPE_CONST, { .i64 = 4 }, 0, 0, 0, "typed_flags" },
+    { "b", NULL, offsetof(OptTyped, b), AV_OPT_TYPE_BOOL, { .i64 = -1 }, -1, 1, 0 },
+    { "dur", NULL, offsetof(OptTyped, dur), AV_OPT_TYPE_DURATION, { .i64 = 500000 }, 0, 10000000, 0 },
+    { "pix", NULL, offsetof(OptTyped, pix), AV_OPT_TYPE_PIXEL_FMT, { .i64 = 0 }, -1, 300, 0 },
+    { "smp", NULL, offsetof(OptTyped, smp), AV_OPT_TYPE_SAMPLE_FMT, { .i64 = 1 }, -1, 20, 0 },
+    { "vr", NULL, offsetof(OptTyped, vr), AV_OPT_TYPE_VIDEO_RATE, { .str = "25" }, 0, 1000, 0 },
+    { "size", NULL, offsetof(OptTyped, size), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, 0, 0, 0 },
+    { "bin", NULL, offsetof(OptTyped, bin), AV_OPT_TYPE_BINARY, { .str = NULL }, 0, 0, 0 },
+    { "dict", NULL, offsetof(OptTyped, dict), AV_OPT_TYPE_DICT, { .str = "a=1:b=2" }, 0, 0, 0 },
+    { "ro", NULL, offsetof(OptTyped, ro), AV_OPT_TYPE_INT, { .i64 = 3 }, INT_MIN, INT_MAX, AV_OPT_FLAG_READONLY },
+    { NULL },
+};
+
+static const AVClass opt_typed_class = {
+    .class_name = "opt-typed",
+    .item_name  = av_default_item_name,
+    .option     = opt_typed_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
+static OptTyped new_typed(void)
+{
+    OptTyped t = { &opt_typed_class };
+    av_opt_set_defaults(&t);
+    return t;
+}
+
+static void typed_value_record(const char *record, const char *name,
+                               const char *arg, int ret, OptTyped *t)
+{
+    uint8_t *value = NULL;
+    int get_ret = av_opt_get(t, name, 0, &value);
+    printf("%s ", record);
+    print_opt_value(name);
+    printf(" %s %d %d ", arg, ret, get_ret);
+    print_opt_value((const char *)value);
+    printf("\n");
+    av_free(value);
+}
+
+static void typed_getint_record(OptTyped *t, const char *name)
+{
+    int64_t value = 0;
+    int ret = av_opt_get_int(t, name, 0, &value);
+    printf("opttyped_getint ");
+    print_opt_value(name);
+    printf(" %d %" PRId64 "\n", ret, value);
+}
+
+static void typed_getdouble_record(OptTyped *t, const char *name)
+{
+    double value = 0;
+    int ret = av_opt_get_double(t, name, 0, &value);
+    printf("opttyped_getdouble ");
+    print_opt_value(name);
+    printf(" %d %.17g\n", ret, value);
+}
+
+static void typed_getq_record(OptTyped *t, const char *name)
+{
+    AVRational value = { 0, 0 };
+    int ret = av_opt_get_q(t, name, 0, &value);
+    printf("opttyped_getq ");
+    print_opt_value(name);
+    printf(" %d %d %d\n", ret, value.num, value.den);
+}
+
+static void typed_getvrate_record(OptTyped *t, const char *name)
+{
+    AVRational value = { 0, 0 };
+    int ret = av_opt_get_video_rate(t, name, 0, &value);
+    printf("opttyped_getvrate ");
+    print_opt_value(name);
+    printf(" %d %d %d\n", ret, value.num, value.den);
+}
+
+static void typed_getpixel_record(OptTyped *t, const char *name)
+{
+    enum AVPixelFormat value = 0;
+    int ret = av_opt_get_pixel_fmt(t, name, 0, &value);
+    printf("opttyped_getpixel ");
+    print_opt_value(name);
+    printf(" %d %d\n", ret, value);
+}
+
+static void typed_getsample_record(OptTyped *t, const char *name)
+{
+    enum AVSampleFormat value = 0;
+    int ret = av_opt_get_sample_fmt(t, name, 0, &value);
+    printf("opttyped_getsample ");
+    print_opt_value(name);
+    printf(" %d %d\n", ret, value);
+}
+
+static void typed_getsize_record(OptTyped *t, const char *name)
+{
+    int width = 0, height = 0;
+    int ret = av_opt_get_image_size(t, name, 0, &width, &height);
+    printf("opttyped_getsize ");
+    print_opt_value(name);
+    printf(" %d %d %d\n", ret, width, height);
+}
+
+static void typed_getdict_record(OptTyped *t, const char *name)
+{
+    AVDictionary *copy = NULL;
+    const AVDictionaryEntry *entry = NULL;
+    int ret = av_opt_get_dict_val(t, name, 0, &copy);
+    printf("opttyped_getdict ");
+    print_opt_value(name);
+    printf(" %d %d", ret, av_dict_count(copy));
+    while ((entry = av_dict_iterate(copy, entry))) {
+        printf(" ");
+        print_opt_value(entry->key);
+        printf(" ");
+        print_opt_value(entry->value);
+    }
+    printf("\n");
+    av_dict_free(&copy);
+}
+
+static void typed_setint_record(OptTyped *t, const char *name, int64_t value)
+{
+    char arg[32];
+    snprintf(arg, sizeof(arg), "%" PRId64, value);
+    int ret = av_opt_set_int(t, name, value, 0);
+    typed_value_record("opttyped_setint", name, arg, ret, t);
+}
+
+static void typed_setdouble_record(OptTyped *t, const char *name, double value)
+{
+    char arg[40];
+    snprintf(arg, sizeof(arg), "%.17g", value);
+    int ret = av_opt_set_double(t, name, value, 0);
+    typed_value_record("opttyped_setdouble", name, arg, ret, t);
+}
+
+static void typed_setq_record(OptTyped *t, const char *name, int num, int den)
+{
+    char arg[40];
+    AVRational value = { num, den };
+    snprintf(arg, sizeof(arg), "%d/%d", num, den);
+    int ret = av_opt_set_q(t, name, value, 0);
+    typed_value_record("opttyped_setq", name, arg, ret, t);
+}
+
+static void typed_setbin_record(OptTyped *t, const char *name, const char *arg,
+                                const uint8_t *data, int len)
+{
+    int ret = av_opt_set_bin(t, name, data, len, 0);
+    typed_value_record("opttyped_setbin", name, arg, ret, t);
+}
+
+static void typed_setimage_record(OptTyped *t, const char *name, int width, int height)
+{
+    char arg[40];
+    snprintf(arg, sizeof(arg), "%dx%d", width, height);
+    int ret = av_opt_set_image_size(t, name, width, height, 0);
+    typed_value_record("opttyped_setimage", name, arg, ret, t);
+}
+
+static void typed_setpixel_record(OptTyped *t, const char *name, int value)
+{
+    char arg[32];
+    snprintf(arg, sizeof(arg), "%d", value);
+    int ret = av_opt_set_pixel_fmt(t, name, value, 0);
+    typed_value_record("opttyped_setpixel", name, arg, ret, t);
+}
+
+static void typed_setsample_record(OptTyped *t, const char *name, int value)
+{
+    char arg[32];
+    snprintf(arg, sizeof(arg), "%d", value);
+    int ret = av_opt_set_sample_fmt(t, name, value, 0);
+    typed_value_record("opttyped_setsample", name, arg, ret, t);
+}
+
+static void typed_setvrate_record(OptTyped *t, const char *name, int num, int den)
+{
+    char arg[40];
+    AVRational value = { num, den };
+    snprintf(arg, sizeof(arg), "%d/%d", num, den);
+    int ret = av_opt_set_video_rate(t, name, value, 0);
+    typed_value_record("opttyped_setvrate", name, arg, ret, t);
+}
+
+static void typed_setdict_record(OptTyped *t, const char *name, const char *arg,
+                                 AVDictionary *value)
+{
+    int ret = av_opt_set_dict_val(t, name, value, 0);
+    typed_value_record("opttyped_setdict", name, arg, ret, t);
+}
+
+static void opt_typed_records(void)
+{
+    static const uint8_t bin[] = { 0x00, 0xff, 0x10 };
+    OptTyped t = new_typed();
+
+    typed_getint_record(&t, "i");
+    typed_getint_record(&t, "u");
+    typed_getint_record(&t, "i64");
+    typed_getint_record(&t, "u64");
+    typed_getint_record(&t, "q");
+    typed_getint_record(&t, "vr");
+    typed_getint_record(&t, "size");
+    typed_getint_record(&t, "missing");
+    typed_getdouble_record(&t, "f");
+    typed_getdouble_record(&t, "d");
+    typed_getdouble_record(&t, "i");
+    typed_getdouble_record(&t, "vr");
+    typed_getq_record(&t, "q");
+    typed_getq_record(&t, "i");
+    typed_getq_record(&t, "vr");
+    typed_getvrate_record(&t, "vr");
+    typed_getpixel_record(&t, "pix");
+    typed_getpixel_record(&t, "i");
+    typed_getsample_record(&t, "smp");
+    typed_getsample_record(&t, "i");
+    typed_getsize_record(&t, "size");
+    typed_getsize_record(&t, "i");
+    typed_getdict_record(&t, "dict");
+    typed_getdict_record(&t, "i");
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setint_record(&t, "i", 5);
+    typed_setint_record(&t, "u", 9);
+    typed_setint_record(&t, "i64", 42);
+    typed_setint_record(&t, "u64", 17);
+    typed_setint_record(&t, "f", 3);
+    typed_setint_record(&t, "d", 4);
+    typed_setint_record(&t, "q", 5);
+    typed_setint_record(&t, "flag", 3);
+    typed_setint_record(&t, "b", 1);
+    typed_setint_record(&t, "dur", 1234);
+    typed_setint_record(&t, "pix", 2);
+    typed_setint_record(&t, "smp", 3);
+    typed_setint_record(&t, "vr", 5);
+    typed_setint_record(&t, "size", 0);
+    typed_setint_record(&t, "size", 1);
+    typed_setint_record(&t, "i", 11);
+    typed_setint_record(&t, "ro", 1);
+    typed_setint_record(&t, "missing", 1);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setdouble_record(&t, "d", 2.25);
+    typed_setdouble_record(&t, "i", 4.5);
+    typed_setdouble_record(&t, "i", 5.5);
+    typed_setdouble_record(&t, "f", 1.75);
+    typed_setdouble_record(&t, "q", 0.25);
+    typed_setdouble_record(&t, "vr", 12.5);
+    typed_setdouble_record(&t, "i", 10.5);
+    typed_setdouble_record(&t, "size", 0.0);
+    typed_setdouble_record(&t, "missing", 1.0);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setq_record(&t, "q", 3, 4);
+    typed_setq_record(&t, "vr", 30000, 1001);
+    typed_setq_record(&t, "i", 7, 2);
+    typed_setq_record(&t, "d", 1, 3);
+    typed_setq_record(&t, "q", 1, 0);
+    typed_setq_record(&t, "q", 30, 1);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setbin_record(&t, "bin", "00FF10", bin, 3);
+    typed_setbin_record(&t, "bin", "n", NULL, 0);
+    typed_setbin_record(&t, "i", "00FF10", bin, 3);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setimage_record(&t, "size", 640, 480);
+    typed_setimage_record(&t, "size", -1, 5);
+    typed_setimage_record(&t, "i", 1, 2);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setpixel_record(&t, "pix", 2);
+    typed_setpixel_record(&t, "pix", -1);
+    typed_setpixel_record(&t, "pix", 300);
+    typed_setpixel_record(&t, "i", 2);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setsample_record(&t, "smp", 3);
+    typed_setsample_record(&t, "smp", 20);
+    typed_setsample_record(&t, "smp", -2);
+    typed_setsample_record(&t, "i", 1);
+    av_opt_free(&t);
+
+    t = new_typed();
+    typed_setvrate_record(&t, "vr", 24000, 1001);
+    typed_setvrate_record(&t, "q", 1, 2);
+    typed_setvrate_record(&t, "vr", 1, 0);
+    av_opt_free(&t);
+
+    {
+        AVDictionary *dictionary = NULL;
+        t = new_typed();
+        av_dict_set(&dictionary, "x", "3", 0);
+        av_dict_set(&dictionary, "y", "4", 0);
+        typed_setdict_record(&t, "dict", "x=3:y=4", dictionary);
+        typed_setdict_record(&t, "dict", "n", NULL);
+        typed_setdict_record(&t, "i", "x=3:y=4", dictionary);
+        av_dict_free(&dictionary);
+        av_opt_free(&t);
+    }
+}
+
 /* av_small_strptime(), av_timegm(), av_parse_time() and av_find_info_tag(). */
 static void parseutils_time_records(void)
 {
@@ -3215,6 +3560,7 @@ int main(void)
     opt_number_records();
     channel_layout_records();
     opt_class_records();
+    opt_typed_records();
     samplefmt_records();
     pixdesc_records();
 
