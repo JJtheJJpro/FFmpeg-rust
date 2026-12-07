@@ -3589,6 +3589,174 @@ fn range() -> opt::OptObject {
     opt::OptObject::with_defaults(&RANGE_CLASS)
 }
 
+static ARRAY_IA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"1,2"),
+    size_min: 0,
+    size_max: 5,
+    sep: b',',
+};
+static ARRAY_FA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"0x00000001,0x00000004"),
+    size_min: 0,
+    size_max: 4,
+    sep: b',',
+};
+static ARRAY_DA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"1.500000;2.500000"),
+    size_min: 1,
+    size_max: 4,
+    sep: b';',
+};
+static ARRAY_SA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"a,b"),
+    size_min: 0,
+    size_max: 3,
+    sep: b',',
+};
+static ARRAY_BA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"true,false"),
+    size_min: 0,
+    size_max: 2,
+    sep: b',',
+};
+static ARRAY_SIZEA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"320x240,640x480"),
+    size_min: 0,
+    size_max: 2,
+    sep: b',',
+};
+static ARRAY_DICTA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"a=1,b=2"),
+    size_min: 0,
+    size_max: 2,
+    sep: b',',
+};
+static ARRAY_CHLA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: Some(b"stereo,mono"),
+    size_min: 0,
+    size_max: 2,
+    sep: b',',
+};
+static ARRAY_NA: opt::AVOptionArrayDef = opt::AVOptionArrayDef {
+    def: None,
+    size_min: 0,
+    size_max: 0,
+    sep: b',',
+};
+
+static ARRAY_OPTIONS: [opt::AVOption; 9] = [
+    opt::AVOption {
+        name: "ia",
+        help: "int array",
+        offset: 0,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Array(Some(&ARRAY_IA)),
+        min: -10.0,
+        max: 10.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "fa",
+        help: "flags array",
+        offset: 1,
+        kind: opt::OptionType::Flags,
+        default: opt::OptionDefault::Array(Some(&ARRAY_FA)),
+        min: -1.0,
+        max: u32::MAX as f64,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "da",
+        help: "double array",
+        offset: 2,
+        kind: opt::OptionType::Double,
+        default: opt::OptionDefault::Array(Some(&ARRAY_DA)),
+        min: -100.0,
+        max: 100.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "sa",
+        help: "string array",
+        offset: 3,
+        kind: opt::OptionType::String,
+        default: opt::OptionDefault::Array(Some(&ARRAY_SA)),
+        min: 0.0,
+        max: 0.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "ba",
+        help: "bool array",
+        offset: 4,
+        kind: opt::OptionType::Bool,
+        default: opt::OptionDefault::Array(Some(&ARRAY_BA)),
+        min: -1.0,
+        max: 1.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "sizea",
+        help: "image size array",
+        offset: 5,
+        kind: opt::OptionType::ImageSize,
+        default: opt::OptionDefault::Array(Some(&ARRAY_SIZEA)),
+        min: 0.0,
+        max: 0.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "dicta",
+        help: "dictionary array",
+        offset: 6,
+        kind: opt::OptionType::Dict,
+        default: opt::OptionDefault::Array(Some(&ARRAY_DICTA)),
+        min: 0.0,
+        max: 0.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "chla",
+        help: "layout array",
+        offset: 7,
+        kind: opt::OptionType::ChLayout,
+        default: opt::OptionDefault::Array(Some(&ARRAY_CHLA)),
+        min: 0.0,
+        max: 0.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+    opt::AVOption {
+        name: "na",
+        help: "no default array",
+        offset: 8,
+        kind: opt::OptionType::Int,
+        default: opt::OptionDefault::Array(Some(&ARRAY_NA)),
+        min: -10.0,
+        max: 10.0,
+        flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+        unit: None,
+    },
+];
+
+static ARRAY_CLASS: opt::AVClass = opt::AVClass {
+    class_name: "opt-array",
+    options: &ARRAY_OPTIONS,
+    child_classes: &[],
+    query_ranges: None,
+};
+
+fn array() -> opt::OptObject {
+    opt::OptObject::with_defaults(&ARRAY_CLASS)
+}
+
 fn check_query(
     records: &[Vec<&'static str>],
     next: &mut usize,
@@ -4262,11 +4430,413 @@ fn query_ranges_match_the_compiled_reference() {
     assert_eq!(default_next, defaults.len());
 }
 
+fn check_array_state(
+    object: &opt::OptObject,
+    name: &[u8],
+    actual: Result<(), i32>,
+    expected_ret: i32,
+    expected: (&str, &str, &str, &str),
+) {
+    let (expected_get, expected_size_ret, expected_value, expected_size) = expected;
+    match actual {
+        Ok(()) => assert_eq!(expected_ret, 0),
+        Err(error) => assert_eq!(error, expected_ret),
+    }
+    match object.get(name, 0) {
+        Ok(Some(value)) => {
+            assert_eq!(expected_get, "0");
+            assert_eq!(Some(value), nullable_field(expected_value));
+        }
+        Ok(None) => {
+            assert_eq!(expected_get, "0");
+            assert_eq!(nullable_field(expected_value), None);
+        }
+        Err(error) => assert_eq!(expected_get.parse::<i32>(), Ok(error)),
+    }
+    match object.get_array_size(name, 0) {
+        Ok(size) => {
+            assert_eq!(expected_size_ret, "0");
+            assert_eq!(size, expected_size.parse::<u32>().unwrap());
+        }
+        Err(error) => assert_eq!(expected_size_ret.parse::<i32>(), Ok(error)),
+    }
+}
+
+fn array_op_cases() -> Vec<(&'static str, Vec<&'static str>)> {
+    REFERENCE
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let kind = parts.next()?;
+            matches!(
+                kind,
+                "optarray_setint"
+                    | "optarray_setdouble"
+                    | "optarray_setstring"
+                    | "optarray_setimage"
+                    | "optarray_remove"
+                    | "optarray_bad_type"
+            )
+            .then(|| (kind, parts.collect()))
+        })
+        .collect()
+}
+
+#[test]
+fn array_options_match_the_compiled_reference() {
+    const NAMES: [&[u8]; 9] = [
+        b"ia", b"fa", b"da", b"sa", b"ba", b"sizea", b"dicta", b"chla", b"na",
+    ];
+    let defaults = cases("optarray_default");
+    let sizes = cases("optarray_size");
+    let is_default = cases("optarray_isdefault");
+    let object = array();
+    assert_eq!(defaults.len(), NAMES.len());
+    assert_eq!(sizes.len(), NAMES.len());
+    for (index, name) in NAMES.into_iter().enumerate() {
+        let fields = &defaults[index];
+        assert_eq!(fields[0], hex_encode(name));
+        assert_eq!(fields[1], "0");
+        assert_eq!(object.get(name, 0).unwrap(), nullable_field(fields[3]));
+        assert_eq!(fields[2], "0");
+        assert_eq!(
+            object.get_array_size(name, 0),
+            Ok(fields[4].parse().unwrap())
+        );
+        assert_eq!(sizes[index][0], hex_encode(name));
+        assert_eq!(sizes[index][1], "0");
+        assert_eq!(sizes[index][2], fields[4]);
+        let option = object.find(name, None, 0, 0).unwrap().option;
+        assert_eq!(
+            object.is_set_to_default(option),
+            Ok(is_default[index][1] == "1"),
+            "is_set_to_default({})",
+            String::from_utf8_lossy(name)
+        );
+    }
+
+    for fields in cases("optarray_getint") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let type_id: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let output = if type_id == 2 {
+            opt::ArrayOutputType::Exact
+        } else {
+            opt::ArrayOutputType::Int64
+        };
+        match object.get_array(&name, 0, start, nb, output) {
+            Ok(opt::ArrayOutput::Exact(values)) => {
+                assert_eq!(type_id, 2);
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[5..]) {
+                    let opt::OptValue::Int(value) = value else {
+                        panic!("non-int exact array element")
+                    };
+                    assert_eq!(*value, field.parse::<i32>().unwrap());
+                }
+            }
+            Ok(opt::ArrayOutput::Int64(values)) => {
+                assert_eq!(type_id, 3);
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[5..]) {
+                    assert_eq!(*value, field.parse::<i64>().unwrap());
+                }
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    for fields in cases("optarray_getdouble") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        match object.get_array(&name, 0, start, nb, opt::ArrayOutputType::Double) {
+            Ok(opt::ArrayOutput::Double(values)) => {
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[4..]) {
+                    assert_eq!(*value, field.parse::<f64>().unwrap());
+                }
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    for fields in cases("optarray_getq") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        match object.get_array(&name, 0, start, nb, opt::ArrayOutputType::Rational) {
+            Ok(opt::ArrayOutput::Rational(values)) => {
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[4..]) {
+                    assert_eq!(field, &format!("{}/{}", value.num, value.den));
+                }
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    for fields in cases("optarray_getstring") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        match object.get_array(&name, 0, start, nb, opt::ArrayOutputType::String) {
+            Ok(opt::ArrayOutput::String(values)) => {
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[4..]) {
+                    assert_eq!(value.as_deref(), nullable_field(field).as_deref());
+                }
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    for fields in cases("optarray_getsize") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        match object.get_array(&name, 0, start, nb, opt::ArrayOutputType::Exact) {
+            Ok(opt::ArrayOutput::Exact(values)) => {
+                assert_eq!(expected_ret, 0);
+                for (value, field) in values.iter().zip(&fields[4..]) {
+                    let opt::OptValue::ImageSize(size) = value else {
+                        panic!("non-image-size exact array element")
+                    };
+                    assert_eq!(field, &format!("{}x{}", size[0], size[1]));
+                }
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    for fields in cases("optarray_geterror") {
+        let name = hex_field(fields[0]);
+        let start = fields[1].parse().unwrap();
+        let nb = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        match object.get_array(&name, 0, start, nb, opt::ArrayOutputType::Int64) {
+            Ok(opt::ArrayOutput::Int64(values)) => {
+                assert_eq!(expected_ret, 0);
+                assert!(values.is_empty());
+            }
+            Ok(_) => panic!("unexpected array output type"),
+            Err(error) => assert_eq!(error, expected_ret),
+        }
+    }
+
+    let allow_null = cases("optarray_allow_null");
+    assert_eq!(allow_null.len(), 1);
+    assert_eq!(allow_null[0][0], "0");
+    assert_eq!(object.get(b"na", opt::AV_OPT_ALLOW_NULL), Ok(None));
+
+    let copy_records = cases("optarray_copy");
+    assert_eq!(copy_records.len(), 1);
+    let fields = &copy_records[0];
+    let source = array();
+    let mut copy = opt::OptObject::new(&ARRAY_CLASS);
+    assert_eq!(copy.copy_from(&source), Ok(()));
+    assert_eq!(fields[0], "0");
+    assert_eq!(fields[1], "ia");
+    assert_eq!(copy.get(b"ia", 0).unwrap(), nullable_field(fields[3]));
+    assert_eq!(
+        copy.get_array_size(b"ia", 0),
+        Ok(fields[5].parse().unwrap())
+    );
+    assert_eq!(fields[6], "sa");
+    assert_eq!(copy.get(b"sa", 0).unwrap(), nullable_field(fields[8]));
+    assert_eq!(
+        copy.get_array_size(b"sa", 0),
+        Ok(fields[10].parse().unwrap())
+    );
+
+    let free_records = cases("optarray_free");
+    assert_eq!(free_records.len(), 1);
+    let fields = &free_records[0];
+    let mut object = array();
+    object.free();
+    for (index, name) in [b"ia", b"sa"].into_iter().enumerate() {
+        let base = index * 5;
+        assert_eq!(fields[base], String::from_utf8_lossy(name));
+        assert_eq!(fields[base + 1], "0");
+        assert_eq!(
+            object.get(name, 0).unwrap(),
+            nullable_field(fields[base + 2])
+        );
+        assert_eq!(fields[base + 3], "0");
+        assert_eq!(
+            object.get_array_size(name, 0),
+            Ok(fields[base + 4].parse().unwrap())
+        );
+    }
+
+    let mut object = array();
+    for fields in cases("optarray_set") {
+        let name = hex_field(fields[0]);
+        let value = nullable_field(fields[1]);
+        let result = object.set(&name, value.as_deref(), 0);
+        check_array_state(
+            &object,
+            &name,
+            result,
+            fields[2].parse().unwrap(),
+            (fields[3], fields[4], fields[5], fields[6]),
+        );
+    }
+    let mut object = array();
+    object.set(b"ia", Some(b"3,4"), 0).unwrap();
+    let option = object.find(b"ia", None, 0, 0).unwrap().option;
+    assert_eq!(
+        object.is_set_to_default(option),
+        Ok(is_default[9][1] == "1")
+    );
+    object.set(b"ia", Some(b"1,2"), 0).unwrap();
+    let option = object.find(b"ia", None, 0, 0).unwrap().option;
+    assert_eq!(
+        object.is_set_to_default(option),
+        Ok(is_default[10][1] == "1")
+    );
+
+    let mut object = array();
+    for (kind, fields) in array_op_cases() {
+        if kind == "optarray_bad_type" {
+            let result =
+                object.set_array(b"ia", 0, 0, 1, Some(&[opt::OptValue::ImageSize([1, 2])]));
+            assert_eq!(result, Err(fields[0].parse().unwrap()));
+            continue;
+        }
+        let name = hex_field(fields[0]);
+        let start: u32 = fields[1].parse().unwrap();
+        let nb: u32 = fields[2].parse().unwrap();
+        match kind {
+            "optarray_setint" | "optarray_setdouble" | "optarray_setstring" => {
+                let replace: i32 = fields[3].parse().unwrap();
+                let values = match kind {
+                    "optarray_setint" => fields[4..4 + nb as usize]
+                        .iter()
+                        .map(|value| opt::OptValue::Int(value.parse().unwrap()))
+                        .collect::<Vec<_>>(),
+                    "optarray_setdouble" => fields[4..4 + nb as usize]
+                        .iter()
+                        .map(|value| opt::OptValue::Double(value.parse().unwrap()))
+                        .collect::<Vec<_>>(),
+                    _ => fields[4..4 + nb as usize]
+                        .iter()
+                        .map(|value| opt::OptValue::String(nullable_field(value)))
+                        .collect::<Vec<_>>(),
+                };
+                let result = object.set_array(
+                    &name,
+                    if replace == 1 {
+                        opt::AV_OPT_ARRAY_REPLACE
+                    } else {
+                        0
+                    },
+                    start,
+                    nb,
+                    Some(&values),
+                );
+                let tail = 4 + nb as usize;
+                check_array_state(
+                    &object,
+                    &name,
+                    result,
+                    fields[tail].parse().unwrap(),
+                    (
+                        fields[tail + 1],
+                        fields[tail + 2],
+                        fields[tail + 3],
+                        fields[tail + 4],
+                    ),
+                );
+            }
+            "optarray_setimage" => {
+                let replace: i32 = fields[3].parse().unwrap();
+                let values = fields[4..4 + nb as usize]
+                    .iter()
+                    .map(|value| {
+                        let (width, height) = value.split_once('x').unwrap();
+                        opt::OptValue::ImageSize([width.parse().unwrap(), height.parse().unwrap()])
+                    })
+                    .collect::<Vec<_>>();
+                let result = object.set_array(
+                    &name,
+                    if replace == 1 {
+                        opt::AV_OPT_ARRAY_REPLACE
+                    } else {
+                        0
+                    },
+                    start,
+                    nb,
+                    Some(&values),
+                );
+                let tail = 4 + nb as usize;
+                check_array_state(
+                    &object,
+                    &name,
+                    result,
+                    fields[tail].parse().unwrap(),
+                    (
+                        fields[tail + 1],
+                        fields[tail + 2],
+                        fields[tail + 3],
+                        fields[tail + 4],
+                    ),
+                );
+            }
+            "optarray_remove" => {
+                let result = object.set_array(&name, 0, start, nb, None);
+                check_array_state(
+                    &object,
+                    &name,
+                    result,
+                    fields[3].parse().unwrap(),
+                    (fields[4], fields[5], fields[6], fields[7]),
+                );
+            }
+            other => panic!("unexpected array operation {other}"),
+        }
+    }
+
+    let mut typed_object = typed();
+    let nonarray_size = cases("optarray_nonarray_size");
+    let nonarray_get = cases("optarray_nonarray_get");
+    let nonarray_set = cases("optarray_nonarray_set");
+    assert_eq!(nonarray_size.len(), 1);
+    assert_eq!(nonarray_get.len(), 1);
+    assert_eq!(nonarray_set.len(), 1);
+    assert_eq!(
+        typed_object.get_array_size(b"i", 0),
+        Err(nonarray_size[0][0].parse().unwrap())
+    );
+    assert_eq!(
+        typed_object
+            .get_array(b"i", 0, 0, 1, opt::ArrayOutputType::Exact)
+            .map(|_| ()),
+        Err(nonarray_get[0][0].parse().unwrap())
+    );
+    assert_eq!(
+        typed_object.set_array(b"i", 0, 0, 1, Some(&[opt::OptValue::Int(1)])),
+        Err(nonarray_set[0][0].parse().unwrap())
+    );
+}
+
 #[test]
 fn show2_and_serialization_match_the_compiled_reference() {
     let typed_object = typed();
     let probe_object = probe();
     let range_object = range();
+    let array_object = array();
     let show_cases = [
         (
             opt::AV_OPT_FLAG_ENCODING_PARAM,
@@ -4296,6 +4866,11 @@ fn show2_and_serialization_match_the_compiled_reference() {
             opt::AV_OPT_FLAG_ENCODING_PARAM,
             0,
             range_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
+        ),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            0,
+            array_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
         ),
     ];
     let show_records = cases("optshow2");
@@ -4416,6 +4991,15 @@ fn show2_and_serialization_match_the_compiled_reference() {
             b'=',
             b':',
         ),
+    ));
+    let array_object = array();
+    calls.push((0, 0, b'=', b':', array_object.serialize(0, 0, b'=', b':')));
+    calls.push((
+        0,
+        opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS,
+        b'=',
+        b':',
+        array_object.serialize(0, opt::AV_OPT_SERIALIZE_SKIP_DEFAULTS, b'=', b':'),
     ));
 
     let serialize_records = cases("optserialize");

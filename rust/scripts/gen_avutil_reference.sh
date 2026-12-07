@@ -3045,6 +3045,65 @@ static const AVOption opt_range_options[] = {
     { NULL },
 };
 
+typedef struct OptArray {
+    const AVClass *class;
+    int *ia;
+    unsigned ia_len;
+    unsigned *fa;
+    unsigned fa_len;
+    double *da;
+    unsigned da_len;
+    char **sa;
+    unsigned sa_len;
+    int *ba;
+    unsigned ba_len;
+    int (*sizea)[2];
+    unsigned sizea_len;
+    AVDictionary **dicta;
+    unsigned dicta_len;
+    AVChannelLayout *chla;
+    unsigned chla_len;
+    int *na;
+    unsigned na_len;
+} OptArray;
+
+static const AVOptionArrayDef opt_array_ia = { "1,2", 0, 5, ',' };
+static const AVOptionArrayDef opt_array_fa = { "0x00000001,0x00000004", 0, 4, ',' };
+static const AVOptionArrayDef opt_array_da = { "1.500000;2.500000", 1, 4, ';' };
+static const AVOptionArrayDef opt_array_sa = { "a,b", 0, 3, ',' };
+static const AVOptionArrayDef opt_array_ba = { "true,false", 0, 2, ',' };
+static const AVOptionArrayDef opt_array_sizea = { "320x240,640x480", 0, 2, ',' };
+static const AVOptionArrayDef opt_array_dicta = { "a=1,b=2", 0, 2, ',' };
+static const AVOptionArrayDef opt_array_chla = { "stereo,mono", 0, 2, ',' };
+static const AVOptionArrayDef opt_array_na = { NULL, 0, 0, ',' };
+
+static const AVOption opt_array_options[] = {
+    { "ia", "int array", offsetof(OptArray, ia), AV_OPT_TYPE_INT | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_ia }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { "fa", "flags array", offsetof(OptArray, fa), AV_OPT_TYPE_FLAGS | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_fa }, -1, UINT_MAX, AV_OPT_FLAG_ENCODING_PARAM },
+    { "da", "double array", offsetof(OptArray, da), AV_OPT_TYPE_DOUBLE | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_da }, -100, 100, AV_OPT_FLAG_ENCODING_PARAM },
+    { "sa", "string array", offsetof(OptArray, sa), AV_OPT_TYPE_STRING | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_sa }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "ba", "bool array", offsetof(OptArray, ba), AV_OPT_TYPE_BOOL | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_ba }, -1, 1, AV_OPT_FLAG_ENCODING_PARAM },
+    { "sizea", "image size array", offsetof(OptArray, sizea), AV_OPT_TYPE_IMAGE_SIZE | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_sizea }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "dicta", "dictionary array", offsetof(OptArray, dicta), AV_OPT_TYPE_DICT | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_dicta }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "chla", "layout array", offsetof(OptArray, chla), AV_OPT_TYPE_CHLAYOUT | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_chla }, 0, 0, AV_OPT_FLAG_ENCODING_PARAM },
+    { "na", "no default array", offsetof(OptArray, na), AV_OPT_TYPE_INT | AV_OPT_TYPE_FLAG_ARRAY, { .arr = &opt_array_na }, -10, 10, AV_OPT_FLAG_ENCODING_PARAM },
+    { NULL },
+};
+
+static const AVClass opt_array_class = {
+    .class_name = "opt-array",
+    .item_name  = av_default_item_name,
+    .option     = opt_array_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
+static OptArray new_array(void)
+{
+    OptArray a = { &opt_array_class };
+    av_opt_set_defaults(&a);
+    return a;
+}
+
 static void opt_range_free(AVOptionRange **range)
 {
     if (*range) {
@@ -3236,6 +3295,384 @@ static void opt_query_records(void)
     opt_query_record("optquery", &r, "missing", 0, 0);
     opt_show2_record(&r, AV_OPT_FLAG_ENCODING_PARAM, 0);
     av_opt_free(&r);
+}
+
+static void optarray_state_tail(OptArray *a, const char *name, int ret)
+{
+    uint8_t *val = NULL;
+    unsigned size = 0;
+    int getret = av_opt_get(a, name, 0, &val);
+    int sizeret = av_opt_get_array_size(a, name, 0, &size);
+
+    printf(" %d %d %d ", ret, getret, sizeret);
+    print_opt_value((const char *)val);
+    printf(" %u\n", size);
+    av_free(val);
+}
+
+static void optarray_set_record(OptArray *a, const char *name, const char *value)
+{
+    int ret = av_opt_set(a, name, value, 0);
+
+    printf("optarray_set ");
+    print_opt_value(name);
+    printf(" ");
+    print_opt_value(value);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_setint_record(OptArray *a, const char *name,
+                                   unsigned start, unsigned nb,
+                                   const int *values, int replace)
+{
+    int ret;
+
+    printf("optarray_setint ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, replace);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %d", values[i]);
+    ret = av_opt_set_array(a, name, replace ? AV_OPT_ARRAY_REPLACE : 0,
+                           start, nb, AV_OPT_TYPE_INT, values);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_setdouble_record(OptArray *a, const char *name,
+                                      unsigned start, unsigned nb,
+                                      const double *values, int replace)
+{
+    int ret;
+
+    printf("optarray_setdouble ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, replace);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %.17g", values[i]);
+    ret = av_opt_set_array(a, name, replace ? AV_OPT_ARRAY_REPLACE : 0,
+                           start, nb, AV_OPT_TYPE_DOUBLE, values);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_setstring_record(OptArray *a, const char *name,
+                                      unsigned start, unsigned nb,
+                                      const char *const *values, int replace)
+{
+    int ret;
+
+    printf("optarray_setstring ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, replace);
+    for (unsigned i = 0; i < nb; i++) {
+        printf(" ");
+        print_opt_value(values[i]);
+    }
+    ret = av_opt_set_array(a, name, replace ? AV_OPT_ARRAY_REPLACE : 0,
+                           start, nb, AV_OPT_TYPE_STRING, values);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_setimage_record(OptArray *a, const char *name,
+                                     unsigned start, unsigned nb,
+                                     const int (*values)[2], int replace)
+{
+    int ret;
+
+    printf("optarray_setimage ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, replace);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %dx%d", values[i][0], values[i][1]);
+    ret = av_opt_set_array(a, name, replace ? AV_OPT_ARRAY_REPLACE : 0,
+                           start, nb, AV_OPT_TYPE_IMAGE_SIZE, values);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_remove_record(OptArray *a, const char *name,
+                                   unsigned start, unsigned nb)
+{
+    int ret = av_opt_set_array(a, name, 0, start, nb, AV_OPT_TYPE_INT, NULL);
+
+    printf("optarray_remove ");
+    print_opt_value(name);
+    printf(" %u %u", start, nb);
+    optarray_state_tail(a, name, ret);
+}
+
+static void optarray_size_record(const char *name, OptArray *a)
+{
+    unsigned size = 0;
+    int ret = av_opt_get_array_size(a, name, 0, &size);
+
+    printf("optarray_size ");
+    print_opt_value(name);
+    printf(" %d %u\n", ret, size);
+}
+
+static void optarray_default_record(const char *name, OptArray *a)
+{
+    uint8_t *val = NULL;
+    unsigned size = 0;
+    int getret = av_opt_get(a, name, 0, &val);
+    int sizeret = av_opt_get_array_size(a, name, 0, &size);
+
+    printf("optarray_default ");
+    print_opt_value(name);
+    printf(" %d %d ", getret, sizeret);
+    print_opt_value((const char *)val);
+    printf(" %u\n", size);
+    av_free(val);
+}
+
+static void optarray_getint_record(const char *record, OptArray *a,
+                                   const char *name, unsigned start,
+                                   unsigned nb, enum AVOptionType type)
+{
+    int ret;
+
+    printf("%s ", record);
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, type);
+    if (type == AV_OPT_TYPE_INT) {
+        int out[16] = { 0 };
+        ret = av_opt_get_array(a, name, 0, start, nb, type, out);
+        printf(" %d", ret);
+        for (unsigned i = 0; i < nb; i++)
+            printf(" %d", out[i]);
+    } else {
+        int64_t out[16] = { 0 };
+        ret = av_opt_get_array(a, name, 0, start, nb, type, out);
+        printf(" %d", ret);
+        for (unsigned i = 0; i < nb; i++)
+            printf(" %" PRId64, out[i]);
+    }
+    printf("\n");
+}
+
+static void optarray_getdouble_record(OptArray *a, const char *name,
+                                      unsigned start, unsigned nb)
+{
+    double out[16] = { 0 };
+    int ret = av_opt_get_array(a, name, 0, start, nb, AV_OPT_TYPE_DOUBLE, out);
+
+    printf("optarray_getdouble ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, ret);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %.17g", out[i]);
+    printf("\n");
+}
+
+static void optarray_getq_record(OptArray *a, const char *name,
+                                 unsigned start, unsigned nb)
+{
+    AVRational out[16] = { { 0, 0 } };
+    int ret = av_opt_get_array(a, name, 0, start, nb, AV_OPT_TYPE_RATIONAL, out);
+
+    printf("optarray_getq ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, ret);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %d/%d", out[i].num, out[i].den);
+    printf("\n");
+}
+
+static void optarray_getstring_record(OptArray *a, const char *name,
+                                      unsigned start, unsigned nb)
+{
+    char *out[16] = { NULL };
+    int ret = av_opt_get_array(a, name, 0, start, nb, AV_OPT_TYPE_STRING, out);
+
+    printf("optarray_getstring ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, ret);
+    for (unsigned i = 0; i < nb; i++) {
+        printf(" ");
+        print_opt_value(out[i]);
+        av_free(out[i]);
+    }
+    printf("\n");
+}
+
+static void optarray_getsize_record(OptArray *a, const char *name,
+                                    unsigned start, unsigned nb)
+{
+    int out[16][2] = { { 0, 0 } };
+    int ret = av_opt_get_array(a, name, 0, start, nb, AV_OPT_TYPE_IMAGE_SIZE, out);
+
+    printf("optarray_getsize ");
+    print_opt_value(name);
+    printf(" %u %u %d", start, nb, ret);
+    for (unsigned i = 0; i < nb; i++)
+        printf(" %dx%d", out[i][0], out[i][1]);
+    printf("\n");
+}
+
+static void optarray_geterror_record(const char *record, void *obj,
+                                     const char *name, unsigned start,
+                                     unsigned nb)
+{
+    int out[16] = { 0 };
+    int ret = av_opt_get_array(obj, name, 0, start, nb, AV_OPT_TYPE_INT, out);
+
+    printf("%s ", record);
+    print_opt_value(name);
+    printf(" %u %u %d\n", start, nb, ret);
+}
+
+static void optarray_pair_state(OptArray *a, const char *name)
+{
+    uint8_t *val = NULL;
+    unsigned size = 0;
+    int getret = av_opt_get(a, name, 0, &val);
+    int sizeret = av_opt_get_array_size(a, name, 0, &size);
+
+    printf(" %s %d ", name, getret);
+    print_opt_value((const char *)val);
+    printf(" %d %u", sizeret, size);
+    av_free(val);
+}
+
+static void optarray_copy_and_free_records(void)
+{
+    OptArray source = new_array();
+    OptArray copy = { &opt_array_class };
+    int ret = av_opt_copy(&copy, &source);
+
+    printf("optarray_copy %d", ret);
+    optarray_pair_state(&copy, "ia");
+    optarray_pair_state(&copy, "sa");
+    printf("\n");
+    av_opt_free(&copy);
+    av_opt_free(&source);
+
+    source = new_array();
+    av_opt_free(&source);
+    printf("optarray_free");
+    optarray_pair_state(&source, "ia");
+    optarray_pair_state(&source, "sa");
+    printf("\n");
+    av_opt_free(&source);
+}
+
+static void optarray_isdefault_record(OptArray *a, const char *name)
+{
+    const AVOption *option = av_opt_find(a, name, NULL, 0, 0);
+    int ret = option ? av_opt_is_set_to_default(a, option) : AVERROR_OPTION_NOT_FOUND;
+
+    printf("optarray_isdefault ");
+    print_opt_value(name);
+    printf(" %d\n", ret);
+}
+
+static void optarray_records(void)
+{
+    static const char *names[] = {
+        "ia", "fa", "da", "sa", "ba", "sizea", "dicta", "chla", "na",
+    };
+    static const int insert_one[] = { 7 };
+    static const int replace_one[] = { 9 };
+    static const int extend_two[] = { 8, 9 };
+    static const int insert_three[] = { 8, 9, 10 };
+    static const int bad_one[] = { 99 };
+    static const char *string_numbers[] = { "5", "6" };
+    static const double double_numbers[] = { 2.9, 3.9 };
+    static const char *double_strings[] = { "6.5", "7.5" };
+    static const char *string_values[] = { "x", "y" };
+    static const int image_values[][2] = { { 1, 2 }, { 3, 4 } };
+    static const int image_bad[] = { 1, 2 };
+    OptTyped t;
+    OptArray a = new_array();
+    uint8_t *val = NULL;
+    int ret;
+
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        optarray_default_record(names[i], &a);
+        optarray_size_record(names[i], &a);
+        optarray_isdefault_record(&a, names[i]);
+    }
+
+    optarray_getint_record("optarray_getint", &a, "ia", 0, 2, AV_OPT_TYPE_INT);
+    optarray_getint_record("optarray_getint", &a, "ia", 0, 2, AV_OPT_TYPE_INT64);
+    optarray_getint_record("optarray_getint", &a, "da", 0, 2, AV_OPT_TYPE_INT64);
+    optarray_getint_record("optarray_getint", &a, "sa", 0, 2, AV_OPT_TYPE_INT64);
+    optarray_getint_record("optarray_getint", &a, "sizea", 0, 2, AV_OPT_TYPE_INT64);
+    optarray_getdouble_record(&a, "ia", 0, 2);
+    optarray_getdouble_record(&a, "da", 0, 2);
+    optarray_getdouble_record(&a, "sa", 0, 2);
+    optarray_getq_record(&a, "ia", 0, 2);
+    optarray_getq_record(&a, "da", 0, 2);
+    optarray_getq_record(&a, "sizea", 0, 2);
+    optarray_getstring_record(&a, "ia", 0, 2);
+    optarray_getstring_record(&a, "da", 0, 2);
+    optarray_getstring_record(&a, "sa", 0, 2);
+    optarray_getstring_record(&a, "sizea", 0, 2);
+    optarray_getstring_record(&a, "dicta", 0, 2);
+    optarray_getstring_record(&a, "chla", 0, 2);
+    optarray_getstring_record(&a, "na", 0, 0);
+    optarray_getsize_record(&a, "sizea", 0, 2);
+    optarray_geterror_record("optarray_geterror", &a, "ia", 2, 1);
+    optarray_geterror_record("optarray_geterror", &a, "ia", 0, 0);
+    optarray_geterror_record("optarray_geterror", &a, "ia", 3, 1);
+
+    ret = av_opt_get(&a, "na", AV_OPT_ALLOW_NULL, &val);
+    printf("optarray_allow_null %d ", ret);
+    print_opt_value((const char *)val);
+    printf("\n");
+    av_free(val);
+
+    optarray_copy_and_free_records();
+    opt_show2_record(&a, AV_OPT_FLAG_ENCODING_PARAM, 0);
+    opt_serialize_record("optserialize", &a, 0, 0, '=', ':');
+    opt_serialize_record("optserialize", &a, 0,
+                         AV_OPT_SERIALIZE_SKIP_DEFAULTS, '=', ':');
+    av_opt_free(&a);
+
+    a = new_array();
+    optarray_set_record(&a, "ia", "3,4");
+    optarray_isdefault_record(&a, "ia");
+    optarray_set_record(&a, "ia", "x,4");
+    optarray_set_record(&a, "ia", "1,2,3,4,5,6");
+    optarray_set_record(&a, "ia", "1,2");
+    optarray_isdefault_record(&a, "ia");
+    optarray_set_record(&a, "da", "3.5;4.5");
+    optarray_set_record(&a, "da", "");
+    optarray_set_record(&a, "sa", "3\\,4,5");
+    optarray_set_record(&a, "sa", "a,b,c,d");
+    optarray_set_record(&a, "fa", "0x2,0x8");
+    optarray_set_record(&a, "sizea", "640x480,1x2");
+    optarray_set_record(&a, "na", "1,2,3");
+    av_opt_free(&a);
+
+    a = new_array();
+    optarray_setint_record(&a, "ia", 1, 1, insert_one, 0);
+    optarray_setint_record(&a, "ia", 1, 1, replace_one, 1);
+    optarray_setint_record(&a, "ia", 1, 2, extend_two, 1);
+    optarray_remove_record(&a, "ia", 0, 2);
+    optarray_setstring_record(&a, "ia", 0, 2, string_numbers, 0);
+    optarray_setdouble_record(&a, "ia", 0, 2, double_numbers, 1);
+    optarray_setint_record(&a, "ia", 0, 1, bad_one, 1);
+    ret = av_opt_set_array(&a, "ia", 0, 0, 1, AV_OPT_TYPE_IMAGE_SIZE, image_bad);
+    printf("optarray_bad_type %d\n", ret);
+    optarray_setint_record(&a, "ia", 0, 3, insert_three, 0);
+    optarray_remove_record(&a, "ia", 2, 5);
+    optarray_setint_record(&a, "ia", 10, 1, insert_one, 0);
+    optarray_setdouble_record(&a, "da", 0, 2, double_numbers, 1);
+    optarray_setstring_record(&a, "da", 0, 2, double_strings, 1);
+    optarray_setstring_record(&a, "sa", 0, 2, string_values, 1);
+    optarray_setimage_record(&a, "sizea", 0, 2, image_values, 1);
+    av_opt_free(&a);
+
+    t = new_typed();
+    {
+        unsigned size = 0;
+        ret = av_opt_get_array_size(&t, "i", 0, &size);
+    }
+    printf("optarray_nonarray_size %d\n", ret);
+    ret = av_opt_get_array(&t, "i", 0, 0, 1, AV_OPT_TYPE_INT, image_bad);
+    printf("optarray_nonarray_get %d\n", ret);
+    ret = av_opt_set_array(&t, "i", 0, 0, 1, AV_OPT_TYPE_INT, insert_one);
+    printf("optarray_nonarray_set %d\n", ret);
+    av_opt_free(&t);
 }
 
 static void opt_show_serialize_records(void)
@@ -3845,6 +4282,7 @@ int main(void)
     opt_typed_records();
     opt_show_serialize_records();
     opt_query_records();
+    optarray_records();
     samplefmt_records();
     pixdesc_records();
 

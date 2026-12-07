@@ -784,10 +784,12 @@ pub const AV_OPT_SEARCH_CHILDREN: i32 = 1 << 0;
 /// `AV_OPT_SEARCH_FAKE_OBJ`: `find` only inspects class metadata.
 pub const AV_OPT_SEARCH_FAKE_OBJ: i32 = 1 << 1;
 
-/// `AV_OPT_MULTI_COMPONENT_RANGE`.
-pub const AV_OPT_MULTI_COMPONENT_RANGE: i32 = 1 << 12;
 /// `AV_OPT_ALLOW_NULL`: return `None` for a null pointer value on get.
 pub const AV_OPT_ALLOW_NULL: i32 = 1 << 2;
+/// `AV_OPT_ARRAY_REPLACE`: replace the selected elements instead of inserting.
+pub const AV_OPT_ARRAY_REPLACE: i32 = 1 << 3;
+/// `AV_OPT_MULTI_COMPONENT_RANGE`.
+pub const AV_OPT_MULTI_COMPONENT_RANGE: i32 = 1 << 12;
 
 /// `AV_OPT_FLAG_ENCODING_PARAM`.
 pub const AV_OPT_FLAG_ENCODING_PARAM: i32 = 1 << 0;
@@ -850,6 +852,21 @@ pub enum OptionType {
     UInt,
 }
 
+/// `AVOptionArrayDef`: the default and size limits of an array option.
+#[derive(Clone, Copy, Debug)]
+pub struct AVOptionArrayDef {
+    pub def: Option<&'static [u8]>,
+    pub size_min: u32,
+    pub size_max: u32,
+    pub sep: u8,
+}
+
+impl AVOptionArrayDef {
+    fn separator(&self) -> u8 {
+        if self.sep == 0 { b',' } else { self.sep }
+    }
+}
+
 /// The union arm of `AVOption.default_val` the port supports.
 #[derive(Clone, Copy, Debug)]
 pub enum OptionDefault {
@@ -857,6 +874,9 @@ pub enum OptionDefault {
     Int(i64),
     Double(f64),
     Bytes(Option<&'static [u8]>),
+    /// An array option; the definition is `None` when the original's
+    /// `default_val.arr` is NULL.
+    Array(Option<&'static AVOptionArrayDef>),
 }
 
 /// One `AVOption` table entry.
@@ -872,6 +892,24 @@ pub struct AVOption {
     pub max: f64,
     pub flags: i32,
     pub unit: Option<&'static str>,
+}
+
+impl AVOption {
+    /// Whether this is an array option (`AV_OPT_TYPE_FLAG_ARRAY`).
+    #[must_use]
+    pub fn is_array(&self) -> bool {
+        matches!(self.default, OptionDefault::Array(_))
+    }
+
+    /// The array definition, or `None` for a scalar option or an array option
+    /// whose original `default_val.arr` is NULL.
+    #[must_use]
+    pub fn array_def(&self) -> Option<&'static AVOptionArrayDef> {
+        match self.default {
+            OptionDefault::Array(def) => def,
+            _ => None,
+        }
+    }
 }
 
 /// One `AVOptionRange`: an allowed range or a single allowed value.
@@ -934,6 +972,28 @@ pub enum OptValue {
     Bool(i32),
     ChLayout(AVChannelLayout),
     UInt(u32),
+    Array(Vec<OptValue>),
+}
+
+/// The requested element type for [`OptObject::get_array`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrayOutputType {
+    /// Copy elements in their stored type (`AV_OPT_TYPE_*` of the option).
+    Exact,
+    String,
+    Int64,
+    Double,
+    Rational,
+}
+
+/// The result of [`OptObject::get_array`], matching its output type.
+#[derive(Clone, Debug)]
+pub enum ArrayOutput {
+    Exact(Vec<OptValue>),
+    String(Vec<Option<Vec<u8>>>),
+    Int64(Vec<i64>),
+    Double(Vec<f64>),
+    Rational(Vec<Rational>),
 }
 
 /// An AVOptions-enabled object.
@@ -979,11 +1039,35 @@ fn zero_value(kind: OptionType) -> OptValue {
     }
 }
 
+fn numeric_value_parts(value: &OptValue) -> Result<(f64, i32, i64), i32> {
+    match value {
+        OptValue::Flags(value) => Ok((1.0, 1, i64::from(*value))),
+        OptValue::PixelFmt(value) | OptValue::SampleFmt(value) => Ok((1.0, 1, i64::from(*value))),
+        OptValue::Bool(value) | OptValue::Int(value) => Ok((1.0, 1, i64::from(*value))),
+        OptValue::UInt(value) => Ok((1.0, 1, i64::from(*value))),
+        OptValue::Int64(value) => Ok((1.0, 1, *value)),
+        OptValue::UInt64(value) => Ok((1.0, 1, *value as i64)),
+        OptValue::Duration(value) => Ok((1.0, 1, *value)),
+        OptValue::Float(value) => Ok((f64::from(*value), 1, 1)),
+        OptValue::Double(value) => Ok((*value, 1, 1)),
+        OptValue::Rational(value) => Ok((1.0, value.den, i64::from(value.num))),
+        _ => Err(AVERROR_EINVAL),
+    }
+}
+
+fn zero_option_value(option: &AVOption) -> OptValue {
+    if option.is_array() {
+        OptValue::Array(Vec::new())
+    } else {
+        zero_value(option.kind)
+    }
+}
+
 fn default_i64(option: &AVOption) -> i64 {
     match option.default {
         OptionDefault::Int(value) => value,
         OptionDefault::Double(value) => value as i64,
-        OptionDefault::Bytes(_) | OptionDefault::None => 0,
+        OptionDefault::Bytes(_) | OptionDefault::Array(_) | OptionDefault::None => 0,
     }
 }
 
@@ -991,14 +1075,17 @@ fn default_f64(option: &AVOption) -> f64 {
     match option.default {
         OptionDefault::Int(value) => value as f64,
         OptionDefault::Double(value) => value,
-        OptionDefault::Bytes(_) | OptionDefault::None => 0.0,
+        OptionDefault::Bytes(_) | OptionDefault::Array(_) | OptionDefault::None => 0.0,
     }
 }
 
 fn default_bytes(option: &AVOption) -> Option<&'static [u8]> {
     match option.default {
         OptionDefault::Bytes(value) => value,
-        OptionDefault::None | OptionDefault::Int(_) | OptionDefault::Double(_) => None,
+        OptionDefault::None
+        | OptionDefault::Int(_)
+        | OptionDefault::Double(_)
+        | OptionDefault::Array(_) => None,
     }
 }
 
@@ -1056,15 +1143,15 @@ impl OptObject {
             .map(|option| option.offset)
             .max()
             .map_or(0, |offset| offset + 1);
-        let mut kinds = vec![None; slots];
+        let mut kinds: Vec<Option<&AVOption>> = vec![None; slots];
         for option in class.options {
             if option.kind != OptionType::Const && kinds[option.offset].is_none() {
-                kinds[option.offset] = Some(option.kind);
+                kinds[option.offset] = Some(option);
             }
         }
         let values = kinds
             .into_iter()
-            .map(|kind| zero_value(kind.unwrap_or(OptionType::Int)))
+            .map(|option| option.map_or(OptValue::Int(0), zero_option_value))
             .collect();
         Self {
             class,
@@ -1210,6 +1297,9 @@ impl OptObject {
         required: Option<OptionType>,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
+        if option.is_array() {
+            return Err(AVERROR_EINVAL);
+        }
         if let Some(required) = required
             && option.kind != required
         {
@@ -1229,7 +1319,7 @@ impl OptObject {
         format_count: i32,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
-        if option.kind != required {
+        if option.is_array() || option.kind != required {
             return Err(AVERROR_EINVAL);
         }
         let min = option.min.max(-1.0) as i32;
@@ -1287,6 +1377,50 @@ impl OptObject {
             .filter(|candidate| candidate.kind == OptionType::Const && candidate.unit == Some(unit))
             .map(|candidate| (candidate.name, default_i64(candidate)))
             .collect()
+    }
+
+    fn split_array_value(value: Option<&[u8]>, sep: u8) -> Vec<Vec<u8>> {
+        let Some(mut value) = value.map(cstr) else {
+            return Vec::new();
+        };
+        let mut elements = Vec::new();
+        while !value.is_empty() {
+            let mut element = Vec::new();
+            let mut index = 0;
+            while index < value.len() {
+                if value[index] == b'\\' && index + 1 < value.len() {
+                    index += 1;
+                    element.push(value[index]);
+                } else if value[index] == sep {
+                    index += 1;
+                    break;
+                } else {
+                    element.push(value[index]);
+                }
+                index += 1;
+            }
+            elements.push(element);
+            value = &value[index..];
+        }
+        elements
+    }
+
+    fn parse_array(
+        class: &AVClass,
+        option: &AVOption,
+        value: Option<&[u8]>,
+    ) -> Result<Vec<OptValue>, i32> {
+        let def = option.array_def();
+        let sep = def.map_or(b',', AVOptionArrayDef::separator);
+        let size_max = def.map_or(0, |def| def.size_max);
+        let mut values = Vec::new();
+        for element in Self::split_array_value(value, sep) {
+            if size_max != 0 && values.len() >= size_max as usize {
+                return Err(AVERROR_EINVAL);
+            }
+            values.push(Self::parse_option(class, option, Some(&element))?.ok_or(AVERROR_EINVAL)?);
+        }
+        Ok(values)
     }
 
     fn parse_option(
@@ -1403,6 +1537,18 @@ impl OptObject {
         if option.flags & AV_OPT_FLAG_READONLY != 0 {
             return Err(AVERROR_EINVAL);
         }
+        if option.is_array() {
+            let values = Self::parse_array(class, option, value)?;
+            if option
+                .array_def()
+                .is_some_and(|def| values.len() < def.size_min as usize)
+            {
+                self.values_at_mut(&path)[option.offset] = OptValue::Array(Vec::new());
+                return Err(AVERROR_EINVAL);
+            }
+            self.values_at_mut(&path)[option.offset] = OptValue::Array(values);
+            return Ok(());
+        }
         if option.kind == OptionType::Flags {
             let value = value.ok_or(AVERROR_EINVAL)?;
             let constants = Self::constants_for(class, option);
@@ -1452,7 +1598,7 @@ impl OptObject {
         search_flags: i32,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
-        if option.kind != OptionType::Binary {
+        if option.is_array() || option.kind != OptionType::Binary {
             return Err(AVERROR_EINVAL);
         }
         let value = value.filter(|value| !value.is_empty()).map(<[u8]>::to_vec);
@@ -1469,7 +1615,7 @@ impl OptObject {
         search_flags: i32,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
-        if option.kind != OptionType::ImageSize {
+        if option.is_array() || option.kind != OptionType::ImageSize {
             return Err(AVERROR_EINVAL);
         }
         if width < 0 || height < 0 {
@@ -1536,7 +1682,7 @@ impl OptObject {
         search_flags: i32,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
-        if option.kind != OptionType::Dict {
+        if option.is_array() || option.kind != OptionType::Dict {
             return Err(AVERROR_EINVAL);
         }
         self.values_at_mut(&path)[option.offset] =
@@ -1552,7 +1698,7 @@ impl OptObject {
         search_flags: i32,
     ) -> Result<(), i32> {
         let (path, option) = self.writable_option(name, search_flags)?;
-        if option.kind != OptionType::ChLayout {
+        if option.is_array() || option.kind != OptionType::ChLayout {
             return Err(AVERROR_EINVAL);
         }
         self.values_at_mut(&path)[option.offset] = OptValue::ChLayout(layout.copy_layout());
@@ -1560,22 +1706,11 @@ impl OptObject {
     }
 
     fn numeric_parts(&self, name: &[u8], search_flags: i32) -> Result<(f64, i32, i64), i32> {
-        let (_, value) = self.option_value(name, search_flags)?;
-        match value {
-            OptValue::Flags(value) => Ok((1.0, 1, i64::from(*value))),
-            OptValue::PixelFmt(value) | OptValue::SampleFmt(value) => {
-                Ok((1.0, 1, i64::from(*value)))
-            }
-            OptValue::Bool(value) | OptValue::Int(value) => Ok((1.0, 1, i64::from(*value))),
-            OptValue::UInt(value) => Ok((1.0, 1, i64::from(*value))),
-            OptValue::Int64(value) => Ok((1.0, 1, *value)),
-            OptValue::UInt64(value) => Ok((1.0, 1, *value as i64)),
-            OptValue::Duration(value) => Ok((1.0, 1, *value)),
-            OptValue::Float(value) => Ok((f64::from(*value), 1, 1)),
-            OptValue::Double(value) => Ok((*value, 1, 1)),
-            OptValue::Rational(value) => Ok((1.0, value.den, i64::from(value.num))),
-            _ => Err(AVERROR_EINVAL),
+        let (option, value) = self.option_value(name, search_flags)?;
+        if option.is_array() {
+            return Err(AVERROR_EINVAL);
         }
+        numeric_value_parts(value)
     }
 
     /// `av_opt_get_int()`.
@@ -1631,6 +1766,13 @@ impl OptObject {
                     crate::dict::av_dict_get_string(value, b'=', b':').map(Some)
                 }
             }
+            OptValue::Array(values) => {
+                if values.is_empty() {
+                    Ok(if allow_null { None } else { Some(Vec::new()) })
+                } else {
+                    format_array(option, values).map(Some)
+                }
+            }
             _ => Ok(Some(format_option_value(value))),
         }
     }
@@ -1638,7 +1780,7 @@ impl OptObject {
     /// `av_opt_get_chlayout()`.
     pub fn get_chlayout(&self, name: &[u8], search_flags: i32) -> Result<AVChannelLayout, i32> {
         let (option, value) = self.option_value(name, search_flags)?;
-        if option.kind != OptionType::ChLayout {
+        if option.is_array() || option.kind != OptionType::ChLayout {
             return Err(AVERROR_EINVAL);
         }
         match value {
@@ -1650,7 +1792,7 @@ impl OptObject {
     /// `av_opt_get_image_size()`.
     pub fn get_image_size(&self, name: &[u8], search_flags: i32) -> Result<[i32; 2], i32> {
         let (option, value) = self.option_value(name, search_flags)?;
-        if option.kind != OptionType::ImageSize {
+        if option.is_array() || option.kind != OptionType::ImageSize {
             return Err(AVERROR_EINVAL);
         }
         match value {
@@ -1662,7 +1804,7 @@ impl OptObject {
     /// `av_opt_get_pixel_fmt()`.
     pub fn get_pixel_fmt(&self, name: &[u8], search_flags: i32) -> Result<i32, i32> {
         let (option, value) = self.option_value(name, search_flags)?;
-        if option.kind != OptionType::PixelFmt {
+        if option.is_array() || option.kind != OptionType::PixelFmt {
             return Err(AVERROR_EINVAL);
         }
         match value {
@@ -1674,7 +1816,7 @@ impl OptObject {
     /// `av_opt_get_sample_fmt()`.
     pub fn get_sample_fmt(&self, name: &[u8], search_flags: i32) -> Result<i32, i32> {
         let (option, value) = self.option_value(name, search_flags)?;
-        if option.kind != OptionType::SampleFmt {
+        if option.is_array() || option.kind != OptionType::SampleFmt {
             return Err(AVERROR_EINVAL);
         }
         match value {
@@ -1691,13 +1833,258 @@ impl OptObject {
     /// `av_opt_get_dict_val()`.
     pub fn get_dict_val(&self, name: &[u8], search_flags: i32) -> Result<AVDictionary, i32> {
         let (option, value) = self.option_value(name, search_flags)?;
-        if option.kind != OptionType::Dict {
+        if option.is_array() || option.kind != OptionType::Dict {
             return Err(AVERROR_EINVAL);
         }
         match value {
             OptValue::Dict(value) => Ok(value.clone()),
             _ => Err(AVERROR_EINVAL),
         }
+    }
+
+    /// `av_opt_get_array_size()`: the element count of an array option.
+    pub fn get_array_size(&self, name: &[u8], search_flags: i32) -> Result<u32, i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if !option.is_array() {
+            return Err(AVERROR_EINVAL);
+        }
+        match value {
+            OptValue::Array(values) => Ok(values.len() as u32),
+            _ => Err(AVERROR_EINVAL),
+        }
+    }
+
+    /// `av_opt_get_array()`: copy or convert `nb_elems` elements starting at
+    /// `start_elem`. `Exact` copies the stored values; the other output types
+    /// follow the original's string and numeric conversions.
+    pub fn get_array(
+        &self,
+        name: &[u8],
+        search_flags: i32,
+        start_elem: u32,
+        nb_elems: u32,
+        out_type: ArrayOutputType,
+    ) -> Result<ArrayOutput, i32> {
+        let (option, value) = self.option_value(name, search_flags)?;
+        if !option.is_array() {
+            return Err(AVERROR_EINVAL);
+        }
+        let OptValue::Array(values) = value else {
+            return Err(AVERROR_EINVAL);
+        };
+        let start = start_elem as usize;
+        let count = nb_elems as usize;
+        if start >= values.len() || values.len() - start < count {
+            return Err(AVERROR_EINVAL);
+        }
+        let selected = &values[start..start + count];
+        let allow_null = search_flags & AV_OPT_ALLOW_NULL != 0;
+        match out_type {
+            ArrayOutputType::Exact => Ok(ArrayOutput::Exact(selected.to_vec())),
+            ArrayOutputType::String => selected
+                .iter()
+                .map(|value| format_array_element(value, allow_null))
+                .collect::<Result<Vec<_>, _>>()
+                .map(ArrayOutput::String),
+            ArrayOutputType::Int64 => selected
+                .iter()
+                .map(|value| {
+                    let (num, den, intnum) = numeric_value_parts(value)?;
+                    Ok(if num == f64::from(den) {
+                        intnum
+                    } else {
+                        (num * intnum as f64 / f64::from(den)) as i64
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(ArrayOutput::Int64),
+            ArrayOutputType::Double => selected
+                .iter()
+                .map(|value| {
+                    let (num, den, intnum) = numeric_value_parts(value)?;
+                    Ok(num * intnum as f64 / f64::from(den))
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(ArrayOutput::Double),
+            ArrayOutputType::Rational => selected
+                .iter()
+                .map(|value| {
+                    let (num, den, intnum) = numeric_value_parts(value)?;
+                    Ok(if num == 1.0 && intnum as i32 as i64 == intnum {
+                        Rational {
+                            num: intnum as i32,
+                            den,
+                        }
+                    } else {
+                        double_to_rational(num * intnum as f64 / f64::from(den))
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(ArrayOutput::Rational),
+        }
+    }
+
+    fn convert_array_element(
+        class: &AVClass,
+        option: &AVOption,
+        value: &OptValue,
+    ) -> Result<OptValue, i32> {
+        let exact = matches!(
+            (option.kind, value),
+            (OptionType::Flags, OptValue::Flags(_))
+                | (OptionType::Int, OptValue::Int(_))
+                | (OptionType::Int64, OptValue::Int64(_))
+                | (OptionType::Double, OptValue::Double(_))
+                | (OptionType::Float, OptValue::Float(_))
+                | (OptionType::String, OptValue::String(_))
+                | (OptionType::Rational, OptValue::Rational(_))
+                | (OptionType::Binary, OptValue::Binary(_))
+                | (OptionType::Dict, OptValue::Dict(_))
+                | (OptionType::UInt64, OptValue::UInt64(_))
+                | (OptionType::ImageSize, OptValue::ImageSize(_))
+                | (OptionType::PixelFmt, OptValue::PixelFmt(_))
+                | (OptionType::SampleFmt, OptValue::SampleFmt(_))
+                | (OptionType::VideoRate, OptValue::VideoRate(_))
+                | (OptionType::Duration, OptValue::Duration(_))
+                | (OptionType::Color, OptValue::Color(_))
+                | (OptionType::Bool, OptValue::Bool(_))
+                | (OptionType::ChLayout, OptValue::ChLayout(_))
+                | (OptionType::UInt, OptValue::UInt(_))
+        );
+        if exact {
+            if let Ok((num, den, intnum)) = numeric_value_parts(value)
+                && option.kind != OptionType::Flags
+                && (den == 0
+                    || option.max * f64::from(den) < num * intnum as f64
+                    || option.min * f64::from(den) > num * intnum as f64)
+            {
+                return Err(AVERROR_ERANGE);
+            }
+            return Ok(value.clone());
+        }
+
+        match value {
+            OptValue::String(value) => {
+                let parsed = Self::parse_option(class, option, value.as_deref())?;
+                Ok(parsed.unwrap_or_else(|| zero_option_value(option)))
+            }
+            OptValue::Int(value) => write_option_number(
+                option.kind,
+                option.min,
+                option.max,
+                1.0,
+                1,
+                i64::from(*value),
+            ),
+            OptValue::Int64(value) => {
+                write_option_number(option.kind, option.min, option.max, 1.0, 1, *value)
+            }
+            OptValue::Float(value) => {
+                write_option_number(option.kind, option.min, option.max, f64::from(*value), 1, 1)
+            }
+            OptValue::Double(value) => {
+                write_option_number(option.kind, option.min, option.max, *value, 1, 1)
+            }
+            OptValue::Rational(value) => write_option_number(
+                option.kind,
+                option.min,
+                option.max,
+                f64::from(value.num),
+                value.den,
+                1,
+            ),
+            _ => Err(crate::error::AVERROR_ENOSYS),
+        }
+    }
+
+    /// `av_opt_set_array()`: insert, replace or remove array elements.
+    ///
+    /// `values` uses the safe [`OptValue`] form in place of C's separate
+    /// `val_type` and `void *val`; `None` removes `nb_elems` elements. Insert
+    /// is the default, [`AV_OPT_ARRAY_REPLACE`] replaces in place.
+    pub fn set_array(
+        &mut self,
+        name: &[u8],
+        search_flags: i32,
+        start_elem: u32,
+        nb_elems: u32,
+        values: Option<&[OptValue]>,
+    ) -> Result<(), i32> {
+        let (path, option) = self.writable_option(name, search_flags)?;
+        let class = self.class_at(&path);
+        if !option.is_array() {
+            return Err(AVERROR_EINVAL);
+        }
+        let OptValue::Array(current) = &self.values_at(&path)[option.offset] else {
+            return Err(AVERROR_EINVAL);
+        };
+        let array_size = current.len();
+        let start = start_elem as usize;
+        let count = nb_elems as usize;
+        if start > array_size {
+            return Err(AVERROR_EINVAL);
+        }
+        if let Some(values) = values
+            && values.len() != count
+        {
+            return Err(AVERROR_EINVAL);
+        }
+
+        let replace = search_flags & AV_OPT_ARRAY_REPLACE != 0;
+        let new_size = match values {
+            None => {
+                if array_size - start < count {
+                    return Err(AVERROR_EINVAL);
+                }
+                array_size - count
+            }
+            Some(_) if replace => {
+                if start_elem >= u32::MAX - nb_elems {
+                    return Err(AVERROR_EINVAL);
+                }
+                array_size.max(start + count)
+            }
+            Some(_) => {
+                if nb_elems >= u32::MAX - array_size as u32 {
+                    return Err(AVERROR_EINVAL);
+                }
+                array_size + count
+            }
+        };
+        if let Some(def) = option.array_def()
+            && ((def.size_max != 0 && new_size > def.size_max as usize)
+                || (def.size_min != 0 && new_size < def.size_min as usize))
+        {
+            return Err(AVERROR_EINVAL);
+        }
+
+        let Some(values) = values else {
+            let OptValue::Array(array) = &mut self.values_at_mut(&path)[option.offset] else {
+                return Err(AVERROR_EINVAL);
+            };
+            array.drain(start..start + count);
+            return Ok(());
+        };
+        let converted = values
+            .iter()
+            .map(|value| Self::convert_array_element(class, option, value))
+            .collect::<Result<Vec<_>, _>>()?;
+        let OptValue::Array(array) = &mut self.values_at_mut(&path)[option.offset] else {
+            return Err(AVERROR_EINVAL);
+        };
+        if replace {
+            if start + count <= array.len() {
+                for (index, value) in converted.into_iter().enumerate() {
+                    array[start + index] = value;
+                }
+            } else {
+                array.truncate(start);
+                array.extend(converted);
+            }
+        } else {
+            array.splice(start..start, converted);
+        }
+        Ok(())
     }
 
     /// `av_opt_free()`: release the values that own storage, leaving scalars.
@@ -1707,6 +2094,7 @@ impl OptObject {
                 OptValue::String(value) | OptValue::Binary(value) => *value = None,
                 OptValue::Dict(value) => *value = AVDictionary::default(),
                 OptValue::ChLayout(value) => *value = AVChannelLayout::default(),
+                OptValue::Array(values) => values.clear(),
                 _ => {}
             }
         }
@@ -1722,6 +2110,20 @@ impl OptObject {
     }
 
     fn apply_default(&mut self, option: &AVOption) {
+        if option.is_array() {
+            let Some(default) = option.array_def().and_then(|def| def.def) else {
+                return;
+            };
+            let Ok(values) = Self::parse_array(self.class, option, Some(default)) else {
+                return;
+            };
+            let too_short = option
+                .array_def()
+                .is_some_and(|def| values.len() < def.size_min as usize);
+            self.values[option.offset] =
+                OptValue::Array(if too_short { Vec::new() } else { values });
+            return;
+        }
         let value = match option.kind {
             OptionType::Const => return,
             OptionType::Flags => OptValue::Flags(default_i64(option) as u32),
@@ -1868,6 +2270,15 @@ impl OptObject {
                 let default = set_string_dict(default_bytes(option))?;
                 value.entries() == default.entries()
             }
+            OptValue::Array(values) => {
+                let default = option.array_def().and_then(|def| def.def);
+                if values.is_empty() {
+                    default.is_none()
+                } else {
+                    let value = format_array(option, values)?;
+                    default == Some(value.as_slice())
+                }
+            }
         })
     }
 
@@ -2002,7 +2413,11 @@ impl OptObject {
             {
                 output.extend_from_slice(format!("{:<12} ", default_i64(option)).as_bytes());
             } else if let Some(description) = option_type_description(option.kind) {
-                output.extend_from_slice(format!("{description:<12} ").as_bytes());
+                if option.is_array() {
+                    output.extend_from_slice(format!("[{description:<10}]").as_bytes());
+                } else {
+                    output.extend_from_slice(format!("{description:<12} ").as_bytes());
+                }
             } else {
                 output.extend_from_slice(format!("{:<12} ", "").as_bytes());
             }
@@ -2032,6 +2447,7 @@ impl OptObject {
             }
 
             if let Ok(ranges) = self.query_ranges(option.name.as_bytes(), AV_OPT_SEARCH_FAKE_OBJ)
+                && !option.is_array()
                 && matches!(
                     option.kind,
                     OptionType::Int
@@ -2064,7 +2480,15 @@ impl OptObject {
     }
 
     fn log_option_default(&self, option: &AVOption, output: &mut Vec<u8>) {
-        if matches!(option.kind, OptionType::Const | OptionType::Binary) {
+        if !option.is_array() && matches!(option.kind, OptionType::Const | OptionType::Binary) {
+            return;
+        }
+        if option.is_array() {
+            if let Some(default) = option.array_def().and_then(|def| def.def) {
+                output.extend_from_slice(b" (default ");
+                output.extend_from_slice(default);
+                output.push(b')');
+            }
             return;
         }
         if matches!(
@@ -2261,6 +2685,9 @@ fn default_query_ranges(object: &OptObject, key: &[u8], flags: i32) -> Result<AV
         return Err(crate::error::AVERROR_ENOMEM);
     };
     let option = found.option;
+    if option.is_array() {
+        return Err(crate::error::AVERROR_ENOSYS);
+    }
     let mut range = AVOptionRange {
         str: None,
         value_min: option.min,
@@ -2483,6 +2910,41 @@ fn format_duration(value: i64) -> Vec<u8> {
     buffer.into_bytes()
 }
 
+fn format_array_element(value: &OptValue, allow_null: bool) -> Result<Option<Vec<u8>>, i32> {
+    match value {
+        OptValue::String(value) => Ok(match value {
+            None if allow_null => None,
+            None => Some(Vec::new()),
+            Some(value) => Some(value.clone()),
+        }),
+        OptValue::Binary(value) => Ok(match value {
+            None if allow_null => None,
+            None => Some(Vec::new()),
+            Some(value) => Some(hex_uppercase(value)),
+        }),
+        OptValue::Dict(value) => crate::dict::av_dict_get_string(value, b'=', b':').map(Some),
+        _ => Ok(Some(format_option_value(value))),
+    }
+}
+
+fn format_array(option: &AVOption, values: &[OptValue]) -> Result<Vec<u8>, i32> {
+    let sep = option.array_def().map_or(b',', AVOptionArrayDef::separator);
+    let mut output = Vec::new();
+    for (index, value) in values.iter().enumerate() {
+        let value = format_array_element(value, false)?.unwrap_or_default();
+        if index > 0 {
+            output.push(sep);
+        }
+        for byte in value {
+            if byte == sep || byte == b'\\' {
+                output.push(b'\\');
+            }
+            output.push(byte);
+        }
+    }
+    Ok(output)
+}
+
 fn format_option_value(value: &OptValue) -> Vec<u8> {
     match value {
         OptValue::Flags(value) => format!("0x{value:08X}").into_bytes(),
@@ -2509,7 +2971,7 @@ fn format_option_value(value: &OptValue) -> Vec<u8> {
         .into_bytes(),
         OptValue::ChLayout(value) => value.describe().unwrap_or_default(),
         OptValue::String(value) => value.clone().unwrap_or_default(),
-        OptValue::Binary(_) | OptValue::Dict(_) => Vec::new(),
+        OptValue::Binary(_) | OptValue::Dict(_) | OptValue::Array(_) => Vec::new(),
     }
 }
 
