@@ -2297,7 +2297,7 @@ fn opt_string_setters_match_the_compiled_original() {
         let input = hex_field(fields[0]);
         let expected_ret: i32 = fields[1].parse().unwrap();
         let expected = rational::make_q(fields[2].parse().unwrap(), fields[3].parse().unwrap());
-        match opt::set_string_video_rate(&input) {
+        match opt::set_video_rate(&input, 0.0, i32::MAX as f64) {
             Ok(value) => {
                 assert_eq!(expected_ret, 0, "{input:?}: return value");
                 assert_eq!(value, expected, "{input:?}");
@@ -2332,6 +2332,214 @@ fn opt_string_setters_match_the_compiled_original() {
             Err(error) => {
                 assert_eq!(error, expected_ret, "{input:?}: return value");
                 assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+}
+
+#[test]
+fn opt_bool_setter_matches_the_compiled_original() {
+    for fields in cases("optbool") {
+        let name = hex_field(fields[0]);
+        let input = nullable_field(fields[1]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected: i32 = fields[3].parse().unwrap();
+        let (min, max) = match name.as_slice() {
+            b"bool" => (-1.0, 1.0),
+            b"bool_wide" => (f64::from(i32::MIN), f64::from(i32::MAX)),
+            _ => panic!("unknown boolean option {name:?}"),
+        };
+        match opt::set_string_bool(input.as_deref(), min, max) {
+            Ok(Some(value)) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Ok(None) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(expected, 77, "{input:?}: null must leave the field");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert_eq!(expected, 77, "{input:?}: failure must leave the field");
+            }
+        }
+    }
+}
+
+#[test]
+fn opt_string_and_binary_setters_match_the_compiled_original() {
+    for fields in cases("optstr") {
+        let input = nullable_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected = nullable_field(fields[2]);
+        assert_eq!(expected_ret, 0, "{input:?}: return value");
+        assert_eq!(opt::set_string(input.as_deref()), expected, "{input:?}");
+    }
+
+    for fields in cases("optbin") {
+        let input = nullable_field(fields[0]);
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_len: usize = fields[2].parse().unwrap();
+        // The driver prints `-` when the cleared destination has zero length.
+        let expected = (fields[3] != "-").then(|| hex_field(fields[3]));
+        // `opt_set_elem()` rejects null for every type except string, pixel and
+        // sample format, image size, duration, color and boolean.
+        let Some(input) = input else {
+            assert_eq!(expected_ret, -22, "null must be rejected");
+            assert_eq!(expected_len, 0, "null must leave the field");
+            assert_eq!(expected, None, "null must leave the field");
+            continue;
+        };
+        match opt::set_string_binary(Some(&input)) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(
+                    value.as_ref().map_or(0, Vec::len),
+                    expected_len,
+                    "{input:?}: length"
+                );
+                assert_eq!(value, expected, "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert_eq!(expected_len, 0, "{input:?}: failure must clear");
+                assert_eq!(expected, None, "{input:?}: failure must clear");
+            }
+        }
+    }
+}
+
+/// The option table `opt_number_records()` uses, by name.
+fn number_option(name: &[u8]) -> opt::NumberOption<'static> {
+    use opt::{NumberOption, NumberType};
+    match name {
+        b"int" => NumberOption {
+            kind: NumberType::Int,
+            default: 7.0,
+            min: -100.0,
+            max: 100.0,
+            constants: &[],
+        },
+        b"num" => NumberOption {
+            kind: NumberType::Int,
+            default: 0.0,
+            min: 0.0,
+            max: 100.0,
+            constants: &[("one", 1), ("two", 2)],
+        },
+        b"uint" => NumberOption {
+            kind: NumberType::UInt,
+            default: 7.0,
+            min: 0.0,
+            max: u32::MAX as f64,
+            constants: &[],
+        },
+        b"int64" => NumberOption {
+            kind: NumberType::Int64,
+            default: 7.0,
+            min: i64::MIN as f64,
+            max: i64::MAX as f64,
+            constants: &[],
+        },
+        b"uint64" => NumberOption {
+            kind: NumberType::UInt64,
+            default: 7.0,
+            min: 0.0,
+            max: u64::MAX as f64,
+            constants: &[],
+        },
+        b"float" => NumberOption {
+            kind: NumberType::Float,
+            default: 1.5,
+            min: -10.0,
+            max: 10.0,
+            constants: &[],
+        },
+        b"double" => NumberOption {
+            kind: NumberType::Double,
+            default: 1.5,
+            min: -10.0,
+            max: 10.0,
+            constants: &[],
+        },
+        b"rational" => NumberOption {
+            kind: NumberType::Rational,
+            default: 1.0 / 3.0,
+            min: -100.0,
+            max: 100.0,
+            constants: &[],
+        },
+        other => panic!(
+            "unknown numeric option {:?}",
+            String::from_utf8_lossy(other)
+        ),
+    }
+}
+
+/// A numeric value as a tag and bits, so NaN and negative zero compare.
+fn number_bits(value: opt::NumberValue) -> (u8, u64) {
+    match value {
+        opt::NumberValue::Int(value) => (0, u64::from(value as u32)),
+        opt::NumberValue::UInt(value) => (1, u64::from(value)),
+        opt::NumberValue::Int64(value) => (2, value as u64),
+        opt::NumberValue::UInt64(value) => (3, value),
+        opt::NumberValue::Float(value) => (4, u64::from(value.to_bits())),
+        opt::NumberValue::Double(value) => (5, value.to_bits()),
+        opt::NumberValue::Rational(value) => (
+            6,
+            (u64::from(value.num as u32) << 32) | u64::from(value.den as u32),
+        ),
+    }
+}
+
+#[test]
+fn opt_numeric_setters_match_the_compiled_original() {
+    for fields in cases("optnum") {
+        let name = hex_field(fields[0]);
+        let input = nullable_field(fields[1]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let option = number_option(&name);
+
+        let Some(input) = input else {
+            assert_eq!(expected_ret, -22, "{name:?}: null must be rejected");
+            assert_eq!(fields[3], "888", "{name:?}: null must leave the field");
+            continue;
+        };
+
+        match opt::set_string_number(&option, &input) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{name:?} {input:?}: return value");
+                let expected = match option.kind {
+                    opt::NumberType::Int => opt::NumberValue::Int(fields[3].parse().unwrap()),
+                    opt::NumberType::UInt => opt::NumberValue::UInt(fields[3].parse().unwrap()),
+                    opt::NumberType::Int64 => opt::NumberValue::Int64(fields[3].parse().unwrap()),
+                    opt::NumberType::UInt64 => opt::NumberValue::UInt64(fields[3].parse().unwrap()),
+                    opt::NumberType::Float => opt::NumberValue::Float(f32::from_bits(
+                        u32::from_str_radix(fields[3], 16).unwrap(),
+                    )),
+                    opt::NumberType::Double => opt::NumberValue::Double(f64::from_bits(
+                        u64::from_str_radix(fields[3], 16).unwrap(),
+                    )),
+                    opt::NumberType::Rational => opt::NumberValue::Rational(rational::make_q(
+                        fields[3].parse().unwrap(),
+                        fields[4].parse().unwrap(),
+                    )),
+                };
+                assert_eq!(
+                    number_bits(value),
+                    number_bits(expected),
+                    "{name:?} {input:?}"
+                );
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{name:?} {input:?}: return value");
+                let sentinel = match option.kind {
+                    opt::NumberType::Float => fields[3] == "3fe00000",
+                    opt::NumberType::Double => fields[3] == "4006000000000000",
+                    opt::NumberType::Rational => fields[3] == "3" && fields[4] == "4",
+                    _ => fields[3] == "888",
+                };
+                assert!(sentinel, "{name:?} {input:?}: failure must leave the field");
             }
         }
     }

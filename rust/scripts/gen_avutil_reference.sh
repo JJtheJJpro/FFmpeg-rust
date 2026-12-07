@@ -1986,6 +1986,179 @@ static void opt_duration_records(void)
     }
 }
 
+typedef struct OptScalarTest {
+    const AVClass *class;
+    int b;
+    char *str;
+    uint8_t *bin;
+    int bin_len;
+    int i;
+    unsigned u;
+    int64_t i64;
+    uint64_t u64;
+    float f;
+    double d;
+    AVRational q;
+} OptScalarTest;
+
+static const AVOption opt_scalar_options[] = {
+    { "bool", NULL, offsetof(OptScalarTest, b), AV_OPT_TYPE_BOOL, { .i64 = 0 }, -1, 1, 0 },
+    { "bool_wide", NULL, offsetof(OptScalarTest, b), AV_OPT_TYPE_BOOL, { .i64 = 0 }, INT_MIN, INT_MAX, 0 },
+    { "string", NULL, offsetof(OptScalarTest, str), AV_OPT_TYPE_STRING, { .str = "def" }, 0, 0, 0 },
+    { "binary", NULL, offsetof(OptScalarTest, bin), AV_OPT_TYPE_BINARY, { .str = NULL }, 0, 0, 0 },
+    { "int", NULL, offsetof(OptScalarTest, i), AV_OPT_TYPE_INT, { .i64 = 7 }, -100, 100, 0 },
+    { "uint", NULL, offsetof(OptScalarTest, u), AV_OPT_TYPE_UINT, { .i64 = 7 }, 0, UINT_MAX, 0 },
+    { "int64", NULL, offsetof(OptScalarTest, i64), AV_OPT_TYPE_INT64, { .i64 = 7 }, INT64_MIN, INT64_MAX, 0 },
+    { "uint64", NULL, offsetof(OptScalarTest, u64), AV_OPT_TYPE_UINT64, { .i64 = 7 }, 0, UINT64_MAX, 0 },
+    { "float", NULL, offsetof(OptScalarTest, f), AV_OPT_TYPE_FLOAT, { .dbl = 1.5 }, -10, 10, 0 },
+    { "double", NULL, offsetof(OptScalarTest, d), AV_OPT_TYPE_DOUBLE, { .dbl = 1.5 }, -10, 10, 0 },
+    { "rational", NULL, offsetof(OptScalarTest, q), AV_OPT_TYPE_RATIONAL, { .dbl = 1.0 / 3.0 }, -100, 100, 0 },
+    { "num", NULL, offsetof(OptScalarTest, i), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 100, 0, "num" },
+    { "one", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, 0, "num" },
+    { "two", "help", 0, AV_OPT_TYPE_CONST, { .i64 = 2 }, 0, 0, 0, "num" },
+    { NULL },
+};
+
+static const AVClass opt_scalar_class = {
+    .class_name = "opt-scalar-test",
+    .item_name  = av_default_item_name,
+    .option     = opt_scalar_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
+/* The sentinel values distinguish an untouched field from a stored value. */
+static OptScalarTest new_scalar(void)
+{
+    OptScalarTest obj = {
+        &opt_scalar_class, 77, NULL, NULL, 0, 888, 888, 888, 888, 1.75f, 2.75, { 3, 4 },
+    };
+    return obj;
+}
+
+/* The AV_OPT_TYPE_BOOL branch, with both the -1..1 and wide bounds. */
+static void opt_bool_records(void)
+{
+    static const struct { const char *name; const char *value; } cases[] = {
+        { "bool", "auto" }, { "bool", "true" }, { "bool", "yes" },
+        { "bool", "enable" }, { "bool", "enabled" }, { "bool", "on" },
+        { "bool", "false" }, { "bool", "no" }, { "bool", "disable" },
+        { "bool", "disabled" }, { "bool", "off" }, { "bool", "1" },
+        { "bool", "0" }, { "bool", "-1" }, { "bool", "2" },
+        { "bool", " 1" }, { "bool", "1 " }, { "bool", "1x" },
+        { "bool", "" }, { "bool", "TRUE" }, { "bool", NULL },
+        { "bool_wide", "2" }, { "bool_wide", "-5" },
+        { "bool_wide", "2147483647" },
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        OptScalarTest obj = new_scalar();
+        int ret = av_opt_set(&obj, cases[i].name, cases[i].value, 0);
+        printf("optbool ");
+        print_opt_value(cases[i].name);
+        printf(" ");
+        print_opt_value(cases[i].value);
+        printf(" %d %d\n", ret, obj.b);
+    }
+}
+
+/* The AV_OPT_TYPE_STRING and AV_OPT_TYPE_BINARY branches. */
+static void opt_string_records(void)
+{
+    static const char *const strings[] = {
+        "hello", "", "with space", "x=y", NULL,
+    };
+    static const char *const binaries[] = {
+        "00ff10", "DEADBEEF", "", "0", "0g", "abcdef", "ABCDEF",
+        "00ff10ff", NULL,
+    };
+
+    for (unsigned i = 0; i < sizeof(strings) / sizeof(*strings); i++) {
+        OptScalarTest obj = new_scalar();
+        int ret = av_opt_set(&obj, "string", strings[i], 0);
+        printf("optstr ");
+        print_opt_value(strings[i]);
+        printf(" %d ", ret);
+        print_opt_value(obj.str);
+        printf("\n");
+        av_free(obj.str);
+    }
+
+    for (unsigned i = 0; i < sizeof(binaries) / sizeof(*binaries); i++) {
+        OptScalarTest obj = new_scalar();
+        int ret = av_opt_set(&obj, "binary", binaries[i], 0);
+        printf("optbin ");
+        print_opt_value(binaries[i]);
+        printf(" %d %d ", ret, obj.bin_len);
+        if (obj.bin_len > 0)
+            print_hex(obj.bin, obj.bin_len);
+        else
+            printf("-");
+        printf("\n");
+        av_free(obj.bin);
+    }
+}
+
+/* The numeric branches of set_string_number(). */
+static void opt_number_records(void)
+{
+    static const struct { const char *name; const char *value; } cases[] = {
+        { "int", "5" }, { "int", "-5" }, { "int", "+5" },
+        { "int", " 5" }, { "int", "5 " }, { "int", "5.5" },
+        { "int", "4.5" }, { "int", "0x10" }, { "int", "100" },
+        { "int", "101" }, { "int", "-101" }, { "int", "max" },
+        { "int", "min" }, { "int", "default" }, { "int", "none" },
+        { "int", "bogus" }, { "int", NULL },
+        { "num", "one" }, { "num", "two*3" }, { "num", "one+two" },
+        { "num", "default+5" }, { "num", "min" }, { "num", "max" },
+        { "uint", "5" }, { "uint", "-1" }, { "uint", "4294967295" },
+        { "uint", "4294967296" },
+        { "int64", "9223372036854775807" },
+        { "int64", "9223372036854775808" },
+        { "int64", "-9223372036854775808" },
+        { "int64", "-9223372036854775809" },
+        { "int64", "1e3" }, { "int64", "bogus" },
+        { "uint64", "18446744073709551615" },
+        { "uint64", "18446744073709551616" },
+        { "uint64", "9223372036854775808" },
+        { "uint64", "-1" },
+        { "float", "1.25" }, { "float", "-1.25" }, { "float", "1e2" },
+        { "float", "10" }, { "float", "11" }, { "float", "0.1" },
+        { "float", "nan" }, { "float", "inf" },
+        { "double", "1.25" }, { "double", "-1.25" },
+        { "double", "1e2" }, { "double", "10" }, { "double", "11" },
+        { "rational", "1/3" }, { "rational", "2/4" },
+        { "rational", "30000/1001" }, { "rational", "0.5" },
+        { "rational", "1:2" }, { "rational", "1 /3" },
+        { "rational", "1/3x" }, { "rational", "-1/3" },
+        { "rational", "5" }, { "rational", "0/5" },
+        { "rational", "bogus" },
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        OptScalarTest obj = new_scalar();
+        int ret = av_opt_set(&obj, cases[i].name, cases[i].value, 0);
+        printf("optnum ");
+        print_opt_value(cases[i].name);
+        printf(" ");
+        print_opt_value(cases[i].value);
+        printf(" %d ", ret);
+        if (!strcmp(cases[i].name, "int") || !strcmp(cases[i].name, "num"))
+            printf("%d\n", obj.i);
+        else if (!strcmp(cases[i].name, "uint"))
+            printf("%u\n", obj.u);
+        else if (!strcmp(cases[i].name, "int64"))
+            printf("%" PRId64 "\n", obj.i64);
+        else if (!strcmp(cases[i].name, "uint64"))
+            printf("%" PRIu64 "\n", obj.u64);
+        else if (!strcmp(cases[i].name, "float"))
+            printf("%08" PRIx32 "\n", float_bits(obj.f));
+        else if (!strcmp(cases[i].name, "double"))
+            printf("%016" PRIx64 "\n", bits_of(obj.d));
+        else
+            printf("%d %d\n", obj.q.num, obj.q.den);
+    }
+}
+
 /* av_small_strptime(), av_timegm(), av_parse_time() and av_find_info_tag(). */
 static void parseutils_time_records(void)
 {
@@ -2345,6 +2518,9 @@ int main(void)
     parseutils_time_records();
     opt_string_setter_records();
     opt_duration_records();
+    opt_bool_records();
+    opt_string_records();
+    opt_number_records();
 
     return 0;
 }

@@ -1,31 +1,34 @@
 //! Option value parsing.
 //!
-//! Rust counterpart of the flags path through `set_string_number()` /
-//! `av_opt_eval_flags()`, plus the image-size, video-rate, color and duration
-//! setters in `libavutil/opt.c`. The duration setter follows `av_parse_time()`
-//! and is therefore Windows-only. The rest of the option system (the AVClass
-//! lookup tree, other types, defaults, units, dumping and copying) is not
-//! ported yet.
+//! Rust counterpart of the value setters in `libavutil/opt.c`: the
+//! `AV_OPT_TYPE_FLAGS` branch of `set_string_number()` and
+//! `av_opt_eval_flags()`, the other numeric kinds through
+//! `set_string_number()`, and the string, binary, boolean, image-size,
+//! video-rate, color and duration setters. The duration setter follows
+//! `av_parse_time()` and is therefore Windows-only. The pixel-format,
+//! sample-format, dictionary and channel-layout setters need the corresponding
+//! table and dictionary-parsing ports; the rest of the option system (the
+//! AVClass lookup tree, defaults, units, dumping and copying) is not ported
+//! yet.
 //!
-//! The behavior follows the original: a `+name` or `-name` token sets or
-//! clears that constant's bits, a bare token replaces the value, and any
-//! operand may be an `av_expr` expression over the unit's constants plus
-//! `default`, `max`, `min`, `none` and `all`. A failing token leaves earlier
-//! tokens applied.
+//! For flags, a `+name` or `-name` token sets or clears that constant's bits,
+//! a bare token replaces the value, and any operand may be an `av_expr`
+//! expression over the unit's constants plus `default`, `max`, `min`, `none`
+//! and `all`. A failing token leaves earlier tokens applied.
 //!
-//! Differences forced by the safe API: the option is a [`FlagsOption`] value
-//! instead of an `AVOption` plus an `AVClass`, the current flags are an
-//! in/out parameter instead of a `void *` destination, and diagnostics are
-//! returned instead of logged. The original's 64-entry evaluator constant
-//! table limit is not reproduced.
+//! Differences forced by the safe API: an option is a [`FlagsOption`] or
+//! [`NumberOption`] value instead of an `AVOption` plus an `AVClass`, parsed
+//! numbers are returned instead of written through a `void *` destination, and
+//! diagnostics are returned instead of logged. The original's 64-entry
+//! evaluator constant table limit is not reproduced.
 
 use core::ffi::c_uint;
 
-use crate::avstring::cstr;
-use crate::error::AVERROR_ERANGE;
+use crate::avstring::{av_match_name, cstr};
+use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
 use crate::eval;
 use crate::parseutils;
-use crate::rational::Rational;
+use crate::rational::{self, Rational};
 
 /// The `AV_OPT_TYPE_FLAGS` data `av_opt_eval_flags()` needs.
 ///
@@ -53,23 +56,28 @@ fn flags_bits(value: f64) -> Result<c_uint, i32> {
     Ok(value.round_ties_even() as i64 as c_uint)
 }
 
-/// Parse one operand: a unit constant by exact name, or an expression.
-fn eval_number(option: &FlagsOption<'_>, expression: &[u8]) -> Result<f64, i32> {
-    if let Some((_, value)) = option
-        .constants
+/// Parse one operand: a unit constant by exact name, or an expression over
+/// the unit constants and the `default`, `max`, `min`, `none` and `all`
+/// values.
+fn eval_expression(
+    expression: &[u8],
+    constants: &[(&str, i64)],
+    default: f64,
+    min: f64,
+    max: f64,
+) -> Result<f64, i32> {
+    if let Some((_, value)) = constants
         .iter()
         .find(|(name, _)| name.as_bytes() == expression)
     {
         return Ok(*value as f64);
     }
 
-    let mut names = option
-        .constants
+    let mut names = constants
         .iter()
         .map(|(name, _)| name.as_bytes())
         .collect::<Vec<_>>();
-    let mut values = option
-        .constants
+    let mut values = constants
         .iter()
         .map(|(_, value)| *value as f64)
         .collect::<Vec<_>>();
@@ -80,9 +88,20 @@ fn eval_number(option: &FlagsOption<'_>, expression: &[u8]) -> Result<f64, i32> 
         b"none".as_slice(),
         b"all".as_slice(),
     ]);
-    values.extend([option.default as f64, option.max, option.min, 0.0, -1.0]);
+    values.extend([default, max, min, 0.0, -1.0]);
 
     eval::av_expr_parse_and_eval(expression, &names, &values, &[], &[], &[], &[], &mut ())
+}
+
+/// Parse one flags operand.
+fn eval_flags_number(option: &FlagsOption<'_>, expression: &[u8]) -> Result<f64, i32> {
+    eval_expression(
+        expression,
+        option.constants,
+        option.default as f64,
+        option.min,
+        option.max,
+    )
 }
 
 /// `av_opt_eval_flags()`: parse `value` and write the resulting flags.
@@ -107,7 +126,7 @@ pub fn eval_flags(option: &FlagsOption<'_>, value: &[u8], flags: &mut c_uint) ->
             .position(|byte| matches!(byte, b'+' | b'-'))
             .unwrap_or_else(|| after.len().min(255));
         let expression = if length > 0 { &after[..length] } else { after };
-        let bits = flags_bits(eval_number(option, expression)?)?;
+        let bits = flags_bits(eval_flags_number(option, expression)?)?;
         *flags = match command {
             Some(b'+') => *flags | bits,
             Some(b'-') => *flags & !bits,
@@ -135,10 +154,368 @@ pub fn set_string_image_size(value: Option<&[u8]>) -> Result<[i32; 2], i32> {
     Ok([width, height])
 }
 
-/// `set_string_video_rate()`: parse a video rate abbreviation, ratio or
-/// expression with `av_parse_video_rate()`.
-pub fn set_string_video_rate(value: &[u8]) -> Result<Rational, i32> {
-    parseutils::av_parse_video_rate(value)
+/// The `AV_OPT_TYPE_VIDEO_RATE` branch of `opt_set_elem()`: parse a video rate
+/// abbreviation, ratio or expression, then range-check and store it through
+/// `write_number()`.
+pub fn set_video_rate(value: &[u8], min: f64, max: f64) -> Result<Rational, i32> {
+    let rate = parseutils::av_parse_video_rate(value)?;
+    let option = NumberOption {
+        kind: NumberType::Rational,
+        default: 0.0,
+        min,
+        max,
+        constants: &[],
+    };
+    match write_number(&option, 1.0, rate.den, i64::from(rate.num))? {
+        NumberValue::Rational(rate) => Ok(rate),
+        _ => unreachable!(),
+    }
+}
+
+/// The numeric `AV_OPT_TYPE_*` kinds handled by `set_string_number()`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberType {
+    Int,
+    UInt,
+    Int64,
+    UInt64,
+    Float,
+    Double,
+    Rational,
+}
+
+/// The data `set_string_number()` needs from an `AVOption` of numeric type.
+///
+/// `default`, `min` and `max` are the bounds exposed to operand expressions by
+/// name; `default` is the AVOption default converted to double, as the
+/// original's evaluator constant table does. `constants` are the
+/// `AV_OPT_TYPE_CONST` entries of the option's unit, in table order.
+#[derive(Clone, Copy)]
+pub struct NumberOption<'a> {
+    pub kind: NumberType,
+    pub default: f64,
+    pub min: f64,
+    pub max: f64,
+    pub constants: &'a [(&'a str, i64)],
+}
+
+/// A value stored by `set_string_number()`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumberValue {
+    Int(i32),
+    UInt(u32),
+    Int64(i64),
+    UInt64(u64),
+    Float(f32),
+    Double(f64),
+    Rational(Rational),
+}
+
+/// `double_to_rational()`: the nearest rational with at most 24 bits of
+/// denominator, falling back to the full `int` range for values that need it.
+fn double_to_rational(d: f64) -> Rational {
+    let r = rational::d2q(d, 1 << 24);
+    if (r.num == 0 || r.den == 0) && d != 0.0 {
+        rational::d2q(d, i32::MAX)
+    } else {
+        r
+    }
+}
+
+/// `write_number()`: range-check `num * intnum / den` and convert it to the
+/// option's type.
+fn write_number(
+    option: &NumberOption<'_>,
+    num: f64,
+    den: i32,
+    intnum: i64,
+) -> Result<NumberValue, i32> {
+    if den == 0
+        || option.max * f64::from(den) < num * intnum as f64
+        || option.min * f64::from(den) > num * intnum as f64
+    {
+        return Err(AVERROR_ERANGE);
+    }
+
+    let d = num / f64::from(den);
+    let rounded = d.round_ties_even() as i64;
+    const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
+    const TWO_POW_64: f64 = 18_446_744_073_709_551_616.0;
+
+    Ok(match option.kind {
+        NumberType::Int => NumberValue::Int(rounded.wrapping_mul(intnum) as i32),
+        NumberType::UInt => NumberValue::UInt(rounded.wrapping_mul(intnum) as u32),
+        NumberType::Int64 => NumberValue::Int64(if intnum == 1 && d == TWO_POW_63 {
+            i64::MAX
+        } else {
+            rounded.wrapping_mul(intnum)
+        }),
+        NumberType::UInt64 => {
+            if intnum == 1 && d == TWO_POW_64 {
+                NumberValue::UInt64(u64::MAX)
+            } else if d > TWO_POW_63 {
+                let low = (d - TWO_POW_63).round_ties_even() as i64 as u64;
+                NumberValue::UInt64(low.wrapping_add(1 << 63).wrapping_mul(intnum as u64))
+            } else {
+                NumberValue::UInt64((rounded as u64).wrapping_mul(intnum as u64))
+            }
+        }
+        NumberType::Float => NumberValue::Float((num * intnum as f64 / f64::from(den)) as f32),
+        NumberType::Double => NumberValue::Double(num * intnum as f64 / f64::from(den)),
+        NumberType::Rational => {
+            if num as i32 as f64 == num {
+                NumberValue::Rational(rational::make_q((num * intnum as f64) as i32, den))
+            } else {
+                NumberValue::Rational(double_to_rational(num * intnum as f64 / f64::from(den)))
+            }
+        }
+    })
+}
+
+/// The whitespace `isspace()`/`strtol()` skip, stopping at a NUL byte.
+fn skip_isspace(value: &[u8], mut index: usize) -> usize {
+    while value
+        .get(index)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r'))
+    {
+        index += 1;
+    }
+    index
+}
+
+/// `set_decimal_integer()`: the exact-decimal shortcut for 64-bit options.
+///
+/// Returns the bits the original stores (`-u` wraps), or `None` when the value
+/// is not a bare decimal integer within the option bounds.
+fn set_decimal_integer(option: &NumberOption<'_>, value: &[u8]) -> Option<u64> {
+    let mut index = skip_isspace(value, 0);
+    let negative = value.get(index) == Some(&b'-');
+    if matches!(value.get(index), Some(b'+' | b'-')) {
+        index += 1;
+    }
+    if !value.get(index).is_some_and(u8::is_ascii_digit)
+        || (negative && option.kind == NumberType::UInt64)
+    {
+        return None;
+    }
+
+    let mut magnitude: u64 = 0;
+    while let Some(digit) = value.get(index).filter(|byte| byte.is_ascii_digit()) {
+        magnitude = magnitude
+            .checked_mul(10)?
+            .checked_add(u64::from(digit - b'0'))?;
+        index += 1;
+    }
+
+    index = skip_isspace(value, index);
+    if index != value.len()
+        || (option.kind == NumberType::Int64 && magnitude > i64::MAX as u64 + u64::from(negative))
+    {
+        return None;
+    }
+
+    const TWO_POW_64: f64 = 18_446_744_073_709_551_616.0;
+    let (min, max) = if negative {
+        (-option.max, -option.min)
+    } else {
+        (option.min, option.max)
+    };
+    if (min > 0.0 && (min >= TWO_POW_64 || magnitude < min.ceil() as u64))
+        || max < 0.0
+        || (max < TWO_POW_64 && magnitude > max as u64)
+    {
+        return None;
+    }
+
+    Some(if negative {
+        magnitude.wrapping_neg()
+    } else {
+        magnitude
+    })
+}
+
+/// One signed decimal integer, as `sscanf("%d")` consumes it.
+fn scan_decimal(value: &[u8], index: &mut usize) -> Option<i64> {
+    let start = *index;
+    *index = skip_isspace(value, *index);
+    let negative = value.get(*index) == Some(&b'-');
+    if matches!(value.get(*index), Some(b'+' | b'-')) {
+        *index += 1;
+    }
+    let digits = *index;
+    let mut magnitude: u64 = 0;
+    while let Some(digit) = value.get(*index).filter(|byte| byte.is_ascii_digit()) {
+        magnitude = magnitude
+            .saturating_mul(10)
+            .saturating_add(u64::from(digit - b'0'));
+        *index += 1;
+    }
+    if *index == digits {
+        *index = start;
+        return None;
+    }
+    Some(if negative {
+        (magnitude as i64).wrapping_neg()
+    } else {
+        magnitude as i64
+    })
+}
+
+/// The `%d%*1[:/]%d%c` test `set_string_number()` uses for rationals: two
+/// integers separated by one `:` or `/`, with nothing after them.
+fn parse_rational_pair(value: &[u8]) -> Option<(i32, i32)> {
+    let mut index = 0;
+    let num = scan_decimal(value, &mut index)? as i32;
+    if !matches!(value.get(index), Some(b':' | b'/')) {
+        return None;
+    }
+    index += 1;
+    let den = scan_decimal(value, &mut index)? as i32;
+    (index == value.len()).then_some((num, den))
+}
+
+/// `set_string_number()`: parse and store a numeric option value.
+///
+/// Rational options first accept a plain `int:int` or `int/int`; the value is
+/// otherwise evaluated as an expression over the unit constants and
+/// `default`, `max`, `min`, `none` and `all`, with a bare-decimal shortcut for
+/// the 64-bit integer types.
+pub fn set_string_number(option: &NumberOption<'_>, value: &[u8]) -> Result<NumberValue, i32> {
+    let value = cstr(value);
+
+    if option.kind == NumberType::Rational
+        && let Some((num, den)) = parse_rational_pair(value)
+        && let Ok(number) = write_number(option, 1.0, den, i64::from(num))
+    {
+        return Ok(number);
+    }
+
+    if let Some((_, constant)) = option
+        .constants
+        .iter()
+        .find(|(name, _)| name.as_bytes() == value)
+    {
+        return write_number(option, *constant as f64, 1, 1);
+    }
+
+    if matches!(option.kind, NumberType::Int64 | NumberType::UInt64)
+        && let Some(bits) = set_decimal_integer(option, value)
+    {
+        return Ok(if option.kind == NumberType::Int64 {
+            NumberValue::Int64(bits as i64)
+        } else {
+            NumberValue::UInt64(bits)
+        });
+    }
+
+    let number = eval_expression(
+        value,
+        option.constants,
+        option.default,
+        option.min,
+        option.max,
+    )?;
+    write_number(option, number, 1, 1)
+}
+
+/// `set_string_bool()`: `auto` is -1, the two name lists are 1 and 0, and
+/// anything else must be a complete base-10 integer within `[min, max]`.
+/// A null value leaves the destination unchanged, so it returns `None`.
+pub fn set_string_bool(value: Option<&[u8]>, min: f64, max: f64) -> Result<Option<i32>, i32> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let value = cstr(value);
+    let boolean = if value == b"auto" {
+        -1
+    } else if av_match_name(value, b"true,y,yes,enable,enabled,on") {
+        1
+    } else if av_match_name(value, b"false,n,no,disable,disabled,off") {
+        0
+    } else {
+        parse_strtol(value).ok_or(AVERROR_EINVAL)? as i32
+    };
+
+    if f64::from(boolean) < min || f64::from(boolean) > max {
+        return Err(AVERROR_EINVAL);
+    }
+    Ok(Some(boolean))
+}
+
+/// `strtol(value, &end, 10)` requiring the whole string to be consumed.
+fn parse_strtol(value: &[u8]) -> Option<i64> {
+    let mut index = skip_isspace(value, 0);
+    // With no conversion `strtol()` leaves the end pointer at the input, so
+    // only the empty string satisfies the whole-string check as zero.
+    if index == value.len() {
+        return value.is_empty().then_some(0);
+    }
+    let negative = value.get(index) == Some(&b'-');
+    if matches!(value.get(index), Some(b'+' | b'-')) {
+        index += 1;
+    }
+    let digits = index;
+    let mut magnitude: u64 = 0;
+    while let Some(digit) = value.get(index).filter(|byte| byte.is_ascii_digit()) {
+        magnitude = magnitude
+            .saturating_mul(10)
+            .saturating_add(u64::from(digit - b'0'));
+        index += 1;
+    }
+    if index == digits || index != value.len() {
+        return None;
+    }
+    Some(if negative {
+        if magnitude >= 1 << 63 {
+            i64::MIN
+        } else {
+            -(magnitude as i64)
+        }
+    } else if magnitude > i64::MAX as u64 {
+        i64::MAX
+    } else {
+        magnitude as i64
+    })
+}
+
+/// `set_string()`: null clears the destination, otherwise the value is
+/// duplicated.
+#[must_use]
+pub fn set_string(value: Option<&[u8]>) -> Option<Vec<u8>> {
+    value.map(|value| cstr(value).to_vec())
+}
+
+/// `set_string_binary()`: decode an even-length hex string; null and the empty
+/// string clear the destination.
+pub fn set_string_binary(value: Option<&[u8]>) -> Result<Option<Vec<u8>>, i32> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let value = cstr(value);
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if !value.len().is_multiple_of(2) {
+        return Err(AVERROR_EINVAL);
+    }
+
+    let mut bytes = Vec::with_capacity(value.len() / 2);
+    for pair in value.chunks(2) {
+        let high = hex_digit(pair[0]).ok_or(AVERROR_EINVAL)?;
+        let low = hex_digit(pair[1]).ok_or(AVERROR_EINVAL)?;
+        bytes.push(high << 4 | low);
+    }
+    Ok(Some(bytes))
+}
+
+/// One hexadecimal digit, as `hexchar2int()`.
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// The `AV_OPT_TYPE_DURATION` branch of `opt_set_elem()`.
@@ -238,14 +615,22 @@ mod tests {
         assert_eq!(set_string_image_size(Some(b"bad")), Err(AVERROR_EINVAL));
 
         assert_eq!(
-            set_string_video_rate(b"ntsc"),
+            set_video_rate(b"ntsc", 0.0, i32::MAX as f64),
             Ok(crate::rational::make_q(30000, 1001))
         );
         assert_eq!(
-            set_string_video_rate(b"30000/1001"),
+            set_video_rate(b"30000/1001", 0.0, i32::MAX as f64),
             Ok(crate::rational::make_q(30000, 1001))
         );
-        assert_eq!(set_string_video_rate(b"bad"), Err(AVERROR_EINVAL));
+        assert_eq!(set_video_rate(b"25", 30.0, 60.0), Err(AVERROR_ERANGE));
+        assert_eq!(
+            set_video_rate(b"50", 30.0, 60.0),
+            Ok(crate::rational::make_q(50, 1))
+        );
+        assert_eq!(
+            set_video_rate(b"bad", 0.0, i32::MAX as f64),
+            Err(AVERROR_EINVAL)
+        );
 
         assert_eq!(
             set_string_color(Some(b"#10203080")),
@@ -282,5 +667,122 @@ mod tests {
         let mut flags = 0;
         assert_eq!(eval_flags(&OPTION, b"a++b", &mut flags), Ok(()));
         assert_eq!(flags, 3);
+    }
+
+    #[test]
+    fn boolean_and_string_setters_match_the_original() {
+        assert_eq!(set_string_bool(Some(b"auto"), -1.0, 1.0), Ok(Some(-1)));
+        assert_eq!(set_string_bool(Some(b"yes"), -1.0, 1.0), Ok(Some(1)));
+        assert_eq!(set_string_bool(Some(b"off"), -1.0, 1.0), Ok(Some(0)));
+        assert_eq!(set_string_bool(Some(b" 1"), -1.0, 1.0), Ok(Some(1)));
+        assert_eq!(set_string_bool(Some(b"2"), -1.0, 1.0), Err(AVERROR_EINVAL));
+        assert_eq!(set_string_bool(Some(b"1x"), -1.0, 1.0), Err(AVERROR_EINVAL));
+        assert_eq!(set_string_bool(Some(b""), -1.0, 1.0), Ok(Some(0)));
+        assert_eq!(set_string_bool(Some(b" "), -1.0, 1.0), Err(AVERROR_EINVAL));
+        assert_eq!(set_string_bool(None, -1.0, 1.0), Ok(None));
+
+        assert_eq!(set_string(Some(b"hello")), Some(b"hello".to_vec()));
+        assert_eq!(set_string(Some(b"")), Some(Vec::new()));
+        assert_eq!(set_string(Some(b"a\0b")), Some(b"a".to_vec()));
+        assert_eq!(set_string(None), None);
+
+        assert_eq!(
+            set_string_binary(Some(b"00FF10")),
+            Ok(Some(vec![0x00, 0xff, 0x10]))
+        );
+        assert_eq!(set_string_binary(Some(b"")), Ok(None));
+        assert_eq!(set_string_binary(None), Ok(None));
+        assert_eq!(set_string_binary(Some(b"0")), Err(AVERROR_EINVAL));
+        assert_eq!(set_string_binary(Some(b"0g")), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn numeric_setters_follow_the_option_types() {
+        const OPTION: NumberOption<'static> = NumberOption {
+            kind: NumberType::Int,
+            default: 7.0,
+            min: -100.0,
+            max: 100.0,
+            constants: &[("one", 1), ("two", 2)],
+        };
+
+        assert_eq!(set_string_number(&OPTION, b"5"), Ok(NumberValue::Int(5)));
+        assert_eq!(
+            set_string_number(&OPTION, b"one+two*3"),
+            Ok(NumberValue::Int(7))
+        );
+        assert_eq!(
+            set_string_number(&OPTION, b"default+1"),
+            Ok(NumberValue::Int(8))
+        );
+        assert_eq!(set_string_number(&OPTION, b"5.5"), Ok(NumberValue::Int(6)));
+        assert_eq!(set_string_number(&OPTION, b"4.5"), Ok(NumberValue::Int(4)));
+        assert_eq!(set_string_number(&OPTION, b"101"), Err(AVERROR_ERANGE));
+        assert_eq!(set_string_number(&OPTION, b"bogus"), Err(AVERROR_EINVAL));
+
+        const WIDE64: NumberOption<'static> = NumberOption {
+            kind: NumberType::Int64,
+            default: 0.0,
+            min: i64::MIN as f64,
+            max: i64::MAX as f64,
+            constants: &[],
+        };
+        assert_eq!(
+            set_string_number(&WIDE64, b"9223372036854775807"),
+            Ok(NumberValue::Int64(i64::MAX))
+        );
+        assert_eq!(
+            set_string_number(&WIDE64, b"9223372036854775808"),
+            Ok(NumberValue::Int64(i64::MAX))
+        );
+        assert_eq!(
+            set_string_number(&WIDE64, b"-9223372036854775808"),
+            Ok(NumberValue::Int64(i64::MIN))
+        );
+
+        const WIDEU64: NumberOption<'static> = NumberOption {
+            kind: NumberType::UInt64,
+            default: 0.0,
+            min: 0.0,
+            max: u64::MAX as f64,
+            constants: &[],
+        };
+        assert_eq!(
+            set_string_number(&WIDEU64, b"18446744073709551615"),
+            Ok(NumberValue::UInt64(u64::MAX))
+        );
+
+        const RATIONAL: NumberOption<'static> = NumberOption {
+            kind: NumberType::Rational,
+            default: 0.0,
+            min: -100.0,
+            max: 100.0,
+            constants: &[],
+        };
+        assert_eq!(
+            set_string_number(&RATIONAL, b"1/3"),
+            Ok(NumberValue::Rational(crate::rational::make_q(1, 3)))
+        );
+        assert_eq!(
+            set_string_number(&RATIONAL, b"2/4"),
+            Ok(NumberValue::Rational(crate::rational::make_q(2, 4)))
+        );
+        assert_eq!(
+            set_string_number(&RATIONAL, b"0.5"),
+            Ok(NumberValue::Rational(crate::rational::make_q(1, 2)))
+        );
+
+        const FLOAT: NumberOption<'static> = NumberOption {
+            kind: NumberType::Float,
+            default: 0.0,
+            min: -10.0,
+            max: 10.0,
+            constants: &[],
+        };
+        assert_eq!(
+            set_string_number(&FLOAT, b"1.25"),
+            Ok(NumberValue::Float(1.25))
+        );
+        assert_eq!(set_string_number(&FLOAT, b"11"), Err(AVERROR_ERANGE));
     }
 }
