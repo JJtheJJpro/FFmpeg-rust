@@ -2234,6 +2234,39 @@ fn parseutils_time_matches_the_compiled_original() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn opt_duration_setter_matches_the_compiled_original() {
+    fn encoded_field(field: &str) -> Option<Vec<u8>> {
+        match field {
+            "n" => None,
+            "-" => Some(Vec::new()),
+            _ => Some(hex_field(field)),
+        }
+    }
+
+    for fields in cases("optduration") {
+        let name = hex_field(fields[0]);
+        let input = encoded_field(fields[1]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let (min, max) = match name.as_slice() {
+            b"duration" => (-10_000_000.0, 10_000_000.0),
+            b"duration_wide" => (i64::MIN as f64, i64::MAX as f64),
+            _ => panic!("unknown option {name:?}"),
+        };
+        match opt::set_string_duration(input.as_deref(), min, max) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, fields[3].parse::<i64>().unwrap(), "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+}
+
 #[test]
 fn opt_string_setters_match_the_compiled_original() {
     fn encoded_field(field: &str) -> Option<Vec<u8>> {

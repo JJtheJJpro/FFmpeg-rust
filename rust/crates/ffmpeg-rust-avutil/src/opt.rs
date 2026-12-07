@@ -1,8 +1,9 @@
 //! Option value parsing.
 //!
 //! Rust counterpart of the flags path through `set_string_number()` /
-//! `av_opt_eval_flags()`, plus the image-size, video-rate and color string
-//! setters in `libavutil/opt.c`. The rest of the option system (the AVClass
+//! `av_opt_eval_flags()`, plus the image-size, video-rate, color and duration
+//! setters in `libavutil/opt.c`. The duration setter follows `av_parse_time()`
+//! and is therefore Windows-only. The rest of the option system (the AVClass
 //! lookup tree, other types, defaults, units, dumping and copying) is not
 //! ported yet.
 //!
@@ -140,6 +141,23 @@ pub fn set_string_video_rate(value: &[u8]) -> Result<Rational, i32> {
     parseutils::av_parse_video_rate(value)
 }
 
+/// The `AV_OPT_TYPE_DURATION` branch of `opt_set_elem()`.
+///
+/// A null value selects zero; otherwise `av_parse_time()` parses a duration
+/// into microseconds. `min` and `max` are the AVOption's bounds and are
+/// compared as doubles, as in the original.
+#[cfg(windows)]
+pub fn set_string_duration(value: Option<&[u8]>, min: f64, max: f64) -> Result<i64, i32> {
+    let microseconds = match value {
+        None => 0,
+        Some(value) => parseutils::av_parse_time(value, true)?,
+    };
+    if (microseconds as f64) < min || (microseconds as f64) > max {
+        return Err(AVERROR_ERANGE);
+    }
+    Ok(microseconds)
+}
+
 /// `set_string_color()`: parse a color with `av_parse_color()` into RGBA.
 ///
 /// A null value leaves the destination unchanged, as in the original, so it
@@ -235,6 +253,28 @@ mod tests {
         );
         assert_eq!(set_string_color(None), Ok(None));
         assert_eq!(set_string_color(Some(b"bad")), Err(AVERROR_EINVAL));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn duration_setter_uses_the_parsed_microseconds_and_bounds() {
+        assert_eq!(
+            set_string_duration(Some(b"1.5"), -10_000_000.0, 10_000_000.0),
+            Ok(1_500_000)
+        );
+        assert_eq!(
+            set_string_duration(Some(b"1:2:3.5"), i64::MIN as f64, i64::MAX as f64),
+            Ok(3_723_500_000)
+        );
+        assert_eq!(set_string_duration(None, 0.0, 0.0), Ok(0));
+        assert_eq!(
+            set_string_duration(Some(b"11"), -10_000_000.0, 10_000_000.0),
+            Err(AVERROR_ERANGE)
+        );
+        assert_eq!(
+            set_string_duration(Some(b"bad"), -10_000_000.0, 10_000_000.0),
+            Err(AVERROR_EINVAL)
+        );
     }
 
     #[test]

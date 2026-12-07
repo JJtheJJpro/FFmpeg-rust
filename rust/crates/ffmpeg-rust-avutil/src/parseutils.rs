@@ -498,20 +498,8 @@ const MONTHS: [&[u8]; 12] = [
     b"december",
 ];
 
-/// The C runtime's `struct tm` on the recorded Windows target.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Tm {
-    pub tm_sec: i32,
-    pub tm_min: i32,
-    pub tm_hour: i32,
-    pub tm_mday: i32,
-    pub tm_mon: i32,
-    pub tm_year: i32,
-    pub tm_wday: i32,
-    pub tm_yday: i32,
-    pub tm_isdst: i32,
-}
+/// The C runtime's `struct tm`, shared with `bprint`'s checked layout.
+pub use crate::bprint::Tm;
 
 /// `date_get_num()`: up to `len_max` decimal digits in `n_min..=n_max`.
 fn date_get_num(
@@ -550,6 +538,11 @@ fn date_get_month(s: &[u8], mut index: usize) -> Option<(usize, usize)> {
         return Some((month, index));
     }
     None
+}
+
+/// Try each format in order, including the field writes of failed attempts.
+fn parse_one_of<'a>(p: &'a [u8], formats: &[&[u8]], dt: &mut Tm) -> Option<&'a [u8]> {
+    formats.iter().find_map(|fmt| av_small_strptime(p, fmt, dt))
 }
 
 /// `av_small_strptime()`: parse `fmt` from `p` into `dt`.
@@ -673,11 +666,11 @@ fn scan_i64_decimal(s: &[u8]) -> Option<(i64, usize, bool)> {
         index += 1;
     }
     let digits = index;
-    let mut magnitude = 0u128;
+    let mut magnitude = 0u64;
     while let Some(digit) = s.get(index).filter(|byte| byte.is_ascii_digit()) {
         magnitude = magnitude
             .saturating_mul(10)
-            .saturating_add(u128::from(*digit - b'0'));
+            .saturating_add(u64::from(*digit - b'0'));
         index += 1;
     }
     if index == digits {
@@ -685,15 +678,15 @@ fn scan_i64_decimal(s: &[u8]) -> Option<(i64, usize, bool)> {
     }
 
     let limit = if negative {
-        i64::MAX as u128 + 1
+        i64::MAX as u64 + 1
     } else {
-        i64::MAX as u128
+        i64::MAX as u64
     };
     let overflow = magnitude > limit;
     let value = if overflow {
         if negative { i64::MIN } else { i64::MAX }
     } else if negative {
-        if magnitude == i64::MAX as u128 + 1 {
+        if magnitude == i64::MAX as u64 + 1 {
             i64::MIN
         } else {
             -(magnitude as i64)
@@ -757,9 +750,9 @@ fn current_micros() -> i64 {
 /// Windows CRT's local time is used. `now` returns the current time.
 #[cfg(windows)]
 pub fn av_parse_time(timestr: &[u8], duration: bool) -> Result<i64, i32> {
-    const DATE_FMT: [&[u8]; 2] = [b"%Y - %m - %d", b"%Y%m%d"];
-    const TIME_FMT: [&[u8]; 2] = [b"%H:%M:%S", b"%H%M%S"];
-    const TZ_FMT: [&[u8]; 3] = [b"%H:%M", b"%H%M", b"%H"];
+    const DATE_FMT: &[&[u8]] = &[b"%Y - %m - %d", b"%Y%m%d"];
+    const TIME_FMT: &[&[u8]] = &[b"%H:%M:%S", b"%H%M%S"];
+    const TZ_FMT: &[&[u8]] = &[b"%H:%M", b"%H%M", b"%H"];
 
     let timestr = cstr(timestr);
     let now64 = if duration { 0 } else { current_micros() };
@@ -770,7 +763,7 @@ pub fn av_parse_time(timestr: &[u8], duration: bool) -> Result<i64, i32> {
     let mut microseconds = 0i64;
     let mut suffix = 1_000_000i64;
     let mut p = timestr;
-    let mut q = None;
+    let mut q;
     let mut t = 0i64;
 
     if !duration {
@@ -778,12 +771,7 @@ pub fn av_parse_time(timestr: &[u8], duration: bool) -> Result<i64, i32> {
             return Ok(now64);
         }
 
-        for fmt in DATE_FMT {
-            q = av_small_strptime(p, fmt, &mut dt);
-            if q.is_some() {
-                break;
-            }
-        }
+        q = parse_one_of(p, DATE_FMT, &mut dt);
         if let Some(rest) = q {
             p = rest;
         } else {
@@ -798,12 +786,7 @@ pub fn av_parse_time(timestr: &[u8], duration: bool) -> Result<i64, i32> {
             }
         }
 
-        for fmt in TIME_FMT {
-            q = av_small_strptime(p, fmt, &mut dt);
-            if q.is_some() {
-                break;
-            }
-        }
+        q = parse_one_of(p, TIME_FMT, &mut dt);
     } else {
         if p.first() == Some(&b'-') {
             negative = true;
@@ -867,14 +850,7 @@ pub fn av_parse_time(timestr: &[u8], duration: bool) -> Result<i64, i32> {
             let sign = if q[0] == b'+' { -1 } else { 1 };
             q = &q[1..];
             let mut tz = Tm::default();
-            let mut tz_rest = None;
-            for fmt in TZ_FMT {
-                tz_rest = av_small_strptime(q, fmt, &mut tz);
-                if tz_rest.is_some() {
-                    break;
-                }
-            }
-            q = tz_rest.ok_or(AVERROR_EINVAL)?;
+            q = parse_one_of(q, TZ_FMT, &mut tz).ok_or(AVERROR_EINVAL)?;
             tzoffset = sign * i64::from(tz.tm_hour * 60 + tz.tm_min) * 60;
             is_utc = true;
         }

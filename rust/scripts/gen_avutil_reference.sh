@@ -1886,12 +1886,17 @@ typedef struct OptTest {
     int size[2];
     AVRational rate;
     uint8_t color[4];
+    int64_t duration;
 } OptTest;
 
 static const AVOption opt_test_options[] = {
     { "size",  NULL, offsetof(OptTest, size),  AV_OPT_TYPE_IMAGE_SIZE, { .str = NULL  }, 0, 0,       0 },
     { "rate",  NULL, offsetof(OptTest, rate),  AV_OPT_TYPE_VIDEO_RATE, { .str = "25"  }, 0, INT_MAX, 0 },
     { "color", NULL, offsetof(OptTest, color), AV_OPT_TYPE_COLOR,      { .str = "red" }, 0, 0,       0 },
+    { "duration", NULL, offsetof(OptTest, duration), AV_OPT_TYPE_DURATION,
+      { .i64 = 0 }, -10000000, 10000000, 0 },
+    { "duration_wide", NULL, offsetof(OptTest, duration), AV_OPT_TYPE_DURATION,
+      { .i64 = 0 }, INT64_MIN, INT64_MAX, 0 },
     { NULL },
 };
 
@@ -1927,26 +1932,57 @@ static void opt_string_setter_records(void)
     };
 
     for (unsigned i = 0; i < sizeof(sizes) / sizeof(*sizes); i++) {
-        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 }, 777 };
         int ret = av_opt_set(&obj, "size", sizes[i], 0);
         printf("optsize ");
         print_opt_value(sizes[i]);
         printf(" %d %d %d\n", ret, obj.size[0], obj.size[1]);
     }
     for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); i++) {
-        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 }, 777 };
         int ret = av_opt_set(&obj, "rate", rates[i], 0);
         printf("optrate ");
         print_opt_value(rates[i]);
         printf(" %d %d %d\n", ret, obj.rate.num, obj.rate.den);
     }
     for (unsigned i = 0; i < sizeof(colors) / sizeof(*colors); i++) {
-        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 } };
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 }, 777 };
         int ret = av_opt_set(&obj, "color", colors[i], 0);
         printf("optcolor ");
         print_opt_value(colors[i]);
         printf(" %d %02x%02x%02x%02x\n", ret,
                obj.color[0], obj.color[1], obj.color[2], obj.color[3]);
+    }
+}
+
+/* The AV_OPT_TYPE_DURATION branch of opt_set_elem(). */
+static void opt_duration_records(void)
+{
+    static const struct { const char *name; const char *value; } cases[] = {
+        { "duration", "1.5" },
+        { "duration", "-2.5" },
+        { "duration", "11" },
+        { "duration", "-11" },
+        { "duration", "bad" },
+        { "duration", "" },
+        { "duration", NULL },
+        { "duration", "1:2:3" },
+        { "duration", "1.5ms" },
+        { "duration_wide", "1:2:3.5" },
+        { "duration_wide", "9223372036854.775807" },
+        { "duration_wide", "-9223372036854.775807" },
+        { "duration_wide", "9223372036854.775808" },
+        { "duration_wide", "bad" },
+    };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        OptTest obj = { &opt_test_class, { 11, 22 }, { 33, 44 }, { 1, 2, 3, 4 }, 777 };
+        int ret = av_opt_set(&obj, cases[i].name, cases[i].value, 0);
+        printf("optduration ");
+        print_hex((const uint8_t *)cases[i].name, (int)strlen(cases[i].name));
+        printf(" ");
+        print_opt_value(cases[i].value);
+        printf(" %d %" PRId64 "\n", ret, obj.duration);
     }
 }
 
@@ -2308,6 +2344,7 @@ int main(void)
     parseutils_records();
     parseutils_time_records();
     opt_string_setter_records();
+    opt_duration_records();
 
     return 0;
 }

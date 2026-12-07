@@ -239,9 +239,8 @@ pub fn av_bprintf(buf: &mut AVBPrint, args: core::fmt::Arguments<'_>) {
 }
 
 /// The C runtime's `struct tm` on the recorded Windows target.
-#[cfg(windows)]
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tm {
     pub tm_sec: i32,
     pub tm_min: i32,
