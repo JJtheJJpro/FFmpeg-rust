@@ -2128,6 +2128,112 @@ fn strtod_matches_the_compiled_original() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn parseutils_time_matches_the_compiled_original() {
+    fn encoded_field(field: &str) -> Vec<u8> {
+        if field == "-" {
+            Vec::new()
+        } else {
+            hex_field(field)
+        }
+    }
+
+    for fields in cases("strptime") {
+        let input = encoded_field(fields[0]);
+        let fmt = hex_field(fields[1]);
+        let expected_end: i32 = fields[2].parse().unwrap();
+        let expected_tm = parseutils::Tm {
+            tm_sec: fields[3].parse().unwrap(),
+            tm_min: fields[4].parse().unwrap(),
+            tm_hour: fields[5].parse().unwrap(),
+            tm_mday: fields[6].parse().unwrap(),
+            tm_mon: fields[7].parse().unwrap(),
+            tm_year: fields[8].parse().unwrap(),
+            tm_wday: fields[9].parse().unwrap(),
+            tm_yday: fields[10].parse().unwrap(),
+            tm_isdst: fields[11].parse().unwrap(),
+        };
+        let sentinel = parseutils::Tm {
+            tm_sec: 91,
+            tm_min: 92,
+            tm_hour: 93,
+            tm_mday: 94,
+            tm_mon: 95,
+            tm_year: 196,
+            tm_wday: 97,
+            tm_yday: 98,
+            tm_isdst: 99,
+        };
+        let mut tm = sentinel;
+        let result = parseutils::av_small_strptime(&input, &fmt, &mut tm);
+        match result {
+            Some(rest) => assert_eq!(
+                (input.len() - rest.len()) as i32,
+                expected_end,
+                "{input:?} {fmt:?}"
+            ),
+            None => assert_eq!(expected_end, -1, "{input:?} {fmt:?}"),
+        }
+        assert_eq!(tm, expected_tm, "{input:?} {fmt:?}");
+    }
+
+    for fields in cases("timegm") {
+        let tm = parseutils::Tm {
+            tm_year: fields[0].parse().unwrap(),
+            tm_mon: fields[1].parse().unwrap(),
+            tm_mday: fields[2].parse().unwrap(),
+            tm_hour: fields[3].parse().unwrap(),
+            tm_min: fields[4].parse().unwrap(),
+            tm_sec: fields[5].parse().unwrap(),
+            ..parseutils::Tm::default()
+        };
+        assert_eq!(
+            parseutils::av_timegm(&tm),
+            fields[6].parse().unwrap(),
+            "{tm:?}"
+        );
+    }
+
+    for fields in cases("parsetime") {
+        let duration = fields[0] == "1";
+        let input = encoded_field(fields[1]);
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        match parseutils::av_parse_time(&input, duration) {
+            Ok(value) => {
+                assert_eq!(expected_ret, 0, "{input:?}: return value");
+                assert_eq!(value, fields[3].parse::<i64>().unwrap(), "{input:?}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "{input:?}: return value");
+                assert!(expected_ret < 0, "{input:?}: expected success");
+            }
+        }
+    }
+
+    for fields in cases("infotag") {
+        let info = encoded_field(fields[0]);
+        let tag = encoded_field(fields[1]);
+        let size: usize = fields[2].parse().unwrap();
+        let expected_ret = fields[3] == "1";
+        let expected_arg = match fields.get(4) {
+            None | Some(&"-") => Vec::new(),
+            Some(field) => hex_field(field),
+        };
+        let mut arg = [0x58u8; 64];
+        assert_eq!(
+            parseutils::av_find_info_tag(&mut arg[..size], &tag, &info),
+            expected_ret,
+            "{info:?} {tag:?}"
+        );
+        let written = arg[..size]
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(size);
+        assert_eq!(&arg[..written], expected_arg.as_slice(), "{info:?} {tag:?}");
+    }
+}
+
 #[test]
 fn opt_string_setters_match_the_compiled_original() {
     fn encoded_field(field: &str) -> Option<Vec<u8>> {

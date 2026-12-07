@@ -1950,6 +1950,166 @@ static void opt_string_setter_records(void)
     }
 }
 
+/* av_small_strptime(), av_timegm(), av_parse_time() and av_find_info_tag(). */
+static void parseutils_time_records(void)
+{
+    static const struct { const char *s; const char *fmt; } strptime_cases[] = {
+        { "2024-02-29", "%Y-%m-%d" },
+        { "2024 - 02 - 29", "%Y - %m - %d" },
+        { "20240229", "%Y%m%d" },
+        { "2024-13-01", "%Y-%m-%d" },
+        { "2024-02-30", "%Y-%m-%d" },
+        { "23:59:58", "%H:%M:%S" },
+        { "12:34:56 rest", "%T" },
+        { "9999:59:59", "%J:%M:%S" },
+        { "12345", "%J" },
+        { "5:6", "%M:%S" },
+        { "Feb 29", "%b %d" },
+        { "February 29", "%B %d" },
+        { "Sep", "%h" },
+        { "janx", "%b" },
+        { "Sept", "%B" },
+        { "10000", "%Y" },
+        { "24", "%H" },
+        { "0", "%m" },
+        { "13", "%m" },
+        { "0", "%d" },
+        { "60", "%S" },
+        { "%%", "%%" },
+        { "%", "%%" },
+        { "x", "%q" },
+        { "   2024", " %Y" },
+        { "x", "%Y" },
+        { "2024", "%Y%" },
+        { "2024x", "%Y" },
+        { "", "%Y" },
+        { "12", "%H%M" },
+    };
+    static const struct { int year, mon, mday, hour, min, sec; } timegm_cases[] = {
+        {   70,  0,  1,  0,  0,  0 },
+        {   69, 11, 31, 23, 59, 59 },
+        {  100,  1, 29, 12,  0,  0 },
+        {    0,  0,  1,  0,  0,  0 },
+        {-1900,  0,  1,  0,  0,  0 },
+        { 8099, 11, 31, 23, 59, 59 },
+        {  124,  1, 30,  0,  0,  0 },
+        {  124, 12, 32,  0,  0,  0 },
+        {   -1,  0,  1,  0,  0,  0 },
+        { 9700,  1, 29, 12, 34, 56 },
+    };
+    static const struct { const char *s; int duration; } parse_time_cases[] = {
+        { "01:02:03", 1 }, { "1:2:3.5", 1 }, { "12:34", 1 },
+        { "1.5", 1 }, { "-1.5", 1 }, { "0", 1 }, { "-0", 1 },
+        { "+5", 1 }, { " 5", 1 }, { "5 ", 1 },
+        { "01:02:03.1234567", 1 }, { "00:00:00.0000009", 1 },
+        { "1:2:3ms", 1 }, { "1:2:3us", 1 }, { "1:2:3s", 1 },
+        { "1:2:3x", 1 }, { "1.5MS", 1 }, { "1:2:3:4", 1 },
+        { "", 1 }, { "-", 1 }, { "bad", 1 },
+        { "9223372036854.775807", 1 }, { "9223372036854.775808", 1 },
+        { "-9223372036854.775807", 1 }, { "-9223372036854.775808", 1 },
+        { "9223372036854775808", 1 }, { "-9223372036854775808", 1 },
+        { "2024-02-29T12:34:56Z", 0 },
+        { "2024-02-29 12:34:56Z", 0 },
+        { "2024-02-29t12:34:56z", 0 },
+        { "20240229T123456Z", 0 },
+        { "2024 - 02 - 29 12:34:56Z", 0 },
+        { "2024 - 02 - 29 T 12:34:56Z", 0 },
+        { "2024-02-29T12:34:56.123456789Z", 0 },
+        { "2024-02-29T12:34:56+02:00", 0 },
+        { "2024-02-29T12:34:56-05:30", 0 },
+        { "2024-02-29T12:34:56+0530", 0 },
+        { "2024-02-29T12:34:56+05", 0 },
+        { "2024-02-29T12:34:56+5", 0 },
+        { "2024-02-29T12:34:56+25:00", 0 },
+        { "2024-02-29T12:34:56+05:60", 0 },
+        { "2024-02-29T12:34:56+", 0 },
+        { "2024-02-29T12:34:56Zx", 0 },
+        { "2024-02-29T12:34:56+05:30Z", 0 },
+        { "2024-02-29", 0 },
+        { "2024-02-29T12:34Z", 0 },
+        { "2024-13-01T12:34:56Z", 0 },
+        { "0000-01-01T00:00:00Z", 0 },
+        { "9999-12-31T23:59:59Z", 0 },
+    };
+    static const struct { const char *info; const char *tag; int size; } info_cases[] = {
+        { "?foo=bar&baz=qux", "foo", 16 },
+        { "?foo=bar&baz=qux", "baz", 16 },
+        { "?foo=bar&baz=qux", "nope", 16 },
+        { "a=hello+world", "a", 32 },
+        { "a=hello", "a", 5 },
+        { "a=hello", "a", 1 },
+        { "?flag", "flag", 8 },
+        { "?flag", "other", 8 },
+        { "a=&b=2", "a", 8 },
+        { "a=&b=2", "b", 8 },
+        { "a=1&&b=2", "b", 8 },
+        { "a=1&", "", 8 },
+        { "", "", 8 },
+        { "?", "", 8 },
+        { "a=1&b=2", "", 8 },
+        { "a+b=1", "a+b", 8 },
+    };
+
+    for (unsigned i = 0; i < sizeof(strptime_cases) / sizeof(*strptime_cases); i++) {
+        struct tm tm = {
+            .tm_sec = 91, .tm_min = 92, .tm_hour = 93, .tm_mday = 94,
+            .tm_mon = 95, .tm_year = 196, .tm_wday = 97, .tm_yday = 98,
+            .tm_isdst = 99,
+        };
+        const char *input = strptime_cases[i].s;
+        char *end = av_small_strptime(input, strptime_cases[i].fmt, &tm);
+        printf("strptime ");
+        print_opt_value(input);
+        printf(" ");
+        print_hex((const uint8_t *)strptime_cases[i].fmt, (int)strlen(strptime_cases[i].fmt));
+        printf(" %d %d %d %d %d %d %d %d %d %d\n",
+               end ? (int)(end - input) : -1, tm.tm_sec, tm.tm_min, tm.tm_hour,
+               tm.tm_mday, tm.tm_mon, tm.tm_year, tm.tm_wday, tm.tm_yday,
+               tm.tm_isdst);
+    }
+
+    for (unsigned i = 0; i < sizeof(timegm_cases) / sizeof(*timegm_cases); i++) {
+        struct tm tm = {
+            .tm_year = timegm_cases[i].year, .tm_mon = timegm_cases[i].mon,
+            .tm_mday = timegm_cases[i].mday, .tm_hour = timegm_cases[i].hour,
+            .tm_min = timegm_cases[i].min, .tm_sec = timegm_cases[i].sec,
+        };
+        printf("timegm %d %d %d %d %d %d %" PRId64 "\n",
+               timegm_cases[i].year, timegm_cases[i].mon, timegm_cases[i].mday,
+               timegm_cases[i].hour, timegm_cases[i].min, timegm_cases[i].sec,
+               (int64_t)av_timegm(&tm));
+    }
+
+    for (unsigned i = 0; i < sizeof(parse_time_cases) / sizeof(*parse_time_cases); i++) {
+        int64_t value;
+        int ret = av_parse_time(&value, parse_time_cases[i].s, parse_time_cases[i].duration);
+        printf("parsetime %d ", parse_time_cases[i].duration);
+        print_opt_value(parse_time_cases[i].s);
+        printf(" %d ", ret);
+        if (!ret)
+            printf("%" PRId64 "\n", value);
+        else
+            printf("-\n");
+    }
+
+    for (unsigned i = 0; i < sizeof(info_cases) / sizeof(*info_cases); i++) {
+        char arg[64];
+        memset(arg, 'X', sizeof(arg));
+        int ret = av_find_info_tag(arg, info_cases[i].size, info_cases[i].tag,
+                                   info_cases[i].info);
+        printf("infotag ");
+        print_opt_value(info_cases[i].info);
+        printf(" ");
+        print_opt_value(info_cases[i].tag);
+        printf(" %d %d ", info_cases[i].size, ret);
+        if (*arg)
+            print_hex((const uint8_t *)arg, (int)strlen(arg));
+        else
+            printf("-");
+        printf("\n");
+    }
+}
+
 /* Ratio, video size/rate and color parsers from parseutils.c. */
 static void parseutils_records(void)
 {
@@ -2146,6 +2306,7 @@ int main(void)
     dict_records();
     eval_records();
     parseutils_records();
+    parseutils_time_records();
     opt_string_setter_records();
 
     return 0;

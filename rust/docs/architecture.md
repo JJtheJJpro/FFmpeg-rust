@@ -79,9 +79,10 @@ Layout-sensitive types get compile-time assertions. `LlsModel` in
 `indep_count`, and the function pointers, plus the total size, against
 `libavutil/lls.h`, because the assembly addresses the arrays with a fixed
 stride. A type is never assumed to match C because both are `repr(C)`; the
-offsets are checked. `bprint::Tm` is the exception that cannot be checked at
-compile time: it mirrors the Windows CRT's `struct tm`, so the compiled-C
-`strftime` records are its layout check.
+offsets are checked. `bprint::Tm` and `parseutils::Tm` are the exceptions that cannot be checked at
+compile time: both repeat the Windows CRT's `struct tm` layout. The compiled-C
+`strftime` records check that layout, and the parse-time local/current-date
+tests exercise the CRT calls through `parseutils::Tm`.
 
 ## Unsafe policy
 
@@ -144,7 +145,7 @@ Rust and compared with the hardcoded tables in `libavutil/crc.c`.
 
 - Unit and property tests for pure logic.
 - Differential checks against the original implementation: recorded results
-  from the compiled `libavutil.a` (`tests/c_reference.rs`, 2,733 records today;
+  from the compiled `libavutil.a` (`tests/c_reference.rs`, 2,838 records today;
   `lls` solve output and `av_bessel_i0` are compared as raw `f64` bit patterns,
   and the CPU record only on the CPU it was recorded from), and the retained
   assembly against scalar Rust references (CPUID, `update_lls`, `evaluate_lls`).

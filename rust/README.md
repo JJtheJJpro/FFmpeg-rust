@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `rational` | Ported, 126 unit tests and 43 compiled-C reference tests passing, 31 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `rational` | Ported, 131 unit tests and 44 compiled-C reference tests passing, 33 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,733 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 2,838 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,926 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -34,7 +34,7 @@ scripts here, run locally and in review.
 | `libavutil/{dict.c,dict.h}` | Key/value dictionaries with case and suffix matching, overwrite/append/multikey/dedup, deletion order, parsing, copying and escaped serialization; `verified` |
 | `libavutil/{eval.c,eval.h}` | The expression parser and evaluator with the original precedence, built-ins, ten variables, SFC64 randomness, taylor/root and `av_strtod` postfixes; `verified` (`print()` has no log sink) |
 | `libavutil/opt.c` | The `AV_OPT_TYPE_FLAGS` branch of `set_string_number()` and `av_opt_eval_flags()`, including expression operands, plus the image-size, video-rate and color string setters; `in_progress` (the rest of `opt.c` is unported) |
-| `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing with the 140-name color table; `in_progress` (date/time parsing and `av_find_info_tag` remain) |
+| `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
 | Everything else in the manifest | `not_started` (4,818 rows) |
 
 ## Check the workspace
