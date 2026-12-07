@@ -1022,13 +1022,13 @@ impl AVChannelLayout {
                 if try_describe_ambisonic(bp, self)? {
                     return Ok(());
                 }
-                if !self.has_channel_names()
-                    && self.masked_description(0).is_ok_and(|mask| mask > 0)
-                {
+                let masked = self.masked_description(0);
+                if !self.has_channel_names() && masked.is_ok_and(|mask| mask > 0) {
+                    let mask = masked?;
                     let native = Self {
                         order: AVChannelOrder::Native,
-                        nb_channels: self.masked_description(0)?.count_ones() as i32,
-                        mask: self.masked_description(0)?,
+                        nb_channels: mask.count_ones() as i32,
+                        mask,
                         map: Vec::new(),
                     };
                     return native.describe_bprint(bp);

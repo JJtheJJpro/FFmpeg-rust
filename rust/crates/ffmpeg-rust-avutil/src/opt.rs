@@ -1,31 +1,29 @@
-//! Option value parsing.
+//! Option value parsing and the `AVClass` option machinery.
 //!
-//! Rust counterpart of the value setters in `libavutil/opt.c`: the
-//! `AV_OPT_TYPE_FLAGS` branch of `set_string_number()` and
-//! `av_opt_eval_flags()`, the other numeric kinds through
-//! `set_string_number()`, and the string, binary, dictionary, boolean,
-//! image-size, video-rate, color, duration, pixel-format and sample-format
-//! setters. The duration setter follows `av_parse_time()` and is therefore
-//! Windows-only. The channel-layout setter needs the channel-layout port; the
-//! and channel-layout setters, plus the AVClass option tables, lookup tree,
-//! defaults, copying, flag checks and channel-layout get/set.
+//! Rust counterpart of `libavutil/opt.c`: the `AV_OPT_TYPE_FLAGS` branch of
+//! `set_string_number()` and `av_opt_eval_flags()`, the other numeric kinds
+//! through `set_string_number()`, the string, binary, dictionary, boolean,
+//! image-size, video-rate, color, duration, pixel-format, sample-format and
+//! channel-layout setters, and the safe `AVClass`/`AVOption` tables with
+//! lookup, children, defaults, set/get, copying, flag checks and dictionaries.
+//! The duration setter follows `av_parse_time()` and is therefore Windows-only.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
 //! expression over the unit's constants plus `default`, `max`, `min`, `none`
 //! and `all`. A failing token leaves earlier tokens applied.
 //!
-//! Differences forced by the safe API: an option is a [`FlagsOption`] or
-//! [`NumberOption`] value instead of an `AVOption` plus an `AVClass`, parsed
-//! numbers are returned instead of written through a `void *` destination, and
-//! diagnostics are returned instead of logged. The original's 64-entry
-//! evaluator constant table limit is not reproduced.
+//! Differences forced by the safe API: option tables use slot indices instead
+//! of C byte offsets, values are typed variants instead of writes through a
+//! `void *` destination, child objects live on [`OptObject`] instead of behind
+//! `AVClass` callbacks, and diagnostics are returned instead of logged. The
+//! original's 64-entry evaluator constant table limit is not reproduced.
 
 use core::ffi::c_uint;
 
 use crate::avstring::{av_match_name, cstr};
 use crate::channel_layout::AVChannelLayout;
-use crate::dict::{AVDictionary, av_dict_parse_string};
+use crate::dict::{AV_DICT_MULTIKEY, AVDictionary, av_dict_parse_string};
 use crate::error::{AVERROR_EINVAL, AVERROR_ERANGE};
 use crate::eval;
 use crate::parseutils;
@@ -1169,10 +1167,7 @@ impl OptObject {
                 Ok(set_string_bool(Some(value), option.min, option.max)?.map(OptValue::Bool))
             }
             OptionType::String => Ok(Some(OptValue::String(set_string(value)))),
-            OptionType::Binary => Ok(set_string_binary(value)?
-                .map_or(Some(OptValue::Binary(None)), |bytes| {
-                    Some(OptValue::Binary(Some(bytes)))
-                })),
+            OptionType::Binary => Ok(Some(OptValue::Binary(set_string_binary(value)?))),
             OptionType::ImageSize => {
                 let value = value.ok_or(AVERROR_EINVAL)?;
                 Ok(Some(OptValue::ImageSize(set_string_image_size(Some(
@@ -1543,8 +1538,12 @@ impl OptObject {
             match self.set(&entry.key, Some(&entry.value), search_flags) {
                 Ok(()) => {}
                 Err(crate::error::AVERROR_OPTION_NOT_FOUND) => {
-                    let _ =
-                        crate::dict::av_dict_set(&mut unknown, &entry.key, Some(&entry.value), 0);
+                    let _ = crate::dict::av_dict_set(
+                        &mut unknown,
+                        &entry.key,
+                        Some(&entry.value),
+                        AV_DICT_MULTIKEY,
+                    );
                 }
                 Err(error) => return Err(error),
             }

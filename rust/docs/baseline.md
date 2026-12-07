@@ -97,7 +97,7 @@ video size/rate and color parsing with the full color-name table, and option
 setters through `av_opt_set()` with real option tables (flags and CPU-cap
 expressions, image size, video rate, color, duration, boolean, string, binary,
 dictionaries, the numeric types, the pixel and sample formats and channel
-layouts), the 42 standard channel layouts with every channel, 40 channel-layout
+layouts), the 42 standard channel layouts with every channel, 39 channel-layout
 parse forms, comparisons, indices, subsets and retypes, AVClass defaults,
 lookup, children, flags, copying/freeing, dictionaries and from-string parsing,
 the complete 270-entry pixel-descriptor

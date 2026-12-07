@@ -37,7 +37,7 @@ scripts here, run locally and in review.
 | `libavutil/opt.c` | `av_opt_eval_flags()` and the flags path of `set_string_number()`, the other numeric types through `set_string_number()`, the boolean, string, binary, dictionary, image-size, video-rate, color, duration, pixel-format, sample-format and channel-layout setters, and the AVClass machinery (lookup, children, defaults, set/get, flags, defaults checks, copy/free, dictionaries and from-string parsing); `in_progress` (typed set/get helpers, show/serialize, query ranges and arrays remain) |
 | `libavutil/{pixdesc.c,pixdesc.h,pixfmt.h,samplefmt.c,samplefmt.h}` | The full 270-format pixel descriptor catalog with name lookup, iteration and derived-bit helpers; the pixel-format constants; and the sample-format catalog, metadata queries, format strings and buffer sizing; `in_progress` (image-line I/O, loss/score, color names and sample allocation helpers remain) |
 | `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
-| Everything else in the manifest | `not_started` (4,814 rows) |
+| Everything else in the manifest | `not_started` (4,813 rows) |
 
 ## Check the workspace
 
