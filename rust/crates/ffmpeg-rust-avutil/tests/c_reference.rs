@@ -3184,6 +3184,7 @@ static PROBE_CHILD_CLASS: opt::AVClass = opt::AVClass {
     class_name: "opt-probe-child",
     options: &PROBE_CHILD_OPTIONS,
     child_classes: &[],
+    query_ranges: None,
 };
 static PROBE_CHILD_CLASSES: [&opt::AVClass; 1] = [&PROBE_CHILD_CLASS];
 static PROBE_OPTIONS: [opt::AVOption; 10] = [
@@ -3302,6 +3303,7 @@ static PROBE_CLASS: opt::AVClass = opt::AVClass {
     class_name: "opt-probe",
     options: &PROBE_OPTIONS,
     child_classes: &PROBE_CHILD_CLASSES,
+    query_ranges: None,
 };
 
 fn probe() -> opt::OptObject {
@@ -3525,10 +3527,104 @@ static TYPED_CLASS: opt::AVClass = opt::AVClass {
     class_name: "opt-typed",
     options: &TYPED_OPTIONS,
     child_classes: &[],
+    query_ranges: None,
 };
 
 fn typed() -> opt::OptObject {
     opt::OptObject::with_defaults(&TYPED_CLASS)
+}
+
+static RANGE_OPTIONS: [opt::AVOption; 1] = [opt::AVOption {
+    name: "n",
+    help: "range",
+    offset: 0,
+    kind: opt::OptionType::Int,
+    default: opt::OptionDefault::Int(0),
+    min: -5.0,
+    max: 5.0,
+    flags: opt::AV_OPT_FLAG_ENCODING_PARAM,
+    unit: None,
+}];
+
+fn range_query_ranges(
+    _object: &opt::OptObject,
+    key: &[u8],
+    _flags: i32,
+) -> Result<opt::AVOptionRanges, i32> {
+    if key == b"bad" {
+        return Err(ffmpeg_rust_avutil::error::AVERROR_EINVAL);
+    }
+    Ok(opt::AVOptionRanges {
+        range: vec![
+            opt::AVOptionRange {
+                str: Some(b"lo".to_vec()),
+                value_min: 1.0,
+                value_max: 2.0,
+                component_min: 3.0,
+                component_max: 4.0,
+                is_range: 1,
+            },
+            opt::AVOptionRange {
+                str: Some(b"hi".to_vec()),
+                value_min: 5.0,
+                value_max: 6.0,
+                component_min: 7.0,
+                component_max: 8.0,
+                is_range: 0,
+            },
+        ],
+        nb_ranges: 1,
+        nb_components: 2,
+    })
+}
+
+static RANGE_CLASS: opt::AVClass = opt::AVClass {
+    class_name: "opt-range",
+    options: &RANGE_OPTIONS,
+    child_classes: &[],
+    query_ranges: Some(range_query_ranges),
+};
+
+fn range() -> opt::OptObject {
+    opt::OptObject::with_defaults(&RANGE_CLASS)
+}
+
+fn check_query(
+    records: &[Vec<&'static str>],
+    next: &mut usize,
+    key: &[u8],
+    flags: i32,
+    actual: Result<opt::AVOptionRanges, i32>,
+) {
+    let fields = &records[*next];
+    *next += 1;
+    assert_eq!(fields[0], hex_encode(key));
+    assert_eq!(fields[1].parse::<i32>(), Ok(flags));
+    match actual {
+        Ok(ranges) => {
+            let count = ranges.nb_ranges as usize * ranges.nb_components as usize;
+            assert_eq!(fields[2].parse::<i32>(), Ok(ranges.nb_components));
+            assert_eq!(fields[3].parse::<i32>(), Ok(ranges.nb_ranges));
+            assert_eq!(fields[4].parse::<i32>(), Ok(ranges.nb_components));
+            assert_eq!(fields.len(), 5 + count * 6);
+            assert!(ranges.range.len() >= count);
+            for (index, range) in ranges.range.iter().take(count).enumerate() {
+                let base = 5 + index * 6;
+                assert_eq!(fields[base].parse::<i32>(), Ok(range.is_range));
+                assert_eq!(fields[base + 1].parse::<f64>(), Ok(range.value_min));
+                assert_eq!(fields[base + 2].parse::<f64>(), Ok(range.value_max));
+                assert_eq!(fields[base + 3].parse::<f64>(), Ok(range.component_min));
+                assert_eq!(fields[base + 4].parse::<f64>(), Ok(range.component_max));
+                assert_eq!(nullable_field(fields[base + 5]), range.str);
+            }
+        }
+        Err(error) => {
+            assert_eq!(fields[2].parse::<i32>(), Ok(error));
+            assert_eq!(fields[3], "0");
+            assert_eq!(fields[4], "0");
+            assert_eq!(fields.len(), 5);
+        }
+    }
 }
 
 #[test]
@@ -4052,9 +4148,125 @@ fn typed_helpers_match_the_compiled_reference() {
 }
 
 #[test]
+fn query_ranges_match_the_compiled_reference() {
+    const TYPED_KEYS: [&[u8]; 19] = [
+        b"i", b"u", b"i64", b"u64", b"f", b"d", b"q", b"flag", b"b", b"dur", b"pix", b"smp", b"vr",
+        b"size", b"bin", b"dict", b"ro", b"fa", b"missing",
+    ];
+    let records = cases("optquery");
+    let defaults = cases("optquerydef");
+    let mut next = 0;
+    let mut default_next = 0;
+
+    for key in TYPED_KEYS {
+        let object = typed();
+        check_query(&records, &mut next, key, 0, object.query_ranges(key, 0));
+        let object = typed();
+        check_query(
+            &defaults,
+            &mut default_next,
+            key,
+            0,
+            object.query_ranges_default(key, 0),
+        );
+    }
+    for key in [b"i".as_slice(), b"q", b"size"] {
+        let object = typed();
+        check_query(
+            &records,
+            &mut next,
+            key,
+            opt::AV_OPT_MULTI_COMPONENT_RANGE,
+            object.query_ranges(key, opt::AV_OPT_MULTI_COMPONENT_RANGE),
+        );
+    }
+    let object = typed();
+    check_query(
+        &records,
+        &mut next,
+        b"i",
+        opt::AV_OPT_SEARCH_FAKE_OBJ,
+        object.query_ranges(b"i", opt::AV_OPT_SEARCH_FAKE_OBJ),
+    );
+
+    let object = probe();
+    check_query(
+        &records,
+        &mut next,
+        b"ci",
+        opt::AV_OPT_SEARCH_CHILDREN,
+        object.query_ranges(b"ci", opt::AV_OPT_SEARCH_CHILDREN),
+    );
+    let object = probe();
+    check_query(
+        &defaults,
+        &mut default_next,
+        b"ci",
+        opt::AV_OPT_SEARCH_CHILDREN,
+        object.query_ranges_default(b"ci", opt::AV_OPT_SEARCH_CHILDREN),
+    );
+    let object = probe();
+    check_query(
+        &records,
+        &mut next,
+        b"name",
+        0,
+        object.query_ranges(b"name", 0),
+    );
+    let object = probe();
+    let flags = opt::AV_OPT_SEARCH_CHILDREN | opt::AV_OPT_SEARCH_FAKE_OBJ;
+    check_query(
+        &records,
+        &mut next,
+        b"i",
+        flags,
+        object.query_ranges(b"i", flags),
+    );
+
+    let object = range();
+    check_query(&records, &mut next, b"n", 0, object.query_ranges(b"n", 0));
+    let object = range();
+    check_query(
+        &records,
+        &mut next,
+        b"n",
+        opt::AV_OPT_MULTI_COMPONENT_RANGE,
+        object.query_ranges(b"n", opt::AV_OPT_MULTI_COMPONENT_RANGE),
+    );
+    let object = range();
+    check_query(
+        &defaults,
+        &mut default_next,
+        b"n",
+        0,
+        object.query_ranges_default(b"n", 0),
+    );
+    let object = range();
+    check_query(
+        &records,
+        &mut next,
+        b"bad",
+        0,
+        object.query_ranges(b"bad", 0),
+    );
+    let object = range();
+    check_query(
+        &records,
+        &mut next,
+        b"missing",
+        0,
+        object.query_ranges(b"missing", 0),
+    );
+
+    assert_eq!(next, records.len());
+    assert_eq!(default_next, defaults.len());
+}
+
+#[test]
 fn show2_and_serialization_match_the_compiled_reference() {
     let typed_object = typed();
     let probe_object = probe();
+    let range_object = range();
     let show_cases = [
         (
             opt::AV_OPT_FLAG_ENCODING_PARAM,
@@ -4080,6 +4292,11 @@ fn show2_and_serialization_match_the_compiled_reference() {
             probe_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
         ),
         (0, 0, probe_object.show2(0, 0)),
+        (
+            opt::AV_OPT_FLAG_ENCODING_PARAM,
+            0,
+            range_object.show2(opt::AV_OPT_FLAG_ENCODING_PARAM, 0),
+        ),
     ];
     let show_records = cases("optshow2");
     assert_eq!(show_records.len(), show_cases.len());

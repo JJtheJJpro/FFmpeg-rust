@@ -3033,6 +3033,92 @@ static void opt_typed_records(void)
     }
 }
 
+/* libavutil/opt.c: av_opt_query_ranges(), av_opt_query_ranges_default() and
+ * its per-class callback. */
+typedef struct OptRange {
+    const AVClass *class;
+    int n;
+} OptRange;
+
+static const AVOption opt_range_options[] = {
+    { "n", "range", offsetof(OptRange, n), AV_OPT_TYPE_INT, { .i64 = 0 }, -5, 5, AV_OPT_FLAG_ENCODING_PARAM },
+    { NULL },
+};
+
+static void opt_range_free(AVOptionRange **range)
+{
+    if (*range) {
+        av_freep(&(*range)->str);
+        av_freep(range);
+    }
+}
+
+static int opt_range_query_ranges(AVOptionRanges **ranges_arg, void *obj,
+                                  const char *key, int flags)
+{
+    AVOptionRanges *ranges = NULL;
+    AVOptionRange **array = NULL;
+    AVOptionRange *lo = NULL, *hi = NULL;
+
+    (void)obj;
+    (void)flags;
+    if (!strcmp(key, "bad"))
+        return AVERROR(EINVAL);
+
+    ranges = av_mallocz(sizeof(*ranges));
+    array = av_mallocz(2 * sizeof(*array));
+    lo = av_mallocz(sizeof(*lo));
+    hi = av_mallocz(sizeof(*hi));
+    if (!ranges || !array || !lo || !hi)
+        goto fail;
+
+    lo->str = av_strdup("lo");
+    hi->str = av_strdup("hi");
+    if (!lo->str || !hi->str)
+        goto fail;
+
+    lo->value_min = 1;
+    lo->value_max = 2;
+    lo->component_min = 3;
+    lo->component_max = 4;
+    lo->is_range = 1;
+    hi->value_min = 5;
+    hi->value_max = 6;
+    hi->component_min = 7;
+    hi->component_max = 8;
+    hi->is_range = 0;
+
+    array[0] = lo;
+    array[1] = hi;
+    ranges->range = array;
+    ranges->nb_ranges = 1;
+    ranges->nb_components = 2;
+    *ranges_arg = ranges;
+    return 2;
+
+fail:
+    opt_range_free(&lo);
+    opt_range_free(&hi);
+    av_free(array);
+    av_free(ranges);
+    return AVERROR(ENOMEM);
+}
+
+static const AVClass opt_range_class = {
+    .class_name = "opt-range",
+    .item_name  = av_default_item_name,
+    .option     = opt_range_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+    .query_ranges = opt_range_query_ranges,
+};
+
+static OptRange new_range(void)
+{
+    OptRange r = { &opt_range_class };
+    av_opt_set_defaults(&r);
+    return r;
+}
+
 /* libavutil/opt.c: av_opt_show2() and av_opt_serialize(). */
 static char opt_show2_log[65536];
 static size_t opt_show2_len;
@@ -3077,6 +3163,79 @@ static void opt_serialize_record(const char *record, void *obj, int opt_flags,
     print_opt_value(ret >= 0 ? buffer : NULL);
     printf("\n");
     av_free(buffer);
+}
+
+static void opt_query_print(const char *record, const char *key, int flags,
+                            AVOptionRanges *ranges, int ret)
+{
+    int i, count = ranges ? ranges->nb_ranges * ranges->nb_components : 0;
+
+    printf("%s ", record);
+    print_opt_value(key);
+    printf(" %d %d %d %d", flags, ret,
+           ranges ? ranges->nb_ranges : 0,
+           ranges ? ranges->nb_components : 0);
+    for (i = 0; i < count; i++) {
+        AVOptionRange *range = ranges->range[i];
+        printf(" %d %.17g %.17g %.17g %.17g ", range->is_range,
+               range->value_min, range->value_max,
+               range->component_min, range->component_max);
+        print_opt_value(range->str);
+    }
+    printf("\n");
+}
+
+static void opt_query_record(const char *record, void *obj, const char *key,
+                             int flags, int use_default)
+{
+    AVOptionRanges *ranges = NULL;
+    int ret = use_default ? av_opt_query_ranges_default(&ranges, obj, key, flags)
+                          : av_opt_query_ranges(&ranges, obj, key, flags);
+
+    opt_query_print(record, key, flags, ranges, ret);
+    av_opt_freep_ranges(&ranges);
+}
+
+static void opt_query_records(void)
+{
+    static const char *keys[] = {
+        "i", "u", "i64", "u64", "f", "d", "q", "flag", "b", "dur",
+        "pix", "smp", "vr", "size", "bin", "dict", "ro", "fa", "missing",
+    };
+    OptTyped t = new_typed();
+    OptProbe p;
+    OptRange r;
+    int i;
+
+    for (i = 0; i < (int)(sizeof(keys) / sizeof(keys[0])); i++) {
+        opt_query_record("optquery", &t, keys[i], 0, 0);
+        opt_query_record("optquerydef", &t, keys[i], 0, 1);
+    }
+    opt_query_record("optquery", &t, "i", AV_OPT_MULTI_COMPONENT_RANGE, 0);
+    opt_query_record("optquery", &t, "q", AV_OPT_MULTI_COMPONENT_RANGE, 0);
+    opt_query_record("optquery", &t, "size", AV_OPT_MULTI_COMPONENT_RANGE, 0);
+    opt_query_record("optquery", &t, "i", AV_OPT_SEARCH_FAKE_OBJ, 0);
+    av_opt_free(&t);
+
+    p = new_probe();
+    av_opt_set_defaults(&p);
+    av_opt_set_defaults(&p.child);
+    opt_query_record("optquery", &p, "ci", AV_OPT_SEARCH_CHILDREN, 0);
+    opt_query_record("optquerydef", &p, "ci", AV_OPT_SEARCH_CHILDREN, 1);
+    opt_query_record("optquery", &p, "name", 0, 0);
+    opt_query_record("optquery", &p, "i",
+                     AV_OPT_SEARCH_CHILDREN | AV_OPT_SEARCH_FAKE_OBJ, 0);
+    av_opt_free(&p);
+    av_opt_free(&p.child);
+
+    r = new_range();
+    opt_query_record("optquery", &r, "n", 0, 0);
+    opt_query_record("optquery", &r, "n", AV_OPT_MULTI_COMPONENT_RANGE, 0);
+    opt_query_record("optquerydef", &r, "n", 0, 1);
+    opt_query_record("optquery", &r, "bad", 0, 0);
+    opt_query_record("optquery", &r, "missing", 0, 0);
+    opt_show2_record(&r, AV_OPT_FLAG_ENCODING_PARAM, 0);
+    av_opt_free(&r);
 }
 
 static void opt_show_serialize_records(void)
@@ -3685,6 +3844,7 @@ int main(void)
     opt_class_records();
     opt_typed_records();
     opt_show_serialize_records();
+    opt_query_records();
     samplefmt_records();
     pixdesc_records();
 

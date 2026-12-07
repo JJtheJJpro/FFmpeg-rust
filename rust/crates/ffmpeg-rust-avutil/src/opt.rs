@@ -6,11 +6,11 @@
 //! image-size, video-rate, color, duration, pixel-format, sample-format and
 //! channel-layout setters, the typed `av_opt_set_*`/`av_opt_get_*` helpers, and
 //! the safe `AVClass`/`AVOption` tables with lookup, children, defaults,
-//! set/get, copying, flag checks, dictionaries, `av_opt_show2` and
-//! `av_opt_serialize`. The duration setter follows `av_parse_time()` and is
-//! therefore Windows-only. `av_opt_show2` returns its listing instead of
-//! logging it, and covers the default range query; per-class `query_ranges`
-//! callbacks are not modeled.
+//! set/get, copying, flag checks, dictionaries, `av_opt_show2`,
+//! `av_opt_serialize` and the `AVOptionRange(s)` query API. The duration setter
+//! follows `av_parse_time()` and is therefore Windows-only. `av_opt_show2`
+//! returns its listing instead of logging it and uses the class's
+//! `query_ranges` callback or the default.
 //!
 //! For flags, a `+name` or `-name` token sets or clears that constant's bits,
 //! a bare token replaces the value, and any operand may be an `av_expr`
@@ -783,6 +783,9 @@ pub fn set_string_channel_layout(value: Option<&[u8]>) -> Result<AVChannelLayout
 pub const AV_OPT_SEARCH_CHILDREN: i32 = 1 << 0;
 /// `AV_OPT_SEARCH_FAKE_OBJ`: `find` only inspects class metadata.
 pub const AV_OPT_SEARCH_FAKE_OBJ: i32 = 1 << 1;
+
+/// `AV_OPT_MULTI_COMPONENT_RANGE`.
+pub const AV_OPT_MULTI_COMPONENT_RANGE: i32 = 1 << 12;
 /// `AV_OPT_ALLOW_NULL`: return `None` for a null pointer value on get.
 pub const AV_OPT_ALLOW_NULL: i32 = 1 << 2;
 
@@ -871,15 +874,42 @@ pub struct AVOption {
     pub unit: Option<&'static str>,
 }
 
+/// One `AVOptionRange`: an allowed range or a single allowed value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AVOptionRange {
+    pub str: Option<Vec<u8>>,
+    pub value_min: f64,
+    pub value_max: f64,
+    pub component_min: f64,
+    pub component_max: f64,
+    pub is_range: i32,
+}
+
+/// `AVOptionRanges`: ranges grouped by component.
+///
+/// `range` is the flattened C array: entry `component * nb_ranges + index`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AVOptionRanges {
+    pub range: Vec<AVOptionRange>,
+    pub nb_ranges: i32,
+    pub nb_components: i32,
+}
+
+/// The safe counterpart of `AVClass.query_ranges`: `nb_components` in the
+/// returned ranges is the callback's component count.
+pub type QueryRangesFn = fn(&OptObject, &[u8], i32) -> Result<AVOptionRanges, i32>;
+
 /// `AVClass` metadata needed by the option machinery.
 ///
 /// The callbacks become the `child_classes` list; an object's actual children
 /// are stored in [`OptObject::children`] instead of being returned by a C
-/// `child_next()` callback.
+/// `child_next()` callback. `query_ranges` is called by
+/// [`OptObject::query_ranges`], or the default is used when it is `None`.
 pub struct AVClass {
     pub class_name: &'static str,
     pub options: &'static [AVOption],
     pub child_classes: &'static [&'static AVClass],
+    pub query_ranges: Option<QueryRangesFn>,
 }
 
 /// A stored option value.
@@ -1907,11 +1937,28 @@ impl OptObject {
         Ok(count)
     }
 
+    /// `av_opt_query_ranges_default()`: one range per option, using the option's
+    /// bounds and the type-specific component and string constraints.
+    pub fn query_ranges_default(&self, key: &[u8], flags: i32) -> Result<AVOptionRanges, i32> {
+        default_query_ranges(self, key, flags)
+    }
+
+    /// `av_opt_query_ranges()`: dispatch to the class callback, then force a
+    /// single component unless `AV_OPT_MULTI_COMPONENT_RANGE` was requested.
+    pub fn query_ranges(&self, key: &[u8], flags: i32) -> Result<AVOptionRanges, i32> {
+        let callback = self.class.query_ranges.unwrap_or(default_query_ranges);
+        let mut ranges = callback(self, key, flags)?;
+        if flags & AV_OPT_MULTI_COMPONENT_RANGE == 0 {
+            ranges.nb_components = 1;
+        }
+        Ok(ranges)
+    }
+
     /// `av_opt_show2()`: the option listing, returned as text instead of being
     /// written through `av_log()`.
     ///
-    /// Ranges come from the default `av_opt_query_ranges()` implementation;
-    /// the port has no per-class `query_ranges` callback.
+    /// Ranges come from `av_opt_query_ranges()`, including per-class
+    /// `query_ranges` callbacks.
     #[must_use]
     pub fn show2(&self, req_flags: i32, rej_flags: i32) -> Vec<u8> {
         let mut output = format!("{} AVOptions:\n", self.class.class_name).into_bytes();
@@ -1984,24 +2031,28 @@ impl OptObject {
                 output.extend_from_slice(option.help.as_bytes());
             }
 
-            if matches!(
-                option.kind,
-                OptionType::Int
-                    | OptionType::UInt
-                    | OptionType::Int64
-                    | OptionType::UInt64
-                    | OptionType::Double
-                    | OptionType::Float
-                    | OptionType::Rational
-            ) {
-                output.extend_from_slice(
-                    format!(
-                        " (from {} to {})",
-                        log_value(option.min),
-                        log_value(option.max)
-                    )
-                    .as_bytes(),
-                );
+            if let Ok(ranges) = self.query_ranges(option.name.as_bytes(), AV_OPT_SEARCH_FAKE_OBJ)
+                && matches!(
+                    option.kind,
+                    OptionType::Int
+                        | OptionType::UInt
+                        | OptionType::Int64
+                        | OptionType::UInt64
+                        | OptionType::Double
+                        | OptionType::Float
+                        | OptionType::Rational
+                )
+            {
+                for range in ranges.range.iter().take(ranges.nb_ranges as usize) {
+                    output.extend_from_slice(
+                        format!(
+                            " (from {} to {})",
+                            log_value(range.value_min),
+                            log_value(range.value_max)
+                        )
+                        .as_bytes(),
+                    );
+                }
             }
 
             self.log_option_default(option, output);
@@ -2203,6 +2254,66 @@ impl OptObject {
         }
         Ok(())
     }
+}
+
+fn default_query_ranges(object: &OptObject, key: &[u8], flags: i32) -> Result<AVOptionRanges, i32> {
+    let Some(found) = object.find(key, None, 0, flags) else {
+        return Err(crate::error::AVERROR_ENOMEM);
+    };
+    let option = found.option;
+    let mut range = AVOptionRange {
+        str: None,
+        value_min: option.min,
+        value_max: option.max,
+        component_min: 0.0,
+        component_max: 0.0,
+        is_range: 1,
+    };
+    match option.kind {
+        OptionType::Bool
+        | OptionType::Int
+        | OptionType::UInt
+        | OptionType::Int64
+        | OptionType::UInt64
+        | OptionType::PixelFmt
+        | OptionType::SampleFmt
+        | OptionType::Float
+        | OptionType::Double
+        | OptionType::Duration
+        | OptionType::Color => {}
+        OptionType::String => {
+            range.component_min = 0.0;
+            range.component_max = 0x10FFFF as f64;
+            range.value_min = -1.0;
+            range.value_max = i32::MAX as f64;
+        }
+        OptionType::Rational => {
+            range.component_min = i32::MIN as f64;
+            range.component_max = i32::MAX as f64;
+        }
+        OptionType::ImageSize => {
+            range.component_min = 0.0;
+            range.component_max = (i32::MAX / 128 / 8) as f64;
+            range.value_min = 0.0;
+            range.value_max = (i32::MAX / 8) as f64;
+        }
+        OptionType::VideoRate => {
+            range.component_min = 1.0;
+            range.component_max = i32::MAX as f64;
+            range.value_min = 1.0;
+            range.value_max = i32::MAX as f64;
+        }
+        OptionType::Const
+        | OptionType::Flags
+        | OptionType::Binary
+        | OptionType::Dict
+        | OptionType::ChLayout => return Err(crate::error::AVERROR_ENOSYS),
+    }
+    Ok(AVOptionRanges {
+        range: vec![range],
+        nb_ranges: 1,
+        nb_components: 1,
+    })
 }
 
 fn option_type_description(kind: OptionType) -> Option<&'static str> {
@@ -2810,6 +2921,7 @@ mod tests {
         class_name: "OptChild",
         options: &CHILD_OPTIONS,
         child_classes: &[],
+        query_ranges: None,
     };
     static PARENT_CHILDREN: [&AVClass; 1] = [&CHILD_CLASS];
     static PARENT_OPTIONS: [AVOption; 17] = [
@@ -3005,6 +3117,7 @@ mod tests {
         class_name: "OptParent",
         options: &PARENT_OPTIONS,
         child_classes: &PARENT_CHILDREN,
+        query_ranges: None,
     };
 
     fn parent() -> OptObject {
