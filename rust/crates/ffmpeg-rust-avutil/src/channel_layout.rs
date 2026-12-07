@@ -903,8 +903,11 @@ impl AVChannelLayout {
 
         if let Some(rest) = value.strip_prefix(b"ambisonic ") {
             let (order, tail) = parse_i64_prefix(rest, 0);
+            let Some(order_plus_one) = order.checked_add(1) else {
+                return Err(AVERROR_EINVAL);
+            };
             if order < 0
-                || order + 1 > i32::MAX as i64 / (order + 1)
+                || order_plus_one > i32::MAX as i64 / order_plus_one
                 || (!tail.is_empty() && tail[0] != b'+')
             {
                 return Err(AVERROR_EINVAL);
@@ -1523,6 +1526,7 @@ mod tests {
         assert_eq!(layout.nb_channels, 4);
         assert_eq!(layout.describe().unwrap(), b"ambisonic 1");
         assert!(AVChannelLayout::from_string(b"bogus").is_err());
+        assert!(AVChannelLayout::from_string(b"ambisonic 9223372036854775807").is_err());
     }
 
     #[test]

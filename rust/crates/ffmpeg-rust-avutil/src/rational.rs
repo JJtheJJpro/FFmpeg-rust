@@ -64,6 +64,15 @@ pub const fn inv_q(q: Rational) -> Rational {
     }
 }
 
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    a
+}
+
 /// `av_reduce()`: reduce `num/den` with numerator and denominator at most
 /// `max`.
 ///
@@ -74,14 +83,14 @@ pub fn reduce(dst_num: &mut i32, dst_den: &mut i32, mut num: i64, mut den: i64, 
     let mut a0 = Rational { num: 0, den: 1 };
     let mut a1 = Rational { num: 1, den: 0 };
     let sign = (num < 0) ^ (den < 0);
-    let abs_num = num.wrapping_abs();
-    let abs_den = den.wrapping_abs();
-    let divisor = gcd(abs_num, abs_den);
+    let mut abs_num = num.unsigned_abs();
+    let mut abs_den = den.unsigned_abs();
+    let divisor = gcd_u64(abs_num, abs_den);
 
-    if divisor != 0 {
-        num = abs_num / divisor;
-        den = abs_den / divisor;
-    }
+    abs_num = abs_num.checked_div(divisor).unwrap_or(abs_num);
+    abs_den = abs_den.checked_div(divisor).unwrap_or(abs_den);
+    num = i64::try_from(abs_num).unwrap_or(i64::MAX);
+    den = i64::try_from(abs_den).unwrap_or(i64::MAX);
     if num <= max && den <= max {
         a1 = Rational {
             num: num as i32,
@@ -344,6 +353,24 @@ mod tests {
 
         assert!(reduce(&mut num, &mut den, -1, 2, 100));
         assert_eq!((num, den), (-1, 2));
+
+        assert!(!reduce(
+            &mut num,
+            &mut den,
+            i64::MIN,
+            1,
+            i64::from(i32::MAX)
+        ));
+        assert_eq!((num, den), (-i32::MAX, 1));
+
+        assert!(reduce(
+            &mut num,
+            &mut den,
+            i64::MIN,
+            i64::MIN,
+            i64::from(i32::MAX)
+        ));
+        assert_eq!((num, den), (1, 1));
     }
 
     #[test]

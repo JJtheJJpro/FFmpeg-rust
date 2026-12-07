@@ -55,6 +55,10 @@ impl LlsModel {
 /// The scalar kernels are the ones `libavutil/lls.c` defines; on x86 targets
 /// with retained assembly the x86 initializer may replace them.
 pub fn init_lls(m: &mut LlsModel, indep_count: c_int) {
+    assert!(
+        (0..=MAX_VARS as c_int).contains(&indep_count),
+        "indep_count must be between 0 and {MAX_VARS}"
+    );
     *m = LlsModel::zeroed();
     m.indep_count = indep_count;
     m.update_lls = Some(update_lls_scalar);
@@ -77,6 +81,9 @@ pub fn solve_lls(m: &mut LlsModel, threshold: f64, min_order: u16) {
     let Ok(count) = usize::try_from(m.indep_count) else {
         return;
     };
+    if count > MAX_VARS {
+        return;
+    }
 
     for i in 0..count {
         for j in i..count {
@@ -239,6 +246,23 @@ mod tests {
         assert_eq!(model.indep_count, 4);
         assert!(model.update_lls.is_some());
         assert!(model.evaluate_lls.is_some());
+    }
+
+    #[test]
+    fn init_rejects_out_of_range_variable_counts() {
+        let mut model = LlsModel::zeroed();
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                init_lls(&mut model, -1);
+            }))
+            .is_err()
+        );
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                init_lls(&mut model, 33);
+            }))
+            .is_err()
+        );
     }
 
     #[test]
