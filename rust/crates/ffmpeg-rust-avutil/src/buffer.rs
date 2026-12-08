@@ -69,8 +69,6 @@ impl Drop for BufferInner {
 #[derive(Clone)]
 pub struct BufferRef {
     inner: Arc<BufferInner>,
-    offset: usize,
-    len: usize,
 }
 
 impl BufferRef {
@@ -81,7 +79,6 @@ impl BufferRef {
         release: Option<BufferRelease>,
         reallocatable: bool,
     ) -> Self {
-        let len = data.len();
         Self {
             inner: Arc::new(BufferInner {
                 data: Some(data),
@@ -92,13 +89,10 @@ impl BufferRef {
                 pool: None,
                 reallocatable,
             }),
-            offset: 0,
-            len,
         }
     }
 
     fn from_pool(data: Vec<u8>, pool_opaque: Option<BufferOpaque>, pool: Arc<PoolInner>) -> Self {
-        let len = data.len();
         Self {
             inner: Arc::new(BufferInner {
                 data: Some(data),
@@ -109,20 +103,16 @@ impl BufferRef {
                 pool: Some(pool),
                 reallocatable: false,
             }),
-            offset: 0,
-            len,
         }
     }
 
     /// The referenced bytes, the original's `data`/`size` pair.
     #[must_use]
     pub fn data(&self) -> &[u8] {
-        let data = self
-            .inner
+        self.inner
             .data
             .as_ref()
-            .expect("buffer data exists until drop");
-        &data[self.offset..self.offset + self.len]
+            .expect("buffer data exists until drop")
     }
 
     /// The referenced bytes mutably.
@@ -134,14 +124,13 @@ impl BufferRef {
             return Err(AVERROR_EINVAL);
         }
         let inner = Arc::get_mut(&mut self.inner).ok_or(AVERROR_EINVAL)?;
-        let data = inner.data.as_mut().ok_or(AVERROR_EINVAL)?;
-        Ok(&mut data[self.offset..self.offset + self.len])
+        inner.data.as_deref_mut().ok_or(AVERROR_EINVAL)
     }
 
     /// The byte size of this reference, the original's `size`.
     #[must_use]
     pub fn size(&self) -> usize {
-        self.len
+        self.data().len()
     }
 
     /// The `AV_BUFFER_FLAG_*` combination, the original's `flags`.
@@ -240,7 +229,7 @@ pub fn av_buffer_make_writable(buf: &mut BufferRef) -> Result<(), i32> {
     if buf.is_writable() {
         return Ok(());
     }
-    let data = allocate_data(buf.len)?;
+    let data = allocate_data(buf.size())?;
     let mut writable = BufferRef::from_parts(data, 0, None, None, false);
     writable.data_mut()?.copy_from_slice(buf.data());
     *buf = writable;
@@ -268,11 +257,10 @@ pub fn av_buffer_realloc(buf: &mut Option<BufferRef>, size: usize) -> Result<(),
         *buf = Some(new_reallocatable(size)?);
         return Ok(());
     };
-    if current.len == size {
+    if current.size() == size {
         return Ok(());
     }
     if current.inner.reallocatable
-        && current.offset == 0
         && current.is_writable()
         && let Some(inner) = Arc::get_mut(&mut current.inner)
         && let Some(data) = inner.data.as_mut()
@@ -280,12 +268,11 @@ pub fn av_buffer_realloc(buf: &mut Option<BufferRef>, size: usize) -> Result<(),
         data.try_reserve_exact(size.saturating_sub(data.len()))
             .map_err(|_| AVERROR_ENOMEM)?;
         data.resize(size, 0);
-        current.len = size;
         return Ok(());
     }
 
     let mut new = new_reallocatable(size)?;
-    let copy = size.min(current.len);
+    let copy = size.min(current.size());
     new.data_mut()?[..copy].copy_from_slice(&current.data()[..copy]);
     *buf = Some(new);
     Ok(())
@@ -300,11 +287,10 @@ pub fn av_buffer_replace(dst: &mut Option<BufferRef>, src: Option<&BufferRef>) {
     match src {
         None => *dst = None,
         Some(src) => {
-            if let Some(dst) = dst
-                && Arc::ptr_eq(&dst.inner, &src.inner)
+            if dst
+                .as_ref()
+                .is_some_and(|dst| Arc::ptr_eq(&dst.inner, &src.inner))
             {
-                dst.offset = src.offset;
-                dst.len = src.len;
                 return;
             }
             *dst = Some(src.clone());

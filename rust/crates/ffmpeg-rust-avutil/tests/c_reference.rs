@@ -7,13 +7,15 @@
 //! predicate results. Nothing here links the original code:
 //! the file is a recorded reference, and the Rust port must reproduce it.
 
+use ffmpeg_rust_avutil::channel_layout::{AVChannelLayout, AVChannelOrder};
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, buffer, channel_layout, common, crc, dict, eval, imgutils,
-    intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
+    adler32, avstring, base64, bprint, buffer, channel_layout, common, crc, dict, error, eval,
+    frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
+    side_data,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6328,4 +6330,467 @@ fn buffer_default_pool_matches_the_compiled_original() {
         );
         buffer::av_buffer_pool_uninit(pool);
     }
+}
+
+fn channel_layout(mask: u64) -> AVChannelLayout {
+    AVChannelLayout {
+        order: AVChannelOrder::Native,
+        nb_channels: mask.count_ones() as i32,
+        mask,
+        map: Vec::new(),
+    }
+}
+
+fn frame_plane0_hash(frame: &frame::Frame) -> u64 {
+    if frame.height <= 0 || frame.linesize[0] <= 0 {
+        return 0;
+    }
+    let bytes = imgutils::av_image_get_linesize(frame.format, frame.width, 0).unwrap();
+    if bytes <= 0 {
+        return 0;
+    }
+    let data = frame.data(0).unwrap();
+    let mut hash = 1_469_598_103_934_665_603u64;
+    for row in 0..frame.height as usize {
+        let start = row * frame.linesize[0] as usize;
+        for byte in &data[start..start + bytes as usize] {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
+    }
+    hash
+}
+
+fn fill_frame_plane(frame: &mut frame::Frame, plane: usize, rows: usize) {
+    let size = frame.linesize[plane] as usize * rows;
+    let bytes = pattern(size);
+    frame.data_mut(plane).unwrap()[..size].copy_from_slice(&bytes);
+}
+
+#[test]
+fn frame_defaults_and_side_data_descriptors_match_the_compiled_original() {
+    let records = cases("framedefault");
+    assert_eq!(records.len(), 1);
+    let fields = &records[0];
+    let frame = frame::av_frame_alloc();
+    let at = |index: usize| fields[index].parse::<i64>().unwrap();
+    assert_eq!(frame.format, at(0) as i32);
+    assert_eq!(frame.width, at(1) as i32);
+    assert_eq!(frame.height, at(2) as i32);
+    assert_eq!(frame.nb_samples, at(3) as i32);
+    assert_eq!(frame.pts, at(4));
+    assert_eq!(frame.pkt_dts, at(5));
+    assert_eq!(frame.best_effort_timestamp, at(6));
+    assert_eq!(frame.time_base.num, at(7) as i32);
+    assert_eq!(frame.time_base.den, at(8) as i32);
+    assert_eq!(frame.sample_aspect_ratio.num, at(9) as i32);
+    assert_eq!(frame.sample_aspect_ratio.den, at(10) as i32);
+    assert_eq!(frame.color_range, at(11) as i32);
+    assert_eq!(frame.color_primaries, at(12) as i32);
+    assert_eq!(frame.color_trc, at(13) as i32);
+    assert_eq!(frame.colorspace, at(14) as i32);
+    assert_eq!(frame.chroma_location, at(15) as i32);
+    assert_eq!(frame.alpha_mode, at(16) as i32);
+    assert_eq!(frame.flags, at(17) as i32);
+    assert_eq!(frame.pict_type, at(18) as i32);
+    assert_eq!(frame.ch_layout.order as i32, at(19) as i32);
+    assert_eq!(frame.ch_layout.nb_channels, at(20) as i32);
+    assert_eq!(i32::from(frame.data(0).is_some()), at(21) as i32);
+    assert_eq!(i32::from(frame.buffer(0).is_some()), at(22) as i32);
+    assert_eq!(frame.side_data().len(), at(23) as usize);
+    assert_eq!(
+        i32::from(frame.uses_extended_data_array()),
+        1 - at(24) as i32
+    );
+
+    for fields in cases("framesddesc") {
+        let type_: i32 = fields[0].parse().unwrap();
+        let has_descriptor: i32 = fields[1].parse().unwrap();
+        let props: u32 = fields[2].parse().unwrap();
+        let name = if fields[3] == "-" {
+            None
+        } else {
+            Some(String::from_utf8(hex_decode(fields[3])).unwrap())
+        };
+        let descriptor = frame::av_frame_side_data_desc(type_);
+        assert_eq!(i32::from(descriptor.is_some()), has_descriptor);
+        assert_eq!(
+            descriptor.map(|descriptor| descriptor.props),
+            (has_descriptor == 1).then_some(props)
+        );
+        assert_eq!(
+            descriptor.map(|descriptor| descriptor.name),
+            name.as_deref()
+        );
+        assert_eq!(frame::av_frame_side_data_name(type_), name.as_deref());
+    }
+}
+
+#[test]
+fn frame_video_buffers_match_the_compiled_original() {
+    for fields in cases("framevideo") {
+        let format: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let ret: i32 = fields[4].parse().unwrap();
+        let mut frame = frame::Frame::video(format, width, height);
+        assert_eq!(
+            frame::av_frame_get_buffer(&mut frame, align).is_ok(),
+            ret == 0
+        );
+        if ret != 0 {
+            continue;
+        }
+        for plane in 0..4 {
+            assert_eq!(
+                frame.linesize[plane],
+                fields[5 + plane].parse::<i32>().unwrap()
+            );
+        }
+        let base = frame.data(0).unwrap().as_ptr();
+        for plane in 0..4 {
+            let expected: i64 = fields[9 + plane].parse().unwrap();
+            let actual = frame
+                .data(plane)
+                .map_or(-1, |data| (data.as_ptr() as isize - base as isize) as i64);
+            assert_eq!(actual, expected, "{format} {width}x{height} plane {plane}");
+        }
+        assert_eq!(frame.buffer(0).unwrap().size(), fields[13].parse().unwrap());
+        assert_eq!(frame.buffer_count(), fields[14].parse().unwrap());
+        assert_eq!(
+            i32::from(frame.uses_extended_data_array()),
+            1 - fields[15].parse::<i32>().unwrap()
+        );
+        assert_eq!(i32::from(frame.is_writable()), fields[16].parse().unwrap());
+        assert_eq!(frame.side_data().len(), fields[17].parse().unwrap());
+        for plane in 0..4 {
+            let expected: i32 = fields[18 + plane].parse().unwrap();
+            let actual = i32::from(
+                frame::av_frame_get_plane_buffer(&frame, plane as i32)
+                    .is_some_and(|buffer| buffer.is_same_buffer(frame.buffer(0).unwrap())),
+            );
+            assert_eq!(actual, expected);
+        }
+        assert_eq!(frame_plane0_hash(&frame), hash_field(fields[22]));
+    }
+}
+
+#[test]
+fn frame_audio_buffers_match_the_compiled_original() {
+    for fields in cases("frameaudio") {
+        let format: i32 = fields[0].parse().unwrap();
+        let nb_samples: i32 = fields[1].parse().unwrap();
+        let channels: i32 = fields[2].parse().unwrap();
+        let mask: u64 = fields[3].parse().unwrap();
+        let align: i32 = fields[4].parse().unwrap();
+        let ret: i32 = fields[5].parse().unwrap();
+        let mut frame = frame::Frame::audio(format, nb_samples, channel_layout(mask));
+        frame.sample_rate = 48_000;
+        assert_eq!(frame.ch_layout.nb_channels, channels);
+        assert_eq!(
+            frame::av_frame_get_buffer(&mut frame, align).is_ok(),
+            ret == 0
+        );
+        if ret != 0 {
+            continue;
+        }
+        assert_eq!(frame.linesize[0], fields[6].parse::<i32>().unwrap());
+        let planes: usize = fields[7].parse().unwrap();
+        let expected_align = if align > 0 { align as usize } else { 64 };
+        for plane in 0..planes {
+            let expected_remainder: usize = fields[8 + plane * 2].parse().unwrap();
+            let expected_size: usize = fields[9 + plane * 2].parse().unwrap();
+            let buffer = frame.buffer(plane).unwrap();
+            let data = frame.data(plane).unwrap();
+            assert_eq!(data.as_ptr() as usize % expected_align, expected_remainder);
+            assert_eq!(buffer.size(), expected_size);
+        }
+        let next = 8 + planes * 2;
+        assert_eq!(frame.buffer_count(), fields[next].parse().unwrap());
+        assert_eq!(
+            frame.extended_buffer_count(),
+            fields[next + 1].parse().unwrap()
+        );
+        assert_eq!(
+            i32::from(frame.uses_extended_data_array()),
+            1 - fields[next + 2].parse::<i32>().unwrap()
+        );
+        assert_eq!(
+            i32::from(frame.is_writable()),
+            fields[next + 3].parse().unwrap()
+        );
+        for plane in 0..planes {
+            let expected: i32 = fields[next + 4 + plane].parse().unwrap();
+            let actual = i32::from(
+                frame::av_frame_get_plane_buffer(&frame, plane as i32)
+                    .is_some_and(|buffer| buffer.is_same_buffer(frame.buffer(plane).unwrap())),
+            );
+            assert_eq!(actual, expected);
+        }
+    }
+}
+
+#[test]
+fn frame_cropping_matches_the_compiled_original() {
+    for fields in cases("framecrop") {
+        let format: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let mut frame = frame::Frame::video(format, width, height);
+        assert_eq!(
+            frame::av_frame_get_buffer(&mut frame, 0).is_ok(),
+            fields[8] == "0"
+        );
+        let base = frame.data(0).unwrap().as_ptr();
+        frame.crop_left = fields[3].parse().unwrap();
+        frame.crop_top = fields[4].parse().unwrap();
+        frame.crop_right = fields[5].parse().unwrap();
+        frame.crop_bottom = fields[6].parse().unwrap();
+        let flags: i32 = fields[7].parse().unwrap();
+        let expected_ret: i32 = fields[9].parse().unwrap();
+        let result = frame::av_frame_apply_cropping(&mut frame, flags);
+        assert_eq!(result.is_ok(), expected_ret == 0);
+        if expected_ret != 0 {
+            assert_eq!(result.err(), Some(expected_ret));
+            continue;
+        }
+        assert_eq!(frame.width, fields[10].parse::<i32>().unwrap());
+        assert_eq!(frame.height, fields[11].parse::<i32>().unwrap());
+        assert_eq!(frame.crop_left, fields[12].parse::<usize>().unwrap());
+        assert_eq!(frame.crop_top, fields[13].parse::<usize>().unwrap());
+        assert_eq!(frame.crop_right, fields[14].parse::<usize>().unwrap());
+        assert_eq!(frame.crop_bottom, fields[15].parse::<usize>().unwrap());
+        for plane in 0..4 {
+            assert_eq!(
+                frame.linesize[plane],
+                fields[16 + plane].parse::<i32>().unwrap()
+            );
+        }
+        for plane in 0..4 {
+            let expected: i64 = fields[20 + plane].parse().unwrap();
+            let actual = frame
+                .data(plane)
+                .map_or(-1, |data| (data.as_ptr() as isize - base as isize) as i64);
+            assert_eq!(actual, expected);
+        }
+        assert_eq!(frame_plane0_hash(&frame), hash_field(fields[24]));
+    }
+}
+
+#[test]
+fn frame_ref_clone_replace_and_move_match_the_compiled_original() {
+    let ref_record = &cases("frameref")[0];
+    let get_ret: i32 = ref_record[0].parse().unwrap();
+    let ref_ret: i32 = ref_record[1].parse().unwrap();
+    let data_same: i32 = ref_record[2].parse().unwrap();
+    let buffer_data_same: i32 = ref_record[3].parse().unwrap();
+    let expected_hash = hash_field(ref_record[4]);
+    let side_count: usize = ref_record[5].parse().unwrap();
+    let side_data_same: i32 = ref_record[6].parse().unwrap();
+
+    let mut src = frame::Frame::video(pixfmt::AV_PIX_FMT_YUV420P, 8, 6);
+    assert_eq!(
+        frame::av_frame_get_buffer(&mut src, 0).is_ok(),
+        get_ret == 0
+    );
+    fill_frame_plane(&mut src, 0, 6);
+    fill_frame_plane(&mut src, 1, 3);
+    fill_frame_plane(&mut src, 2, 3);
+    let side = frame::av_frame_new_side_data(&mut src, frame::AV_FRAME_DATA_A53_CC, 4).unwrap();
+    side.data_mut().unwrap().copy_from_slice(&pattern(4));
+    let side_pointer = side.data().as_ptr();
+
+    let mut reference = frame::Frame::default();
+    assert_eq!(
+        frame::av_frame_ref(&mut reference, &src).is_ok(),
+        ref_ret == 0
+    );
+    assert_eq!(
+        i32::from(reference.data(0).unwrap().as_ptr() == src.data(0).unwrap().as_ptr()),
+        data_same
+    );
+    assert_eq!(
+        i32::from(
+            reference.buffer(0).unwrap().data().as_ptr() == src.buffer(0).unwrap().data().as_ptr()
+        ),
+        buffer_data_same
+    );
+    assert_eq!(frame_plane0_hash(&reference), expected_hash);
+    assert_eq!(reference.side_data().len(), side_count);
+    assert_eq!(
+        i32::from(reference.side_data()[0].data().as_ptr() == side_pointer),
+        side_data_same
+    );
+
+    let write_record = &cases("framemakewritable")[0];
+    let write_ret: i32 = write_record[0].parse().unwrap();
+    let data_differs: i32 = write_record[1].parse().unwrap();
+    let writable: i32 = write_record[2].parse().unwrap();
+    let write_hash = hash_field(write_record[3]);
+    assert_eq!(
+        frame::av_frame_make_writable(&mut reference).is_ok(),
+        write_ret == 0
+    );
+    assert_eq!(
+        i32::from(reference.data(0).unwrap().as_ptr() != src.data(0).unwrap().as_ptr()),
+        data_differs
+    );
+    assert_eq!(i32::from(reference.is_writable()), writable);
+    assert_eq!(frame_plane0_hash(&reference), write_hash);
+
+    let clone_record = &cases("frameclone")[0];
+    let clone = frame::av_frame_clone(&src).unwrap();
+    assert_eq!(1, clone_record[0].parse::<i32>().unwrap());
+    assert_eq!(
+        i32::from(clone.data(0).unwrap().as_ptr() == src.data(0).unwrap().as_ptr()),
+        clone_record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(clone.side_data().len(), clone_record[2].parse().unwrap());
+    assert_eq!(frame_plane0_hash(&clone), hash_field(clone_record[3]));
+
+    let replace_record = &cases("framereplace")[0];
+    let mut target = frame::Frame::video(pixfmt::AV_PIX_FMT_YUV420P, 2, 2);
+    frame::av_frame_get_buffer(&mut target, 0).unwrap();
+    assert_eq!(
+        frame::av_frame_replace(&mut target, &src).is_ok(),
+        replace_record[0].parse::<i32>().unwrap() == 0
+    );
+    assert_eq!(
+        i32::from(target.data(0).unwrap().as_ptr() == src.data(0).unwrap().as_ptr()),
+        replace_record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(target.side_data().len(), replace_record[2].parse().unwrap());
+    assert_eq!(frame_plane0_hash(&target), hash_field(replace_record[3]));
+    assert_eq!(target.width, replace_record[4].parse().unwrap());
+
+    let move_record = &cases("framemove")[0];
+    let mut moved = frame::Frame::default();
+    frame::av_frame_move_ref(&mut moved, &mut src);
+    assert_eq!(
+        i32::from(moved.data(0).is_some()),
+        move_record[0].parse::<i32>().unwrap()
+    );
+    assert_eq!(moved.format, move_record[1].parse::<i32>().unwrap());
+    assert_eq!(src.format, move_record[2].parse::<i32>().unwrap());
+    assert_eq!(frame_plane0_hash(&moved), hash_field(move_record[3]));
+}
+
+#[test]
+fn frame_side_data_matches_the_compiled_original() {
+    let new_record = &cases("framesdnew")[0];
+    let mut frame = frame::Frame::default();
+    let (first_type, first_size, first_hash) = {
+        let first =
+            frame::av_frame_new_side_data(&mut frame, frame::AV_FRAME_DATA_PANSCAN, 6).unwrap();
+        first.data_mut().unwrap().copy_from_slice(&pattern(6));
+        (first.type_, first.size(), fnv1a(first.data()))
+    };
+    assert_eq!(1, new_record[0].parse::<i32>().unwrap());
+    assert_eq!(frame.side_data().len(), new_record[1].parse().unwrap());
+    assert_eq!(first_type, new_record[2].parse::<i32>().unwrap());
+    assert_eq!(first_hash, hash_field(new_record[3]));
+    assert_eq!(first_size, new_record[4].parse().unwrap());
+    assert_eq!(
+        frame::av_frame_get_side_data(&frame, frame::AV_FRAME_DATA_PANSCAN).is_some(),
+        new_record[5] == "1"
+    );
+
+    let duplicate = frame::av_frame_new_side_data(&mut frame, frame::AV_FRAME_DATA_PANSCAN, 2);
+    let duplicate_record = &cases("framesddup")[0];
+    assert_eq!(duplicate.is_ok(), duplicate_record[0] == "1");
+    assert_eq!(
+        frame.side_data().len(),
+        duplicate_record[1].parse().unwrap()
+    );
+
+    for size in [3, 2] {
+        let multi =
+            frame::av_frame_new_side_data(&mut frame, frame::AV_FRAME_DATA_SEI_UNREGISTERED, size)
+                .unwrap();
+        multi.data_mut().unwrap().copy_from_slice(&pattern(size));
+    }
+    let multi_record = &cases("framesdmulti")[0];
+    assert_eq!(frame.side_data().len(), multi_record[1].parse().unwrap());
+    assert_eq!(frame.side_data()[3].type_, multi_record[2].parse().unwrap());
+
+    let props_record = &cases("framesdprops")[0];
+    frame::av_frame_side_data_remove_by_props(
+        frame.side_data_mut(),
+        frame::AV_SIDE_DATA_PROP_SIZE_DEPENDENT as i32,
+    );
+    assert_eq!(frame.side_data().len(), props_record[0].parse().unwrap());
+    for (index, fields) in props_record[1..].iter().enumerate() {
+        assert_eq!(
+            frame.side_data()[index].type_,
+            fields.parse::<i32>().unwrap()
+        );
+    }
+
+    let clone_record = &cases("framesdclone")[0];
+    let mut owner = frame::Frame::default();
+    let source =
+        frame::av_frame_new_side_data(&mut owner, frame::AV_FRAME_DATA_PANSCAN, 4).unwrap();
+    source.data_mut().unwrap().copy_from_slice(&pattern(4));
+    let mut array = Vec::new();
+    side_data::av_frame_side_data_clone(&mut array, source, 0).unwrap();
+    assert_eq!(array.len(), clone_record[1].parse().unwrap());
+    assert_eq!(
+        i32::from(array[0].buffer().is_same_buffer(source.buffer())),
+        clone_record[2].parse().unwrap()
+    );
+    assert_eq!(
+        buffer::av_buffer_get_ref_count(source.buffer()),
+        clone_record[3].parse().unwrap()
+    );
+    assert_eq!(fnv1a(array[0].data()), hash_field(clone_record[4]));
+    assert_eq!(
+        side_data::av_frame_side_data_clone(&mut array, source, 0).err(),
+        Some(error::AVERROR_EEXIST)
+    );
+    let clone_record = &cases("framesdclone")[0];
+    assert_eq!(
+        clone_record[5].parse::<i32>().unwrap(),
+        error::AVERROR_EEXIST
+    );
+    let replace_record = &cases("framesdrepl")[0];
+    side_data::av_frame_side_data_clone(&mut array, source, frame::AV_FRAME_SIDE_DATA_FLAG_REPLACE)
+        .unwrap();
+    assert_eq!(array.len(), replace_record[1].parse().unwrap());
+    assert_eq!(fnv1a(array[0].data()), hash_field(replace_record[2]));
+    side_data::av_frame_side_data_free(&mut array);
+    assert!(array.is_empty());
+
+    let add_record = &cases("framesdadd")[0];
+    let mut add_array = Vec::new();
+    let mut buffer = Some(buffer::av_buffer_alloc(4).unwrap());
+    buffer
+        .as_mut()
+        .unwrap()
+        .data_mut()
+        .unwrap()
+        .copy_from_slice(&pattern(4));
+    let added = side_data::av_frame_side_data_add(
+        &mut add_array,
+        frame::AV_FRAME_DATA_A53_CC,
+        &mut buffer,
+        frame::AV_FRAME_SIDE_DATA_FLAG_NEW_REF,
+    )
+    .unwrap();
+    let added_refcount = buffer::av_buffer_get_ref_count(added.buffer());
+    assert_eq!(add_record[0].parse::<i32>().unwrap(), 1);
+    assert_eq!(add_array.len(), add_record[1].parse().unwrap());
+    assert_eq!(i32::from(buffer.is_some()), add_record[2].parse().unwrap());
+    assert_eq!(added_refcount, add_record[3].parse().unwrap());
+    assert_eq!(
+        buffer::av_buffer_get_ref_count(buffer.as_ref().unwrap()),
+        add_record[4].parse().unwrap()
+    );
+    side_data::av_frame_side_data_free(&mut add_array);
+
+    let move_record = &cases("framesdframemove")[0];
+    let mut moved = frame::Frame::default();
+    frame::av_frame_move_ref(&mut moved, &mut owner);
+    assert_eq!(owner.side_data().len(), move_record[0].parse().unwrap());
+    assert_eq!(moved.side_data().len(), move_record[1].parse().unwrap());
 }

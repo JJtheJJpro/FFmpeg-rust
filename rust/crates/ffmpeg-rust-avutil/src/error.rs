@@ -127,6 +127,8 @@ pub const AVERROR_ENOMEM: i32 = averror(errno::ENOMEM);
 
 /// `AVERROR(EINVAL)`: the invalid-argument code the dictionary returns.
 pub const AVERROR_EINVAL: i32 = averror(errno::EINVAL);
+/// `AVERROR(EEXIST)`: the already-exists code side-data cloning returns.
+pub const AVERROR_EEXIST: i32 = averror(errno::EEXIST);
 /// `AVERROR(ERANGE)`: the out-of-range code option values return.
 pub const AVERROR_ERANGE: i32 = averror(errno::ERANGE);
 /// `AVERROR(ENOSYS)`: the unimplemented code the pixel-format helpers return.

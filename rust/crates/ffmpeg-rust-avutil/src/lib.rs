@@ -18,6 +18,7 @@ pub mod crc;
 pub mod dict;
 pub mod error;
 pub mod eval;
+pub mod frame;
 pub mod imgutils;
 pub mod intmath;
 pub mod lls;
@@ -28,6 +29,7 @@ pub mod pixdesc;
 pub mod pixfmt;
 pub mod rational;
 pub mod samplefmt;
+pub mod side_data;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
 /// targets. The assembly itself needs a selection file, which the build

@@ -53,6 +53,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
 #include "libavutil/error.h"
+#include "libavutil/frame.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/imgutils_internal.h"
 #include "libavutil/lls.h"
@@ -63,6 +64,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/pixdesc.h"
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
+#include "libavutil/side_data.h"
 
 static uint8_t data[512];
 
@@ -4873,6 +4875,326 @@ static void buffer_records(void)
     }
 }
 
+/* libavutil/frame.c and libavutil/side_data.c: frames and side-data arrays. */
+static uint64_t frame_plane0_hash(const AVFrame *frame)
+{
+    int bytes = av_image_get_linesize(frame->format, frame->width, 0);
+    uint64_t hash = 1469598103934665603ULL;
+
+    if (!frame->data[0] || frame->linesize[0] <= 0 || frame->height <= 0 ||
+        bytes <= 0)
+        return 0;
+    for (int y = 0; y < frame->height; y++) {
+        const uint8_t *row = frame->data[0] + (size_t)y * frame->linesize[0];
+        for (int x = 0; x < bytes; x++) {
+            hash ^= row[x];
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
+static struct AVChannelLayout frame_layout(unsigned mask)
+{
+    struct AVChannelLayout layout = { 0 };
+    av_channel_layout_from_mask(&layout, mask);
+    return layout;
+}
+
+static void frame_records(void)
+{
+    static const struct { int fmt, w, h, align; } videos[] = {
+        { AV_PIX_FMT_YUV420P,   64, 48,  0 },
+        { AV_PIX_FMT_YUV420P,    1,  1,  0 },
+        { AV_PIX_FMT_RGB24,      5,  4,  0 },
+        { AV_PIX_FMT_PAL8,       4,  3,  0 },
+        { AV_PIX_FMT_YUVA420P,   4,  4,  0 },
+        { AV_PIX_FMT_YUV420P10BE, 7, 5,  0 },
+        { AV_PIX_FMT_YUV420P,   64, 48, 32 },
+        { AV_PIX_FMT_MONOWHITE, 13,  7,  0 },
+    };
+    static const struct { int fmt, samples; unsigned mask; int align; } audios[] = {
+        { AV_SAMPLE_FMT_S16,  16,  0x3,   0 },
+        { AV_SAMPLE_FMT_FLTP, 32,  0x3,   0 },
+        { AV_SAMPLE_FMT_FLTP,  8,  0x3ff, 0 },
+        { AV_SAMPLE_FMT_FLTP,  8,  0x3ff, 32 },
+    };
+
+    for (int type = -1; type <= 39; type++) {
+        const AVSideDataDescriptor *desc = av_frame_side_data_desc(type);
+        const char *name = av_frame_side_data_name(type);
+        printf("framesddesc %d %d %d ", type, desc != NULL,
+               desc ? desc->props : 0);
+        if (name)
+            print_hex((const uint8_t *)name, strlen(name));
+        else
+            printf("-");
+        printf("\n");
+    }
+
+    {
+        AVFrame *frame = av_frame_alloc();
+        printf("framedefault %d %d %d %d %" PRId64 " %" PRId64 " %" PRId64
+               " %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+               frame->format, frame->width, frame->height, frame->nb_samples,
+               frame->pts, frame->pkt_dts, frame->best_effort_timestamp,
+               frame->time_base.num, frame->time_base.den,
+               frame->sample_aspect_ratio.num, frame->sample_aspect_ratio.den,
+               frame->color_range, frame->color_primaries, frame->color_trc,
+               frame->colorspace, frame->chroma_location, frame->alpha_mode,
+               frame->flags, frame->pict_type, frame->ch_layout.order,
+               frame->ch_layout.nb_channels, frame->data[0] != NULL,
+               frame->buf[0] != NULL, frame->nb_side_data,
+               frame->extended_data == frame->data);
+        av_frame_free(&frame);
+    }
+
+    for (unsigned v = 0; v < sizeof(videos) / sizeof(*videos); v++) {
+        AVFrame *frame = av_frame_alloc();
+        frame->format = videos[v].fmt;
+        frame->width = videos[v].w;
+        frame->height = videos[v].h;
+        int ret = av_frame_get_buffer(frame, videos[v].align);
+        printf("framevideo %d %d %d %d %d", videos[v].fmt, videos[v].w,
+               videos[v].h, videos[v].align, ret);
+        for (int i = 0; i < 4; i++)
+            printf(" %d", frame->linesize[i]);
+        for (int i = 0; i < 4; i++)
+            printf(" %" PRIdPTR,
+                   ret >= 0 && frame->data[i] && frame->data[0]
+                       ? frame->data[i] - frame->data[0]
+                       : (ptrdiff_t)-1);
+        int buffers = 0;
+        for (int i = 0; i < 8; i++)
+            buffers += frame->buf[i] != NULL;
+        printf(" %d %d %d %d %d",
+               ret >= 0 && frame->buf[0] ? (int)frame->buf[0]->size : 0,
+               buffers, frame->extended_data == frame->data,
+               av_frame_is_writable(frame), frame->nb_side_data);
+        for (int i = 0; i < 4; i++)
+            printf(" %d",
+                   av_frame_get_plane_buffer(frame, i) == frame->buf[0]);
+        printf(" %016" PRIx64 "\n", frame_plane0_hash(frame));
+        av_frame_free(&frame);
+    }
+
+    for (unsigned a = 0; a < sizeof(audios) / sizeof(*audios); a++) {
+        AVFrame *frame = av_frame_alloc();
+        frame->format = audios[a].fmt;
+        frame->nb_samples = audios[a].samples;
+        frame->sample_rate = 48000;
+        frame->ch_layout = frame_layout(audios[a].mask);
+        int ret = av_frame_get_buffer(frame, audios[a].align);
+        int planar = av_sample_fmt_is_planar(frame->format);
+        int planes = planar ? frame->ch_layout.nb_channels : 1;
+        printf("frameaudio %d %d %d %d %d %d %d", audios[a].fmt,
+               audios[a].samples, frame->ch_layout.nb_channels, audios[a].mask,
+               audios[a].align, ret, frame->linesize[0]);
+        printf(" %d", planes);
+        for (int i = 0; i < planes; i++) {
+            AVBufferRef *buffer = i < 8 ? frame->buf[i]
+                                        : frame->extended_buf[i - 8];
+            uint8_t *plane = i < 8 ? frame->data[i] : frame->extended_data[i];
+            int align = audios[a].align > 0 ? audios[a].align : 64;
+            printf(" %d %d",
+                   ret >= 0 && plane
+                       ? (int)((uintptr_t)plane % (uintptr_t)align)
+                       : -1,
+                   ret >= 0 && buffer ? (int)buffer->size : 0);
+        }
+        int buffers = 0;
+        for (int i = 0; i < 8; i++)
+            buffers += frame->buf[i] != NULL;
+        printf(" %d %d %d %d", buffers, frame->nb_extended_buf,
+               frame->extended_data == frame->data,
+               av_frame_is_writable(frame));
+        for (int i = 0; i < planes; i++) {
+            AVBufferRef *buffer = i < 8 ? frame->buf[i]
+                                        : frame->extended_buf[i - 8];
+            printf(" %d", av_frame_get_plane_buffer(frame, i) == buffer);
+        }
+        printf("\n");
+        av_frame_free(&frame);
+    }
+
+    {
+        static const struct {
+            int fmt, w, h, left, top, right, bottom, flags;
+        } crops[] = {
+            { AV_PIX_FMT_YUV420P, 16, 16, 2, 2, 4, 4, 0 },
+            { AV_PIX_FMT_YUV420P, 16, 16, 2, 2, 4, 4,
+              AV_FRAME_CROP_UNALIGNED },
+            { AV_PIX_FMT_RGB24, 5, 4, 1, 1, 1, 1,
+              AV_FRAME_CROP_UNALIGNED },
+            { AV_PIX_FMT_PAL8, 8, 8, 1, 1, 2, 2,
+              AV_FRAME_CROP_UNALIGNED },
+            { AV_PIX_FMT_MONOWHITE, 13, 7, 1, 2, 3, 1, 0 },
+            { AV_PIX_FMT_RGB24, 4, 4, 0, 0, 4, 0, 0 },
+        };
+        for (unsigned c = 0; c < sizeof(crops) / sizeof(*crops); c++) {
+            AVFrame *frame = av_frame_alloc();
+            frame->format = crops[c].fmt;
+            frame->width = crops[c].w;
+            frame->height = crops[c].h;
+            int get_ret = av_frame_get_buffer(frame, 0);
+            uint8_t *base = frame->data[0];
+            frame->crop_left = crops[c].left;
+            frame->crop_top = crops[c].top;
+            frame->crop_right = crops[c].right;
+            frame->crop_bottom = crops[c].bottom;
+            int ret = av_frame_apply_cropping(frame, crops[c].flags);
+            printf("framecrop %d %d %d %d %d %d %d %d %d %d %d %d %d",
+                   crops[c].fmt, crops[c].w, crops[c].h, crops[c].left,
+                   crops[c].top, crops[c].right, crops[c].bottom,
+                   crops[c].flags, get_ret, ret, frame->width, frame->height,
+                   frame->crop_left);
+            printf(" %d %d %d", frame->crop_top, frame->crop_right,
+                   frame->crop_bottom);
+            for (int i = 0; i < 4; i++)
+                printf(" %d", frame->linesize[i]);
+            for (int i = 0; i < 4; i++)
+                printf(" %" PRIdPTR,
+                       ret >= 0 && frame->data[i] && base
+                           ? frame->data[i] - base
+                           : (ptrdiff_t)-1);
+            printf(" %016" PRIx64 "\n",
+                   ret >= 0 ? frame_plane0_hash(frame) : 0);
+            av_frame_free(&frame);
+        }
+    }
+
+    {
+        AVFrame *src = av_frame_alloc();
+        src->format = AV_PIX_FMT_YUV420P;
+        src->width = 8;
+        src->height = 6;
+        int get_ret = av_frame_get_buffer(src, 0);
+        for (int i = 0; i < 3; i++)
+            img_fill_pattern(src->data[i],
+                             (size_t)src->linesize[i] *
+                                 (i == 1 || i == 2 ? 3 : 6));
+        AVFrameSideData *sd = av_frame_new_side_data(
+            src, AV_FRAME_DATA_A53_CC, 4);
+        img_fill_pattern(sd->data, 4);
+        AVFrame *ref = av_frame_alloc();
+        int ref_ret = av_frame_ref(ref, src);
+        printf("frameref %d %d %d %d %016" PRIx64 " %d %d\n", get_ret,
+               ref_ret, ref->data[0] == src->data[0],
+               ref->buf[0]->data == src->buf[0]->data,
+               frame_plane0_hash(ref), ref->nb_side_data,
+               ref->nb_side_data && ref->side_data[0]->data == sd->data);
+        int write_ret = av_frame_make_writable(ref);
+        printf("framemakewritable %d %d %d %016" PRIx64 "\n", write_ret,
+               ref->data[0] != src->data[0], av_frame_is_writable(ref),
+               frame_plane0_hash(ref));
+
+        AVFrame *clone = av_frame_clone(src);
+        printf("frameclone %d %d %d %016" PRIx64 " %d\n", clone != NULL,
+               clone && clone->data[0] == src->data[0],
+               clone ? clone->nb_side_data : -1,
+               clone ? frame_plane0_hash(clone) : 0, get_ret);
+
+        AVFrame *target = av_frame_alloc();
+        target->format = AV_PIX_FMT_YUV420P;
+        target->width = 2;
+        target->height = 2;
+        av_frame_get_buffer(target, 0);
+        int replace_ret = av_frame_replace(target, src);
+        printf("framereplace %d %d %d %016" PRIx64 " %d\n", replace_ret,
+               target->data[0] == src->data[0], target->nb_side_data,
+               frame_plane0_hash(target), target->width);
+
+        AVFrame *moved = av_frame_alloc();
+        av_frame_move_ref(moved, src);
+        printf("framemove %d %d %d %016" PRIx64 "\n", moved->data[0] != NULL,
+               moved->format, src->format, frame_plane0_hash(moved));
+        av_frame_free(&moved);
+        av_frame_free(&target);
+        av_frame_free(&clone);
+        av_frame_free(&ref);
+        av_frame_free(&src);
+    }
+
+    {
+        AVFrame *frame = av_frame_alloc();
+        AVFrameSideData *first = av_frame_new_side_data(
+            frame, AV_FRAME_DATA_PANSCAN, 6);
+        img_fill_pattern(first->data, 6);
+        printf("framesdnew %d %d %d %016" PRIx64 "", first != NULL,
+               frame->nb_side_data, first ? first->type : -1,
+               first ? fnv1a(first->data, first->size) : 0);
+        printf(" %d %d\n", first ? first->size : 0,
+               av_frame_side_data_get(frame->side_data,
+                                      frame->nb_side_data,
+                                      AV_FRAME_DATA_PANSCAN) != NULL);
+
+        AVFrameSideData *duplicate = av_frame_new_side_data(
+            frame, AV_FRAME_DATA_PANSCAN, 2);
+        printf("framesddup %d %d\n", duplicate != NULL, frame->nb_side_data);
+        AVFrameSideData *multi = av_frame_new_side_data(
+            frame, AV_FRAME_DATA_SEI_UNREGISTERED, 3);
+        img_fill_pattern(multi->data, 3);
+        multi = av_frame_new_side_data(
+            frame, AV_FRAME_DATA_SEI_UNREGISTERED, 2);
+        img_fill_pattern(multi->data, 2);
+        printf("framesdmulti %d %d %d\n", multi != NULL,
+               frame->nb_side_data, multi ? multi->type : -1);
+
+        av_frame_side_data_remove_by_props(&frame->side_data,
+                                           &frame->nb_side_data,
+                                           AV_SIDE_DATA_PROP_SIZE_DEPENDENT);
+        printf("framesdprops %d", frame->nb_side_data);
+        for (int i = 0; i < frame->nb_side_data; i++)
+            printf(" %d", frame->side_data[i]->type);
+        printf("\n");
+        av_frame_free(&frame);
+    }
+
+    {
+        AVFrameSideData **array = NULL;
+        int count = 0;
+        AVFrame *owner = av_frame_alloc();
+        AVFrameSideData *source = av_frame_new_side_data(
+            owner, AV_FRAME_DATA_PANSCAN, 4);
+        img_fill_pattern(source->data, 4);
+        int clone_ret = av_frame_side_data_clone(
+            &array, &count, source, 0);
+        printf("framesdclone %d %d %d %d %016" PRIx64 "", clone_ret, count,
+               array && array[0]->buf->data == source->buf->data,
+               av_buffer_get_ref_count(source->buf),
+               array ? fnv1a(array[0]->data, array[0]->size) : 0);
+        int duplicate_ret = av_frame_side_data_clone(
+            &array, &count, source, 0);
+        printf(" %d %d\n", duplicate_ret, count);
+        int replace_ret = av_frame_side_data_clone(
+            &array, &count, source, AV_FRAME_SIDE_DATA_FLAG_REPLACE);
+        printf("framesdrepl %d %d %016" PRIx64 "\n", replace_ret, count,
+               array ? fnv1a(array[0]->data, array[0]->size) : 0);
+        av_frame_side_data_free(&array, &count);
+        printf("framesdfree %d\n", count);
+
+        AVBufferRef *buffer = av_buffer_alloc(4);
+        img_fill_pattern(buffer->data, 4);
+        int add_count = 0;
+        AVFrameSideData **add_array = NULL;
+        AVFrameSideData *added = av_frame_side_data_add(
+            &add_array, &add_count, AV_FRAME_DATA_A53_CC, &buffer,
+            AV_FRAME_SIDE_DATA_FLAG_NEW_REF);
+        printf("framesdadd %d %d %d %d %d\n", added != NULL, add_count,
+               buffer != NULL, added ? av_buffer_get_ref_count(added->buf) : 0,
+               buffer ? av_buffer_get_ref_count(buffer) : 0);
+        av_buffer_unref(&buffer);
+        av_frame_side_data_free(&add_array, &add_count);
+
+        AVFrame *moved = av_frame_alloc();
+        av_frame_move_ref(moved, owner);
+        printf("framesdframemove %d %d\n", owner->nb_side_data,
+               moved->nb_side_data);
+        av_frame_free(&moved);
+        av_frame_free(&owner);
+    }
+}
+
 /* libavutil/imgutils.c: image sizing, allocation, copying and filling. */
 static void imgutils_records(void)
 {
@@ -5302,6 +5624,7 @@ int main(void)
     pixfmt_loss_records();
     pixfmt_string_records();
     buffer_records();
+    frame_records();
     imgutils_records();
 
     return 0;
