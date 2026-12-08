@@ -43,6 +43,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
 #include "libavutil/bprint.h"
+#include "libavutil/buffer.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
@@ -4667,6 +4668,211 @@ static void pixfmt_string_records(void)
     }
 }
 
+/* libavutil/buffer.c: reference-counted buffers and pools. */
+typedef struct BufferTestStats {
+    int allocs;
+    int frees;
+    int pool_frees;
+} BufferTestStats;
+
+static AVBufferRef *buffer_test_alloc(void *opaque, size_t size)
+{
+    BufferTestStats *stats = opaque;
+    stats->allocs++;
+    return av_buffer_create(av_malloc(size), size, av_buffer_default_free,
+                            stats, 0);
+}
+
+static void buffer_test_free(void *opaque, uint8_t *data)
+{
+    BufferTestStats *stats = opaque;
+    stats->frees++;
+    av_free(data);
+}
+
+static void buffer_test_pool_free(void *opaque)
+{
+    BufferTestStats *stats = opaque;
+    stats->pool_frees++;
+}
+
+static void buffer_fill_pattern(uint8_t *data, size_t size)
+{
+    for (size_t i = 0; i < size; i++)
+        data[i] = (uint8_t)(i * 7 + 3);
+}
+
+static void buffer_records(void)
+{
+    static const int alloc_sizes[] = { 1, 7, 64, 4096 };
+    static const char *const realloc_cases[] = {
+        "null", "grow", "shrink", "same", "shared", "create",
+    };
+
+    for (unsigned i = 0; i < sizeof(alloc_sizes) / sizeof(*alloc_sizes); i++) {
+        AVBufferRef *ref = av_buffer_alloc((size_t)alloc_sizes[i]);
+        printf("bufalloc %d %d %d\n", alloc_sizes[i],
+               av_buffer_get_ref_count(ref), av_buffer_is_writable(ref));
+        av_buffer_unref(&ref);
+
+        ref = av_buffer_allocz((size_t)alloc_sizes[i]);
+        int zeroed = 1;
+        for (int j = 0; j < alloc_sizes[i]; j++)
+            zeroed &= ref->data[j] == 0;
+        printf("bufallocz %d %d %d %d\n", alloc_sizes[i],
+               av_buffer_get_ref_count(ref), av_buffer_is_writable(ref),
+               zeroed);
+        av_buffer_unref(&ref);
+    }
+
+    {
+        BufferTestStats stats = { 0 };
+        uint8_t *data = av_malloc(16);
+        buffer_fill_pattern(data, 16);
+        AVBufferRef *ref = av_buffer_create(data, 16, buffer_test_free, &stats, 0);
+        printf("bufcreate %d %d %d %d\n", (int)ref->size,
+               av_buffer_get_ref_count(ref), av_buffer_is_writable(ref),
+               av_buffer_get_opaque(ref) == &stats);
+        av_buffer_unref(&ref);
+        printf("bufcreatefree %d\n", stats.frees);
+
+        stats.frees = 0;
+        data = av_malloc(8);
+        buffer_fill_pattern(data, 8);
+        ref = av_buffer_create(data, 8, buffer_test_free, &stats,
+                               AV_BUFFER_FLAG_READONLY);
+        int writable = av_buffer_is_writable(ref);
+        int ret = av_buffer_make_writable(&ref);
+        printf("bufreadonly %d %d %d %d %016" PRIx64 "\n", writable, ret,
+               av_buffer_is_writable(ref), av_buffer_get_ref_count(ref),
+               fnv1a(ref->data, ref->size));
+        av_buffer_unref(&ref);
+    }
+
+    {
+        AVBufferRef *first = av_buffer_alloc(8);
+        AVBufferRef *second = av_buffer_ref(first);
+        printf("bufref %d %d %d %d\n", av_buffer_get_ref_count(first),
+               av_buffer_get_ref_count(second), av_buffer_is_writable(first),
+               av_buffer_is_writable(second));
+        av_buffer_unref(&second);
+        printf("bufrefdrop %d %d\n", av_buffer_get_ref_count(first),
+               av_buffer_is_writable(first));
+        av_buffer_unref(&first);
+    }
+
+    {
+        AVBufferRef *first = av_buffer_alloc(8);
+        buffer_fill_pattern(first->data, 8);
+        AVBufferRef *second = av_buffer_ref(first);
+        int ret = av_buffer_make_writable(&second);
+        printf("bufmakewritable %d %d %d %d %016" PRIx64 " %016" PRIx64 "\n",
+               ret, av_buffer_get_ref_count(first),
+               av_buffer_get_ref_count(second),
+               first->buffer != second->buffer, fnv1a(first->data, 8),
+               fnv1a(second->data, 8));
+        av_buffer_unref(&first);
+        av_buffer_unref(&second);
+    }
+
+    {
+        AVBufferRef *ref = NULL;
+        int ret = av_buffer_realloc(&ref, 10);
+        buffer_fill_pattern(ref->data, 10);
+        printf("bufrealloc %s %d %d %016" PRIx64 "\n", realloc_cases[0], ret,
+               (int)ref->size, fnv1a(ref->data, 10));
+        ret = av_buffer_realloc(&ref, 20);
+        printf("bufrealloc %s %d %d %016" PRIx64 "\n", realloc_cases[1], ret,
+               (int)ref->size, fnv1a(ref->data, 10));
+        ret = av_buffer_realloc(&ref, 4);
+        printf("bufrealloc %s %d %d %016" PRIx64 "\n", realloc_cases[2], ret,
+               (int)ref->size, fnv1a(ref->data, 4));
+        ret = av_buffer_realloc(&ref, 4);
+        printf("bufrealloc %s %d %d %016" PRIx64 "\n", realloc_cases[3], ret,
+               (int)ref->size, fnv1a(ref->data, 4));
+        av_buffer_unref(&ref);
+    }
+
+    {
+        AVBufferRef *first = NULL;
+        av_buffer_realloc(&first, 10);
+        buffer_fill_pattern(first->data, 10);
+        AVBufferRef *second = av_buffer_ref(first);
+        int ret = av_buffer_realloc(&first, 20);
+        printf("bufrealloc %s %d %d %016" PRIx64 " %016" PRIx64 "\n",
+               realloc_cases[4], ret, (int)first->size,
+               fnv1a(first->data, 10), fnv1a(second->data, 10));
+        av_buffer_unref(&first);
+        av_buffer_unref(&second);
+    }
+
+    {
+        uint8_t *data = av_malloc(6);
+        buffer_fill_pattern(data, 6);
+        AVBufferRef *ref = av_buffer_create(data, 6, av_buffer_default_free, NULL, 0);
+        int ret = av_buffer_realloc(&ref, 10);
+        printf("bufrealloc %s %d %d %016" PRIx64 "\n", realloc_cases[5], ret,
+               (int)ref->size, fnv1a(ref->data, 6));
+        av_buffer_unref(&ref);
+    }
+
+    {
+        AVBufferRef *first = av_buffer_alloc(4);
+        AVBufferRef *second = av_buffer_alloc(8);
+        buffer_fill_pattern(first->data, 4);
+        buffer_fill_pattern(second->data, 8);
+        int ret = av_buffer_replace(&first, second);
+        printf("bufreplace cross %d %d %d %d %016" PRIx64 "\n", ret,
+               first->buffer == second->buffer, av_buffer_get_ref_count(first),
+               av_buffer_get_ref_count(second), fnv1a(first->data, 8));
+        ret = av_buffer_replace(&first, second);
+        printf("bufreplace same %d %d %d %d\n", ret,
+               first->buffer == second->buffer, av_buffer_get_ref_count(first),
+               av_buffer_get_ref_count(second));
+        ret = av_buffer_replace(&first, NULL);
+        printf("bufreplace null %d %d\n", ret, first == NULL);
+        av_buffer_unref(&second);
+    }
+
+    {
+        BufferTestStats stats = { 0 };
+        AVBufferPool *pool = av_buffer_pool_init2(64, &stats,
+                                                  buffer_test_alloc,
+                                                  buffer_test_pool_free);
+        AVBufferRef *first = av_buffer_pool_get(pool);
+        AVBufferRef *second = av_buffer_pool_get(pool);
+        printf("bufpool %d %d %d %d\n", stats.allocs,
+               av_buffer_get_ref_count(first), av_buffer_is_writable(first),
+               av_buffer_pool_buffer_get_opaque(first) == &stats);
+        buffer_fill_pattern(first->data, 64);
+        uint8_t *first_data = first->data;
+        av_buffer_unref(&first);
+        AVBufferRef *third = av_buffer_pool_get(pool);
+        printf("bufpoolreuse %d %d %d %016" PRIx64 "\n", stats.allocs,
+               third->data == first_data, av_buffer_get_ref_count(third),
+               fnv1a(third->data, 64));
+        av_buffer_pool_uninit(&pool);
+        printf("bufpooluninit %d %d\n", stats.pool_frees, pool == NULL);
+        av_buffer_unref(&second);
+        printf("bufpoolfreed %d\n", stats.pool_frees);
+        av_buffer_unref(&third);
+        printf("bufpoolfreed %d\n", stats.pool_frees);
+    }
+
+    {
+        AVBufferPool *pool = av_buffer_pool_init(16, NULL);
+        AVBufferRef *first = av_buffer_pool_get(pool);
+        uint8_t *data = first->data;
+        av_buffer_unref(&first);
+        AVBufferRef *second = av_buffer_pool_get(pool);
+        printf("bufpooldefault %d %d %d\n", second != NULL,
+               second->data == data,
+               av_buffer_pool_buffer_get_opaque(second) == NULL);
+        av_buffer_unref(&second);
+        av_buffer_pool_uninit(&pool);
+    }
+}
+
 /* libavutil/imgutils.c: image sizing, allocation, copying and filling. */
 static void imgutils_records(void)
 {
@@ -5095,6 +5301,7 @@ int main(void)
     image_and_color_records();
     pixfmt_loss_records();
     pixfmt_string_records();
+    buffer_records();
     imgutils_records();
 
     return 0;

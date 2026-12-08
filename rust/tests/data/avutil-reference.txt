@@ -9286,6 +9286,35 @@ pixstr 0 16 1 79757634323070202020202020202000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pixstr 0 29 1 7975763432307020202020202020202020203320202020202020202000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pixstr 0 30 1 797576343230702020202020202020202020332020202020202020203100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pixstr 0 31 1 79757634323070202020202020202020202033202020202020202020313200aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bufalloc 1 1 1
+bufallocz 1 1 1 1
+bufalloc 7 1 1
+bufallocz 7 1 1 1
+bufalloc 64 1 1
+bufallocz 64 1 1 1
+bufalloc 4096 1 1
+bufallocz 4096 1 1 1
+bufcreate 16 1 1 1
+bufcreatefree 1
+bufreadonly 0 0 1 1 423f67d02021687b
+bufref 2 2 0 0
+bufrefdrop 1 1
+bufmakewritable 0 1 1 1 423f67d02021687b 423f67d02021687b
+bufrealloc null 0 10 2d1eaf15954a08e6
+bufrealloc grow 0 20 2d1eaf15954a08e6
+bufrealloc shrink 0 4 a7cffe87b4e575ff
+bufrealloc same 0 4 a7cffe87b4e575ff
+bufrealloc shared 0 20 2d1eaf15954a08e6 2d1eaf15954a08e6
+bufrealloc create 0 10 1aa8a8ee5c0554b2
+bufreplace cross 0 1 2 2 423f67d02021687b
+bufreplace same 0 1 2 2
+bufreplace null 0 1
+bufpool 2 1 1 1
+bufpoolreuse 2 1 1 aa5600b4b4fddec3
+bufpooluninit 0 1
+bufpoolfreed 0
+bufpoolfreed 1
+bufpooldefault 1 1 1
 imgsteps 0 1 1 1 0 0 1 2 0
 imgsteps 1 4 0 0 0 1 0 0 0
 imgsteps 2 3 0 0 0 0 0 0 0

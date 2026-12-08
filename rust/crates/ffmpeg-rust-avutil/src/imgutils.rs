@@ -160,11 +160,11 @@ pub fn av_image_fill_plane_sizes(
         return Err(AVERROR_EINVAL);
     }
 
+    let rows = usize::try_from(height).map_err(|_| AVERROR_EINVAL)?;
     let mut sizes = [0usize; 4];
-    let height = usize::try_from(height).map_err(|_| AVERROR_EINVAL)?;
     sizes[0] = usize::try_from(linesizes[0])
         .map_err(|_| AVERROR_EINVAL)?
-        .checked_mul(height)
+        .checked_mul(rows)
         .ok_or(AVERROR_EINVAL)?;
 
     if desc.flags & AV_PIX_FMT_FLAG_PAL != 0 {
@@ -188,7 +188,7 @@ pub fn av_image_fill_plane_sizes(
         } else {
             0
         };
-        let plane_height = ceil_rshift(i64::from(height as i32), shift)
+        let plane_height = ceil_rshift(i64::from(height), shift)
             .and_then(|height| usize::try_from(height).ok())
             .ok_or(AVERROR_EINVAL)?;
         sizes[plane] = usize::try_from(linesizes[plane])
@@ -309,10 +309,9 @@ fn fill_systematic_pal_bytes(dst: &mut [u8], pix_fmt: i32) -> Result<(), i32> {
     if dst.len() < 256 * 4 {
         return Err(AVERROR_EINVAL);
     }
-    let mut pal = [0u32; 256];
-    avpriv_set_systematic_pal2(&mut pal, pix_fmt)?;
     let (chunks, _) = dst[..256 * 4].as_chunks_mut::<4>();
-    for (chunk, value) in chunks.iter_mut().zip(pal) {
+    for (index, chunk) in chunks.iter_mut().enumerate() {
+        let value = systematic_pal_value(pix_fmt, index).ok_or(AVERROR_EINVAL)?;
         chunk.copy_from_slice(&value.to_ne_bytes());
     }
     Ok(())
@@ -329,9 +328,6 @@ pub struct ImageBuffer {
     sizes: [usize; 4],
     linesizes: [i32; 4],
     size: i32,
-    pix_fmt: i32,
-    width: i32,
-    height: i32,
 }
 
 impl ImageBuffer {
@@ -363,24 +359,6 @@ impl ImageBuffer {
     #[must_use]
     pub fn size(&self) -> i32 {
         self.size
-    }
-
-    /// The pixel format the buffer was allocated for.
-    #[must_use]
-    pub fn pix_fmt(&self) -> i32 {
-        self.pix_fmt
-    }
-
-    /// The width the buffer was allocated for.
-    #[must_use]
-    pub fn width(&self) -> i32 {
-        self.width
-    }
-
-    /// The height the buffer was allocated for.
-    #[must_use]
-    pub fn height(&self) -> i32 {
-        self.height
     }
 
     /// One slice per populated plane.
@@ -477,9 +455,6 @@ pub fn av_image_alloc(
         sizes,
         linesizes,
         size,
-        pix_fmt,
-        width,
-        height,
     })
 }
 
@@ -571,13 +546,12 @@ fn image_copy_plane(
         return Err(AVERROR_EINVAL);
     }
     let width = usize::try_from(bytewidth).map_err(|_| AVERROR_EINVAL)?;
-    for row in 0..usize::try_from(height).map_err(|_| AVERROR_EINVAL)? {
-        let dst_offset = row
-            .checked_mul(usize::try_from(dst_linesize).map_err(|_| AVERROR_EINVAL)?)
-            .ok_or(AVERROR_EINVAL)?;
-        let src_offset = row
-            .checked_mul(usize::try_from(src_linesize).map_err(|_| AVERROR_EINVAL)?)
-            .ok_or(AVERROR_EINVAL)?;
+    let dst_linesize = usize::try_from(dst_linesize).map_err(|_| AVERROR_EINVAL)?;
+    let src_linesize = usize::try_from(src_linesize).map_err(|_| AVERROR_EINVAL)?;
+    let height = usize::try_from(height).map_err(|_| AVERROR_EINVAL)?;
+    for row in 0..height {
+        let dst_offset = row.checked_mul(dst_linesize).ok_or(AVERROR_EINVAL)?;
+        let src_offset = row.checked_mul(src_linesize).ok_or(AVERROR_EINVAL)?;
         let dst_end = dst_offset.checked_add(width).ok_or(AVERROR_EINVAL)?;
         let src_end = src_offset.checked_add(width).ok_or(AVERROR_EINVAL)?;
         dst.get_mut(dst_offset..dst_end)
@@ -898,9 +872,8 @@ fn memset_bytes(dst: &mut [u8], clear: &[u8]) {
         return;
     }
     let period = clear.len().min(dst.len());
-    dst[..period].copy_from_slice(&clear[..period]);
-    for index in period..dst.len() {
-        dst[index] = dst[index - period];
+    for chunk in dst.chunks_mut(period) {
+        chunk.copy_from_slice(&clear[..chunk.len()]);
     }
 }
 

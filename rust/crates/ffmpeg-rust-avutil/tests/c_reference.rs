@@ -12,9 +12,11 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, channel_layout, common, crc, dict, eval, imgutils, intmath,
-    mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
+    adler32, avstring, base64, bprint, buffer, channel_layout, common, crc, dict, eval, imgutils,
+    intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
 };
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const REFERENCE: &str = include_str!("../../../tests/data/avutil-reference.txt");
 
@@ -5938,5 +5940,392 @@ fn imgutils_copy_and_fill_match_the_compiled_original() {
         actual.unwrap();
         let bytes: Vec<u8> = pal.iter().flat_map(|value| value.to_ne_bytes()).collect();
         assert_eq!(fnv1a(&bytes), hash_field(fields[2]), "palette {fmt}");
+    }
+}
+
+fn buffer_pattern(size: usize) -> Vec<u8> {
+    (0..size).map(|index| (index * 7 + 3) as u8).collect()
+}
+
+#[test]
+fn buffer_alloc_create_and_ref_match_the_compiled_original() {
+    for fields in cases("bufalloc") {
+        let size: usize = fields[0].parse().unwrap();
+        let expected_count: usize = fields[1].parse().unwrap();
+        let expected_writable: i32 = fields[2].parse().unwrap();
+        let buffer = buffer::av_buffer_alloc(size).unwrap();
+        assert_eq!(buffer.size(), size);
+        assert_eq!(buffer::av_buffer_get_ref_count(&buffer), expected_count);
+        assert_eq!(i32::from(buffer.is_writable()), expected_writable);
+    }
+
+    for fields in cases("bufallocz") {
+        let size: usize = fields[0].parse().unwrap();
+        let expected_count: usize = fields[1].parse().unwrap();
+        let expected_writable: i32 = fields[2].parse().unwrap();
+        let expected_zeroed: i32 = fields[3].parse().unwrap();
+        let buffer = buffer::av_buffer_allocz(size).unwrap();
+        assert_eq!(buffer.size(), size);
+        assert_eq!(buffer::av_buffer_get_ref_count(&buffer), expected_count);
+        assert_eq!(i32::from(buffer.is_writable()), expected_writable);
+        assert_eq!(
+            i32::from(buffer.data().iter().all(|&byte| byte == 0)),
+            expected_zeroed
+        );
+    }
+
+    for fields in cases("bufcreate") {
+        let size: usize = fields[0].parse().unwrap();
+        let expected_count: usize = fields[1].parse().unwrap();
+        let expected_writable: i32 = fields[2].parse().unwrap();
+        let expected_opaque: i32 = fields[3].parse().unwrap();
+        let marker: buffer::BufferOpaque = Arc::new(());
+        let buffer = buffer::av_buffer_create(buffer_pattern(size), 0, Some(marker), None);
+        assert_eq!(buffer.size(), size);
+        assert_eq!(buffer::av_buffer_get_ref_count(&buffer), expected_count);
+        assert_eq!(i32::from(buffer.is_writable()), expected_writable);
+        assert_eq!(
+            i32::from(buffer::av_buffer_get_opaque(&buffer).is_some()),
+            expected_opaque
+        );
+    }
+
+    for fields in cases("bufcreatefree") {
+        let expected_frees: usize = fields[0].parse().unwrap();
+        let releases = Arc::new(AtomicUsize::new(0));
+        let release_count = Arc::clone(&releases);
+        let buffer = buffer::av_buffer_create(
+            buffer_pattern(16),
+            0,
+            None,
+            Some(Box::new(move || {
+                release_count.fetch_add(1, Ordering::SeqCst);
+            })),
+        );
+        assert_eq!(releases.load(Ordering::SeqCst), 0);
+        drop(buffer);
+        assert_eq!(releases.load(Ordering::SeqCst), expected_frees);
+    }
+
+    for fields in cases("bufreadonly") {
+        let expected_before: i32 = fields[0].parse().unwrap();
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_after: i32 = fields[2].parse().unwrap();
+        let expected_count: usize = fields[3].parse().unwrap();
+        let expected_hash = hash_field(fields[4]);
+        let mut buffer = buffer::av_buffer_create(
+            buffer_pattern(8),
+            buffer::AV_BUFFER_FLAG_READONLY,
+            None,
+            None,
+        );
+        assert_eq!(i32::from(buffer.is_writable()), expected_before);
+        let ret = buffer::av_buffer_make_writable(&mut buffer);
+        assert_eq!(i32::from(ret.is_ok()), i32::from(expected_ret == 0));
+        assert_eq!(i32::from(buffer.is_writable()), expected_after);
+        assert_eq!(buffer::av_buffer_get_ref_count(&buffer), expected_count);
+        assert_eq!(fnv1a(buffer.data()), expected_hash);
+    }
+
+    for fields in cases("bufref") {
+        let expected_first: usize = fields[0].parse().unwrap();
+        let expected_second: usize = fields[1].parse().unwrap();
+        let expected_first_writable: i32 = fields[2].parse().unwrap();
+        let expected_second_writable: i32 = fields[3].parse().unwrap();
+        let first = buffer::av_buffer_alloc(8).unwrap();
+        let second = buffer::av_buffer_ref(&first);
+        assert_eq!(buffer::av_buffer_get_ref_count(&first), expected_first);
+        assert_eq!(buffer::av_buffer_get_ref_count(&second), expected_second);
+        assert_eq!(i32::from(first.is_writable()), expected_first_writable);
+        assert_eq!(i32::from(second.is_writable()), expected_second_writable);
+    }
+
+    for fields in cases("bufrefdrop") {
+        let expected_count: usize = fields[0].parse().unwrap();
+        let expected_writable: i32 = fields[1].parse().unwrap();
+        let first = buffer::av_buffer_alloc(8).unwrap();
+        drop(buffer::av_buffer_ref(&first));
+        assert_eq!(buffer::av_buffer_get_ref_count(&first), expected_count);
+        assert_eq!(i32::from(first.is_writable()), expected_writable);
+    }
+
+    for fields in cases("bufmakewritable") {
+        let expected_ret: i32 = fields[0].parse().unwrap();
+        let expected_first: usize = fields[1].parse().unwrap();
+        let expected_second: usize = fields[2].parse().unwrap();
+        let expected_different: i32 = fields[3].parse().unwrap();
+        let expected_first_hash = hash_field(fields[4]);
+        let expected_second_hash = hash_field(fields[5]);
+        let first = buffer::av_buffer_create(buffer_pattern(8), 0, None, None);
+        let mut second = buffer::av_buffer_ref(&first);
+        let ret = buffer::av_buffer_make_writable(&mut second);
+        assert_eq!(i32::from(ret.is_ok()), i32::from(expected_ret == 0));
+        assert_eq!(buffer::av_buffer_get_ref_count(&first), expected_first);
+        assert_eq!(buffer::av_buffer_get_ref_count(&second), expected_second);
+        assert_eq!(
+            i32::from(!first.is_same_buffer(&second)),
+            expected_different
+        );
+        assert_eq!(fnv1a(first.data()), expected_first_hash);
+        assert_eq!(fnv1a(second.data()), expected_second_hash);
+    }
+}
+
+#[test]
+fn buffer_realloc_and_replace_match_the_compiled_original() {
+    for fields in cases("bufrealloc") {
+        let case = fields[0];
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_size: usize = fields[2].parse().unwrap();
+        let expected_hash = hash_field(fields[3]);
+        assert_eq!(expected_ret, 0);
+        match case {
+            "null" => {
+                let mut option = None;
+                buffer::av_buffer_realloc(&mut option, 10).unwrap();
+                let buffer = option.as_mut().unwrap();
+                buffer
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(10));
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(buffer.data()), expected_hash);
+            }
+            "grow" => {
+                let mut option = None;
+                buffer::av_buffer_realloc(&mut option, 10).unwrap();
+                option
+                    .as_mut()
+                    .unwrap()
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(10));
+                buffer::av_buffer_realloc(&mut option, 20).unwrap();
+                let buffer = option.as_ref().unwrap();
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(&buffer.data()[..10]), expected_hash);
+            }
+            "shrink" => {
+                let mut option = None;
+                buffer::av_buffer_realloc(&mut option, 10).unwrap();
+                option
+                    .as_mut()
+                    .unwrap()
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(10));
+                buffer::av_buffer_realloc(&mut option, 4).unwrap();
+                let buffer = option.as_ref().unwrap();
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(buffer.data()), expected_hash);
+            }
+            "same" => {
+                let mut option = None;
+                buffer::av_buffer_realloc(&mut option, 4).unwrap();
+                option
+                    .as_mut()
+                    .unwrap()
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(4));
+                buffer::av_buffer_realloc(&mut option, 4).unwrap();
+                let buffer = option.as_ref().unwrap();
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(buffer.data()), expected_hash);
+            }
+            "shared" => {
+                let expected_shared_hash = hash_field(fields[4]);
+                let mut option = None;
+                buffer::av_buffer_realloc(&mut option, 10).unwrap();
+                option
+                    .as_mut()
+                    .unwrap()
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(10));
+                let shared = buffer::av_buffer_ref(option.as_ref().unwrap());
+                buffer::av_buffer_realloc(&mut option, 20).unwrap();
+                let buffer = option.as_ref().unwrap();
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(&buffer.data()[..10]), expected_hash);
+                assert_eq!(fnv1a(shared.data()), expected_shared_hash);
+            }
+            "create" => {
+                let mut option = Some(buffer::av_buffer_create(buffer_pattern(6), 0, None, None));
+                buffer::av_buffer_realloc(&mut option, 10).unwrap();
+                let buffer = option.as_ref().unwrap();
+                assert_eq!(buffer.size(), expected_size);
+                assert_eq!(fnv1a(&buffer.data()[..6]), expected_hash);
+            }
+            other => panic!("unknown bufrealloc case {other}"),
+        }
+    }
+
+    for fields in cases("bufreplace") {
+        match fields[0] {
+            "cross" => {
+                let expected_ret: i32 = fields[1].parse().unwrap();
+                let expected_same: i32 = fields[2].parse().unwrap();
+                let expected_first: usize = fields[3].parse().unwrap();
+                let expected_second: usize = fields[4].parse().unwrap();
+                let expected_hash = hash_field(fields[5]);
+                let mut first = buffer::av_buffer_alloc(4).unwrap();
+                first
+                    .data_mut()
+                    .unwrap()
+                    .copy_from_slice(&buffer_pattern(4));
+                let second = buffer::av_buffer_create(buffer_pattern(8), 0, None, None);
+                let mut dst = Some(first);
+                buffer::av_buffer_replace(&mut dst, Some(&second));
+                assert_eq!(expected_ret, 0);
+                assert_eq!(
+                    i32::from(dst.as_ref().unwrap().is_same_buffer(&second)),
+                    expected_same
+                );
+                assert_eq!(buffer::av_buffer_get_ref_count(&second), expected_first);
+                assert_eq!(
+                    buffer::av_buffer_get_ref_count(dst.as_ref().unwrap()),
+                    expected_second
+                );
+                assert_eq!(fnv1a(dst.as_ref().unwrap().data()), expected_hash);
+            }
+            "same" => {
+                let expected_ret: i32 = fields[1].parse().unwrap();
+                let expected_same: i32 = fields[2].parse().unwrap();
+                let expected_first: usize = fields[3].parse().unwrap();
+                let expected_second: usize = fields[4].parse().unwrap();
+                let second = buffer::av_buffer_create(buffer_pattern(8), 0, None, None);
+                let mut dst = Some(buffer::av_buffer_ref(&second));
+                buffer::av_buffer_replace(&mut dst, Some(&second));
+                assert_eq!(expected_ret, 0);
+                assert_eq!(
+                    i32::from(dst.as_ref().unwrap().is_same_buffer(&second)),
+                    expected_same
+                );
+                assert_eq!(
+                    buffer::av_buffer_get_ref_count(dst.as_ref().unwrap()),
+                    expected_first
+                );
+                assert_eq!(buffer::av_buffer_get_ref_count(&second), expected_second);
+            }
+            "null" => {
+                let expected_ret: i32 = fields[1].parse().unwrap();
+                let expected_null: i32 = fields[2].parse().unwrap();
+                let mut dst = Some(buffer::av_buffer_alloc(4).unwrap());
+                buffer::av_buffer_replace(&mut dst, None);
+                assert_eq!(expected_ret, 0);
+                assert_eq!(i32::from(dst.is_none()), expected_null);
+            }
+            other => panic!("unknown bufreplace case {other}"),
+        }
+    }
+}
+
+#[test]
+fn buffer_pool_matches_the_compiled_original() {
+    let pool_records = cases("bufpool");
+    let reuse_records = cases("bufpoolreuse");
+    let uninit_records = cases("bufpooluninit");
+    let freed_records = cases("bufpoolfreed");
+    assert_eq!(pool_records.len(), 1);
+    assert_eq!(reuse_records.len(), 1);
+    assert_eq!(uninit_records.len(), 1);
+    assert_eq!(freed_records.len(), 2);
+
+    let fields = &pool_records[0];
+    let expected_allocs: usize = fields[0].parse().unwrap();
+    let expected_count: usize = fields[1].parse().unwrap();
+    let expected_writable: i32 = fields[2].parse().unwrap();
+    let expected_opaque: i32 = fields[3].parse().unwrap();
+
+    let allocs = Arc::new(AtomicUsize::new(0));
+    let frees = Arc::new(AtomicUsize::new(0));
+    let marker: buffer::BufferOpaque = Arc::new("pool".to_string());
+    let alloc_counter = Arc::clone(&allocs);
+    let alloc_marker = Arc::clone(&marker);
+    let free_counter = Arc::clone(&frees);
+    let pool = buffer::av_buffer_pool_init2(
+        64,
+        Some(Arc::clone(&marker)),
+        Some(Box::new(move |size, _pool_opaque| {
+            alloc_counter.fetch_add(1, Ordering::SeqCst);
+            Some((vec![0; size], Some(Arc::clone(&alloc_marker))))
+        })),
+        Some(Box::new(move || {
+            free_counter.fetch_add(1, Ordering::SeqCst);
+        })),
+    );
+    let mut first = buffer::av_buffer_pool_get(&pool).unwrap();
+    let second = buffer::av_buffer_pool_get(&pool).unwrap();
+    assert_eq!(allocs.load(Ordering::SeqCst), expected_allocs);
+    assert_eq!(buffer::av_buffer_get_ref_count(&first), expected_count);
+    assert_eq!(i32::from(first.is_writable()), expected_writable);
+    assert_eq!(
+        i32::from(buffer::av_buffer_pool_buffer_get_opaque(&first).is_some()),
+        expected_opaque
+    );
+
+    first
+        .data_mut()
+        .unwrap()
+        .copy_from_slice(&buffer_pattern(64));
+    let first_pointer = first.data().as_ptr();
+    drop(first);
+    let third = buffer::av_buffer_pool_get(&pool).unwrap();
+    let fields = &reuse_records[0];
+    assert_eq!(
+        allocs.load(Ordering::SeqCst),
+        fields[0].parse::<usize>().unwrap()
+    );
+    assert_eq!(
+        i32::from(third.data().as_ptr() == first_pointer),
+        fields[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(
+        buffer::av_buffer_get_ref_count(&third),
+        fields[2].parse::<usize>().unwrap()
+    );
+    assert_eq!(fnv1a(third.data()), hash_field(fields[3]));
+
+    buffer::av_buffer_pool_uninit(pool);
+    let fields = &uninit_records[0];
+    assert_eq!(
+        frees.load(Ordering::SeqCst),
+        fields[0].parse::<usize>().unwrap()
+    );
+    assert_eq!(1, fields[1].parse::<i32>().unwrap());
+    drop(second);
+    assert_eq!(
+        frees.load(Ordering::SeqCst),
+        freed_records[0][0].parse::<usize>().unwrap()
+    );
+    drop(third);
+    assert_eq!(
+        frees.load(Ordering::SeqCst),
+        freed_records[1][0].parse::<usize>().unwrap()
+    );
+}
+
+#[test]
+fn buffer_default_pool_matches_the_compiled_original() {
+    for fields in cases("bufpooldefault") {
+        let expected_nonnull: i32 = fields[0].parse().unwrap();
+        let expected_reused: i32 = fields[1].parse().unwrap();
+        let expected_no_opaque: i32 = fields[2].parse().unwrap();
+        let pool = buffer::av_buffer_pool_init(16);
+        let first = buffer::av_buffer_pool_get(&pool).unwrap();
+        let pointer = first.data().as_ptr();
+        drop(first);
+        let second = buffer::av_buffer_pool_get(&pool).unwrap();
+        assert_eq!(1, expected_nonnull);
+        assert_eq!(
+            i32::from(second.data().as_ptr() == pointer),
+            expected_reused
+        );
+        assert_eq!(
+            i32::from(buffer::av_buffer_pool_buffer_get_opaque(&second).is_none()),
+            expected_no_opaque
+        );
+        buffer::av_buffer_pool_uninit(pool);
     }
 }
