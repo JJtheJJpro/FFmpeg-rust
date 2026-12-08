@@ -52,6 +52,8 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
 #include "libavutil/error.h"
+#include "libavutil/imgutils.h"
+#include "libavutil/imgutils_internal.h"
 #include "libavutil/lls.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
@@ -67,6 +69,22 @@ static void print_hex(const uint8_t *data, int size)
 {
     for (int i = 0; i < size; i++)
         printf("%02x", data[i]);
+}
+
+static uint64_t fnv1a(const uint8_t *data, size_t size)
+{
+    uint64_t hash = 1469598103934665603ULL;
+    for (size_t i = 0; i < size; i++) {
+        hash ^= data[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+static void img_fill_pattern(uint8_t *data, size_t size)
+{
+    for (size_t i = 0; i < size; i++)
+        data[i] = (uint8_t)(i * 37 + 11);
 }
 
 static uint64_t bits_of(double value)
@@ -4649,6 +4667,314 @@ static void pixfmt_string_records(void)
     }
 }
 
+/* libavutil/imgutils.c: image sizing, allocation, copying and filling. */
+static void imgutils_records(void)
+{
+    static const char *const format_names[] = {
+        "yuv420p", "yuv422p", "yuv444p", "rgb24", "rgba", "pal8",
+        "monow", "gray", "rgb8", "bgr4_byte", "yuv420p10be", "vaapi",
+        "none",
+    };
+    static const int widths[] = { 0, 1, 2, 7, 8, 17, 320 };
+    static const int heights[] = { 0, 1, 2, 3, 7, 240 };
+    static const int aligns[] = { 1, 4, 8, 32 };
+    static const int planes[] = { 0, 1, 2, 3 };
+    int formats[sizeof(format_names) / sizeof(*format_names)];
+
+    for (unsigned i = 0; i < sizeof(format_names) / sizeof(*format_names); i++)
+        formats[i] = av_get_pix_fmt(format_names[i]);
+
+    for (int fmt = 0; fmt < AV_PIX_FMT_NB; fmt++) {
+        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(fmt);
+        int steps[4], comps[4];
+        av_image_fill_max_pixsteps(steps, comps, desc);
+        printf("imgsteps %d %d %d %d %d %d %d %d %d\n", fmt,
+               steps[0], steps[1], steps[2], steps[3],
+               comps[0], comps[1], comps[2], comps[3]);
+    }
+
+    for (unsigned f = 0; f < sizeof(formats) / sizeof(*formats); f++) {
+        for (unsigned w = 0; w < sizeof(widths) / sizeof(*widths); w++) {
+            int linesizes[4];
+            int ret = av_image_fill_linesizes(linesizes, formats[f], widths[w]);
+            printf("imgfilllines %d %d %d %d %d %d %d\n", formats[f], widths[w],
+                   ret, linesizes[0], linesizes[1], linesizes[2], linesizes[3]);
+            for (unsigned p = 0; p < sizeof(planes) / sizeof(*planes); p++) {
+                printf("imglinesize %d %d %d %d\n", formats[f], widths[w],
+                       planes[p],
+                       av_image_get_linesize(formats[f], widths[w], planes[p]));
+            }
+        }
+    }
+
+    for (unsigned f = 0; f < sizeof(formats) / sizeof(*formats); f++) {
+        for (unsigned w = 0; w < sizeof(widths) / sizeof(*widths); w++) {
+            int linesizes[4];
+            int lret = av_image_fill_linesizes(linesizes, formats[f], widths[w]);
+            if (lret < 0)
+                continue;
+            ptrdiff_t lines64[4];
+            for (int i = 0; i < 4; i++)
+                lines64[i] = linesizes[i];
+            for (unsigned h = 0; h < sizeof(heights) / sizeof(*heights); h++) {
+                size_t sizes[4];
+                int ret = av_image_fill_plane_sizes(sizes, formats[f], heights[h],
+                                                    lines64);
+                printf("imgplanesizes %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+                       formats[f], widths[w], heights[h], lret, ret,
+                       linesizes[0], linesizes[1], linesizes[2], linesizes[3],
+                       (int)sizes[0], (int)sizes[1], (int)sizes[2],
+                       (int)sizes[3]);
+            }
+        }
+    }
+
+    for (unsigned f = 0; f < sizeof(formats) / sizeof(*formats); f++) {
+        if (formats[f] < 0 || formats[f] >= AV_PIX_FMT_NB)
+            continue;
+        for (unsigned w = 0; w < sizeof(widths) / sizeof(*widths); w++) {
+            for (unsigned h = 0; h < sizeof(heights) / sizeof(*heights); h++) {
+                int linesizes[4];
+                if (av_image_fill_linesizes(linesizes, formats[f], widths[w]) < 0)
+                    continue;
+                int size = av_image_get_buffer_size(formats[f], widths[w],
+                                                    heights[h], 1);
+                uint8_t *buf = size > 0 ? av_malloc((size_t)size) : NULL;
+                uint8_t *data[4];
+                int ret = av_image_fill_pointers(data, formats[f], heights[h], buf,
+                                                 linesizes);
+                printf("imgpointers %d %d %d %d", formats[f], widths[w],
+                       heights[h], ret);
+                for (int i = 0; i < 4; i++)
+                    printf(" %" PRIdPTR,
+                           data[i] ? data[i] - buf : (ptrdiff_t)-1);
+                printf("\n");
+                av_free(buf);
+
+                uint8_t *query[4];
+                int qret = av_image_fill_pointers(query, formats[f], heights[h],
+                                                  NULL, linesizes);
+                printf("imgpointers %d %d %d %d -1 -1 -1 -1\n", formats[f],
+                       widths[w], heights[h], qret);
+            }
+        }
+    }
+
+    for (unsigned f = 0; f < sizeof(formats) / sizeof(*formats); f++) {
+        if (formats[f] < 0 || formats[f] >= AV_PIX_FMT_NB)
+            continue;
+        for (unsigned w = 0; w < 4; w++) {
+            for (unsigned h = 0; h < 4; h++) {
+                for (unsigned a = 0; a < sizeof(aligns) / sizeof(*aligns); a++) {
+                    uint8_t *data[4] = { 0 };
+                    int linesizes[4] = { 0 };
+                    int ret = av_image_alloc(data, linesizes, widths[w],
+                                             heights[h], formats[f], aligns[a]);
+                    printf("imgalloc %d %d %d %d %d", formats[f], widths[w],
+                           heights[h], aligns[a], ret);
+                    for (int i = 0; i < 4; i++)
+                        printf(" %d", linesizes[i]);
+                    for (int i = 0; i < 4; i++)
+                        printf(" %" PRIdPTR,
+                               ret >= 0 && data[i] ? data[i] - data[0]
+                                                   : (ptrdiff_t)-1);
+                    printf("\n");
+                    if (ret >= 0)
+                        av_free(data[0]);
+                }
+            }
+        }
+    }
+
+    for (unsigned f = 0; f < sizeof(formats) / sizeof(*formats); f++) {
+        for (unsigned w = 0; w < sizeof(widths) / sizeof(*widths); w++) {
+            for (unsigned h = 0; h < sizeof(heights) / sizeof(*heights); h++) {
+                for (unsigned a = 0; a < sizeof(aligns) / sizeof(*aligns); a++) {
+                    printf("imgbufsize %d %d %d %d %d\n", formats[f],
+                           widths[w], heights[h], aligns[a],
+                           av_image_get_buffer_size(formats[f], widths[w],
+                                                    heights[h], aligns[a]));
+                }
+            }
+        }
+    }
+
+    static const struct { unsigned w, h; int64_t max_pixels; int fmt; } checks[] = {
+        { 0, 1, INT64_MAX, AV_PIX_FMT_NONE },
+        { 1, 0, INT64_MAX, AV_PIX_FMT_NONE },
+        { 1, 1, INT64_MAX, AV_PIX_FMT_NONE },
+        { 1920, 1080, INT64_MAX, AV_PIX_FMT_NONE },
+        { 1920, 1080, 2073600, AV_PIX_FMT_NONE },
+        { 1920, 1080, 2073599, AV_PIX_FMT_NONE },
+        { 1, 1, 0, AV_PIX_FMT_NONE },
+        { 100, 100, 9999, AV_PIX_FMT_NONE },
+        { 100, 100, 10000, AV_PIX_FMT_NONE },
+        { 0xffffffffu, 1, INT64_MAX, AV_PIX_FMT_NONE },
+        { 0x80000000u, 1, INT64_MAX, AV_PIX_FMT_NONE },
+        { 0x7fffffffu, 1, INT64_MAX, AV_PIX_FMT_NONE },
+        { 4096, 4096, INT64_MAX, AV_PIX_FMT_YUV420P },
+        { 4096, 4096, INT64_MAX, AV_PIX_FMT_RGB24 },
+    };
+    for (unsigned i = 0; i < sizeof(checks) / sizeof(*checks); i++) {
+        printf("imgcheck %u %u %" PRId64 " %d %d\n", checks[i].w,
+               checks[i].h, checks[i].max_pixels, checks[i].fmt,
+               av_image_check_size2(checks[i].w, checks[i].h,
+                                    checks[i].max_pixels, checks[i].fmt,
+                                    0, NULL));
+    }
+
+    static const struct { unsigned w, h; int num, den; } sars[] = {
+        { 1920, 1080, 0, 1 }, { 1920, 1080, 1, 1 }, { 1920, 1080, 4, 3 },
+        { 1920, 1080, 3, 4 }, { 1920, 1080, 16, 9 }, { 1, 1, 1, 2 },
+        { 1, 1, 2, 1 }, { 1920, 1080, 0, 0 }, { 1920, 1080, 1, 0 },
+        { 1920, 1080, -1, 1 }, { 1920, 1080, 1, 100000 },
+    };
+    for (unsigned i = 0; i < sizeof(sars) / sizeof(*sars); i++) {
+        AVRational sar = { sars[i].num, sars[i].den };
+        printf("imgsar %u %u %d %d %d\n", sars[i].w, sars[i].h,
+               sars[i].num, sars[i].den,
+               av_image_check_sar(sars[i].w, sars[i].h, sar));
+    }
+
+    static const int copy_formats[] = {
+        AV_PIX_FMT_YUV420P, AV_PIX_FMT_RGB24, AV_PIX_FMT_RGBA, AV_PIX_FMT_PAL8,
+        AV_PIX_FMT_MONOWHITE, AV_PIX_FMT_GRAY8, AV_PIX_FMT_RGB8,
+        AV_PIX_FMT_BGR4_BYTE, AV_PIX_FMT_YUV420P10BE, AV_PIX_FMT_RGBA64BE,
+        AV_PIX_FMT_GBRAPF32BE,
+    };
+    static const int dims[][2] = { { 1, 1 }, { 3, 2 }, { 4, 3 } };
+    static const uint32_t fill_color_values[4] = { 0x11, 0x22, 0x33, 0x44 };
+    for (unsigned f = 0; f < sizeof(copy_formats) / sizeof(*copy_formats); f++) {
+        for (unsigned d = 0; d < sizeof(dims) / sizeof(*dims); d++) {
+            for (unsigned a = 0; a < 3; a++) {
+                int align = aligns[a];
+                int size = av_image_get_buffer_size(copy_formats[f], dims[d][0],
+                                                    dims[d][1], align);
+                if (size <= 0)
+                    continue;
+                uint8_t *src_buf = av_malloc((size_t)size);
+                uint8_t *dst_buf = av_malloc((size_t)size);
+                uint8_t *uc_buf = av_malloc((size_t)size);
+                uint8_t *copy2_buf = av_malloc((size_t)size);
+                uint8_t *src_data[4], *dst_data[4], *uc_data[4], *copy2_data[4];
+                int src_lines[4], dst_lines[4];
+                ptrdiff_t uc_lines[4];
+                img_fill_pattern(src_buf, (size_t)size);
+                memset(dst_buf, 0xAA, (size_t)size);
+                memset(uc_buf, 0xAA, (size_t)size);
+                memset(copy2_buf, 0xAA, (size_t)size);
+                int ret = av_image_fill_arrays(src_data, src_lines, src_buf,
+                                               copy_formats[f], dims[d][0],
+                                               dims[d][1], align);
+                av_image_fill_arrays(dst_data, dst_lines, dst_buf, copy_formats[f],
+                                     dims[d][0], dims[d][1], align);
+                av_image_fill_arrays(uc_data, dst_lines, uc_buf, copy_formats[f],
+                                     dims[d][0], dims[d][1], align);
+                av_image_fill_arrays(copy2_data, dst_lines, copy2_buf,
+                                     copy_formats[f], dims[d][0], dims[d][1], align);
+                for (int i = 0; i < 4; i++)
+                    uc_lines[i] = dst_lines[i];
+                av_image_copy(dst_data, dst_lines,
+                              (const uint8_t * const *)src_data, src_lines,
+                              copy_formats[f], dims[d][0], dims[d][1]);
+                av_image_copy_uc_from(uc_data, uc_lines,
+                                      (const uint8_t * const *)src_data,
+                                      uc_lines, copy_formats[f], dims[d][0],
+                                      dims[d][1]);
+                av_image_copy2(copy2_data, dst_lines, src_data, src_lines,
+                               copy_formats[f], dims[d][0], dims[d][1]);
+                printf("imgcopy %d %d %d %d %d %d %016" PRIx64 " %016" PRIx64
+                       " %016" PRIx64 "\n", copy_formats[f], dims[d][0], dims[d][1],
+                       align, ret, size, fnv1a(dst_buf, (size_t)size),
+                       fnv1a(uc_buf, (size_t)size), fnv1a(copy2_buf, (size_t)size));
+
+                uint8_t *packed = av_malloc((size_t)size);
+                memset(packed, 0xAA, (size_t)size);
+                int packed_ret = av_image_copy_to_buffer(
+                    packed, size, (const uint8_t * const *)src_data, src_lines,
+                    copy_formats[f], dims[d][0], dims[d][1], align);
+                printf("imgcopybuf %d %d %d %d %d %d %016" PRIx64 "\n",
+                       copy_formats[f], dims[d][0], dims[d][1], align, packed_ret,
+                       size, fnv1a(packed, (size_t)size));
+
+                uint8_t *fill_buf = av_malloc((size_t)size);
+                uint8_t *fill_data[4];
+                int fill_lines[4];
+                ptrdiff_t fill_lines64[4];
+                av_image_fill_arrays(fill_data, fill_lines, fill_buf,
+                                     copy_formats[f], dims[d][0], dims[d][1], align);
+                for (int i = 0; i < 4; i++)
+                    fill_lines64[i] = fill_lines[i];
+                memset(fill_buf, 0xAA, (size_t)size);
+                int fill_ret = av_image_fill_color(
+                    fill_data, fill_lines64, copy_formats[f], fill_color_values,
+                    dims[d][0], dims[d][1], 0);
+                printf("imgfillcolor %d %d %d %d %d %016" PRIx64 "\n",
+                       copy_formats[f], dims[d][0], dims[d][1], align, fill_ret,
+                       fnv1a(fill_buf, (size_t)size));
+
+                for (int range_index = 0; range_index < 2; range_index++) {
+                    int range = range_index ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+                    memset(fill_buf, 0xAA, (size_t)size);
+                    int black_ret = av_image_fill_black(
+                        fill_data, fill_lines64, copy_formats[f], range,
+                        dims[d][0], dims[d][1]);
+                    printf("imgfillblack %d %d %d %d %d %d %016" PRIx64 "\n",
+                           copy_formats[f], dims[d][0], dims[d][1], align,
+                           range, black_ret, fnv1a(fill_buf, (size_t)size));
+                }
+
+                uint8_t *arrays_buf = av_malloc((size_t)size);
+                uint8_t *arrays_data[4];
+                int arrays_lines[4];
+                int arrays_ret = av_image_fill_arrays(
+                    arrays_data, arrays_lines, arrays_buf, copy_formats[f],
+                    dims[d][0], dims[d][1], align);
+                printf("imgfillarrays %d %d %d %d %d", copy_formats[f],
+                       dims[d][0], dims[d][1], align, arrays_ret);
+                for (int i = 0; i < 4; i++)
+                    printf(" %d", arrays_lines[i]);
+                for (int i = 0; i < 4; i++)
+                    printf(" %" PRIdPTR,
+                           arrays_data[i] ? arrays_data[i] - arrays_buf
+                                          : (ptrdiff_t)-1);
+                printf("\n");
+
+                av_free(src_buf);
+                av_free(dst_buf);
+                av_free(uc_buf);
+                av_free(copy2_buf);
+                av_free(packed);
+                av_free(fill_buf);
+                av_free(arrays_buf);
+            }
+        }
+    }
+
+    {
+        uint8_t src[64], dst[64], uc_dst[64];
+        img_fill_pattern(src, sizeof(src));
+        memset(dst, 0xAA, sizeof(dst));
+        memset(uc_dst, 0xAA, sizeof(uc_dst));
+        av_image_copy_plane(dst, 8, src, 7, 5, 4);
+        av_image_copy_plane_uc_from(uc_dst, 8, src, 7, 5, 4);
+        printf("imgcopyplane %016" PRIx64 " %016" PRIx64 "\n",
+               fnv1a(dst, sizeof(dst)), fnv1a(uc_dst, sizeof(uc_dst)));
+    }
+
+    static const int pal_formats[] = {
+        AV_PIX_FMT_RGB8, AV_PIX_FMT_BGR8, AV_PIX_FMT_RGB4_BYTE,
+        AV_PIX_FMT_BGR4_BYTE, AV_PIX_FMT_GRAY8, AV_PIX_FMT_PAL8,
+    };
+    for (unsigned i = 0; i < sizeof(pal_formats) / sizeof(*pal_formats); i++) {
+        uint32_t pal[256];
+        memset(pal, 0xAA, sizeof(pal));
+        int ret = avpriv_set_systematic_pal2(pal, pal_formats[i]);
+        printf("imgputpal %d %d %016" PRIx64 "\n", pal_formats[i], ret,
+               fnv1a((const uint8_t *)pal, sizeof(pal)));
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -4769,6 +5095,7 @@ int main(void)
     image_and_color_records();
     pixfmt_loss_records();
     pixfmt_string_records();
+    imgutils_records();
 
     return 0;
 }

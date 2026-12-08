@@ -12,7 +12,7 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, channel_layout, common, crc, dict, eval, intmath,
+    adler32, avstring, base64, bprint, channel_layout, common, crc, dict, eval, imgutils, intmath,
     mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
 };
 
@@ -5479,5 +5479,464 @@ fn show2_and_serialization_match_the_compiled_reference() {
             }
             Err(error) => assert_eq!(fields[4].parse::<i32>(), Ok(error)),
         }
+    }
+}
+
+#[test]
+fn imgutils_max_steps_match_the_compiled_original() {
+    let records = cases("imgsteps");
+    assert!(!records.is_empty(), "no imgsteps records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let desc = pixdesc::av_pix_fmt_desc_get(fmt).unwrap();
+        let actual = imgutils::av_image_fill_max_pixsteps(desc);
+        let expected_steps: [i32; 4] = std::array::from_fn(|i| fields[1 + i].parse().unwrap());
+        let expected_comps: [i32; 4] = std::array::from_fn(|i| fields[5 + i].parse().unwrap());
+        assert_eq!(
+            actual.max_pixsteps, expected_steps,
+            "steps for format {fmt}"
+        );
+        assert_eq!(
+            actual.max_pixstep_comps, expected_comps,
+            "components for format {fmt}"
+        );
+    }
+}
+
+#[test]
+fn imgutils_linesizes_match_the_compiled_original() {
+    let records = cases("imgfilllines");
+    assert!(!records.is_empty(), "no imgfilllines records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let expected_ret: i32 = fields[2].parse().unwrap();
+        let expected: [i32; 4] = std::array::from_fn(|i| fields[3 + i].parse().unwrap());
+        let actual = imgutils::av_image_fill_linesizes(fmt, width);
+        if expected_ret < 0 {
+            assert_eq!(actual, Err(expected_ret), "fill lines for {fmt}/{width}");
+        } else {
+            assert_eq!(actual, Ok(expected), "fill lines for {fmt}/{width}");
+        }
+    }
+
+    for fields in cases("imglinesize") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let plane: i32 = fields[2].parse().unwrap();
+        let expected: i32 = fields[3].parse().unwrap();
+        let actual = imgutils::av_image_get_linesize(fmt, width, plane);
+        if expected < 0 {
+            assert_eq!(actual, Err(expected), "line size for {fmt}/{width}/{plane}");
+        } else {
+            assert_eq!(actual, Ok(expected), "line size for {fmt}/{width}/{plane}");
+        }
+    }
+}
+
+#[test]
+fn imgutils_plane_sizes_match_the_compiled_original() {
+    let records = cases("imgplanesizes");
+    assert!(!records.is_empty(), "no imgplanesizes records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let linesizes: [i64; 4] = std::array::from_fn(|i| fields[5 + i].parse().unwrap());
+        let expected: [usize; 4] = std::array::from_fn(|i| fields[9 + i].parse().unwrap());
+        let actual = imgutils::av_image_fill_plane_sizes(fmt, height, &linesizes);
+        if expected_ret < 0 {
+            assert_eq!(
+                actual,
+                Err(expected_ret),
+                "plane sizes for {fmt}/{width}/{height}"
+            );
+        } else {
+            assert_eq!(
+                actual,
+                Ok(expected),
+                "plane sizes for {fmt}/{width}/{height}"
+            );
+        }
+    }
+}
+
+#[test]
+fn imgutils_pointers_and_allocation_match_the_compiled_original() {
+    let records = cases("imgpointers");
+    assert!(!records.is_empty(), "no imgpointers records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        let offsets: [i64; 4] = std::array::from_fn(|i| fields[4 + i].parse().unwrap());
+        if expected_ret <= 0 || offsets.iter().all(|&offset| offset < 0) {
+            continue;
+        }
+        let mut buffer = vec![0u8; expected_ret as usize];
+        let linesizes = imgutils::av_image_fill_linesizes(fmt, width).unwrap();
+        let actual =
+            imgutils::av_image_fill_pointers(Some(&mut buffer), fmt, height, &linesizes).unwrap();
+        assert_eq!(
+            actual.size(),
+            expected_ret,
+            "pointer size for {fmt}/{width}"
+        );
+        let plane_count = offsets.iter().take_while(|&&offset| offset >= 0).count();
+        assert_eq!(actual.planes().len(), plane_count);
+        for index in 0..plane_count {
+            let end = offsets[index + 1..]
+                .iter()
+                .find(|&&offset| offset >= 0)
+                .copied()
+                .unwrap_or(expected_ret as i64);
+            assert_eq!(
+                actual.planes()[index].len() as i64,
+                end - offsets[index],
+                "plane {index} length for {fmt}/{width}/{height}"
+            );
+        }
+    }
+
+    let records = cases("imgalloc");
+    assert!(!records.is_empty(), "no imgalloc records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let expected_lines: [i32; 4] = std::array::from_fn(|i| fields[5 + i].parse().unwrap());
+        let offsets: [i64; 4] = std::array::from_fn(|i| fields[9 + i].parse().unwrap());
+        let actual = imgutils::av_image_alloc(width, height, fmt, align);
+        if expected_ret < 0 {
+            assert_eq!(
+                actual.err(),
+                Some(expected_ret),
+                "allocation error for {fmt}/{width}x{height}/{align}"
+            );
+            continue;
+        }
+        let buffer = actual.unwrap();
+        assert_eq!(buffer.size(), expected_ret);
+        assert_eq!(buffer.linesizes(), expected_lines);
+        assert_eq!(buffer.data().len(), expected_ret as usize + align as usize);
+        let plane_count = offsets.iter().take_while(|&&offset| offset >= 0).count();
+        let planes = buffer.planes();
+        assert_eq!(planes.len(), plane_count);
+        for index in 0..plane_count {
+            let end = offsets[index + 1..]
+                .iter()
+                .find(|&&offset| offset >= 0)
+                .copied()
+                .unwrap_or(expected_ret as i64);
+            assert_eq!(
+                planes[index].len() as i64,
+                end - offsets[index],
+                "allocated plane {index} length for {fmt}/{width}x{height}/{align}"
+            );
+        }
+    }
+}
+
+#[test]
+fn imgutils_buffer_sizes_checks_and_sar_match_the_compiled_original() {
+    let records = cases("imgbufsize");
+    assert!(!records.is_empty(), "no imgbufsize records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected: i32 = fields[4].parse().unwrap();
+        let actual = imgutils::av_image_get_buffer_size(fmt, width, height, align);
+        if expected < 0 {
+            assert_eq!(
+                actual,
+                Err(expected),
+                "buffer size for {fmt}/{width}/{height}"
+            );
+        } else {
+            assert_eq!(
+                actual,
+                Ok(expected),
+                "buffer size for {fmt}/{width}/{height}"
+            );
+        }
+    }
+
+    let records = cases("imgcheck");
+    assert!(!records.is_empty(), "no imgcheck records");
+    for fields in records {
+        let width: u32 = fields[0].parse().unwrap();
+        let height: u32 = fields[1].parse().unwrap();
+        let max_pixels: i64 = fields[2].parse().unwrap();
+        let fmt: i32 = fields[3].parse().unwrap();
+        let expected: i32 = fields[4].parse().unwrap();
+        let actual = imgutils::av_image_check_size2(width, height, max_pixels, fmt);
+        if expected < 0 {
+            assert_eq!(actual, Err(expected), "size check for {width}x{height}");
+        } else {
+            assert_eq!(actual, Ok(()), "size check for {width}x{height}");
+        }
+    }
+
+    let records = cases("imgsar");
+    assert!(!records.is_empty(), "no imgsar records");
+    for fields in records {
+        let width: u32 = fields[0].parse().unwrap();
+        let height: u32 = fields[1].parse().unwrap();
+        let num: i32 = fields[2].parse().unwrap();
+        let den: i32 = fields[3].parse().unwrap();
+        let expected: i32 = fields[4].parse().unwrap();
+        let sar = rational::Rational { num, den };
+        let actual = imgutils::av_image_check_sar(width, height, sar);
+        if expected < 0 {
+            assert_eq!(actual, Err(expected), "SAR check for {num}/{den}");
+        } else {
+            assert_eq!(actual, Ok(()), "SAR check for {num}/{den}");
+        }
+    }
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash = 1_469_598_103_934_665_603_u64;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    hash
+}
+
+fn hash_field(text: &str) -> u64 {
+    u64::from_str_radix(text, 16).unwrap()
+}
+
+fn pattern(size: usize) -> Vec<u8> {
+    (0..size).map(|index| (index * 37 + 11) as u8).collect()
+}
+
+#[test]
+fn imgutils_copy_and_fill_match_the_compiled_original() {
+    let records = cases("imgcopy");
+    assert!(!records.is_empty(), "no imgcopy records");
+    for fields in records {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let size: usize = fields[5].parse().unwrap();
+        let expected_dst = hash_field(fields[6]);
+        let expected_uc = hash_field(fields[7]);
+        let expected_copy2 = hash_field(fields[8]);
+
+        let mut src = pattern(size);
+        let src_arrays =
+            imgutils::av_image_fill_arrays(Some(&mut src), fmt, width, height, align).unwrap();
+        let src_lines = src_arrays.linesizes();
+        let src_planes: Vec<&[u8]> = src_arrays.planes().iter().map(|plane| &**plane).collect();
+
+        let mut dst = vec![0xAA; size];
+        let mut dst_arrays =
+            imgutils::av_image_fill_arrays(Some(&mut dst), fmt, width, height, align).unwrap();
+        imgutils::av_image_copy(
+            dst_arrays.planes_mut(),
+            &src_lines,
+            &src_planes,
+            &src_lines,
+            fmt,
+            width,
+            height,
+        )
+        .unwrap();
+        drop(dst_arrays);
+        assert_eq!(fnv1a(&dst), expected_dst, "copy {fmt}/{width}x{height}");
+
+        let mut uc = vec![0xAA; size];
+        let mut uc_arrays =
+            imgutils::av_image_fill_arrays(Some(&mut uc), fmt, width, height, align).unwrap();
+        let src_lines64: [i64; 4] = src_lines.map(i64::from);
+        let uc_lines: [i64; 4] = uc_arrays.linesizes().map(i64::from);
+        imgutils::av_image_copy_uc_from(
+            uc_arrays.planes_mut(),
+            &uc_lines,
+            &src_planes,
+            &src_lines64,
+            fmt,
+            width,
+            height,
+        )
+        .unwrap();
+        drop(uc_arrays);
+        assert_eq!(fnv1a(&uc), expected_uc, "uc copy {fmt}/{width}x{height}");
+
+        let mut copy2 = vec![0xAA; size];
+        let mut copy2_arrays =
+            imgutils::av_image_fill_arrays(Some(&mut copy2), fmt, width, height, align).unwrap();
+        imgutils::av_image_copy2(
+            copy2_arrays.planes_mut(),
+            &src_lines,
+            &src_planes,
+            &src_lines,
+            fmt,
+            width,
+            height,
+        )
+        .unwrap();
+        drop(copy2_arrays);
+        assert_eq!(
+            fnv1a(&copy2),
+            expected_copy2,
+            "copy2 {fmt}/{width}x{height}"
+        );
+
+        assert_eq!(src_arrays.size(), fields[4].parse::<i32>().unwrap());
+    }
+
+    for fields in cases("imgcopybuf") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let size: usize = fields[5].parse().unwrap();
+        let expected_hash = hash_field(fields[6]);
+        let mut src = pattern(size);
+        let src_arrays =
+            imgutils::av_image_fill_arrays(Some(&mut src), fmt, width, height, align).unwrap();
+        let src_lines = src_arrays.linesizes();
+        let src_planes: Vec<&[u8]> = src_arrays.planes().iter().map(|plane| &**plane).collect();
+        let mut packed = vec![0xAA; size];
+        let ret = imgutils::av_image_copy_to_buffer(
+            &mut packed,
+            &src_planes,
+            &src_lines,
+            fmt,
+            width,
+            height,
+            align,
+        )
+        .unwrap();
+        assert_eq!(ret, expected_ret);
+        assert_eq!(
+            fnv1a(&packed),
+            expected_hash,
+            "packed {fmt}/{width}x{height}"
+        );
+    }
+
+    for fields in cases("imgfillcolor") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let expected_hash = hash_field(fields[5]);
+        let size = imgutils::av_image_get_buffer_size(fmt, width, height, align).unwrap();
+        let mut buffer = vec![0xAA; size as usize];
+        let mut arrays =
+            imgutils::av_image_fill_arrays(Some(&mut buffer), fmt, width, height, align).unwrap();
+        let lines = arrays.linesizes().map(i64::from);
+        imgutils::av_image_fill_color(
+            arrays.planes_mut(),
+            &lines,
+            fmt,
+            &[0x11, 0x22, 0x33, 0x44],
+            width,
+            height,
+            0,
+        )
+        .unwrap();
+        assert_eq!(expected_ret, 0);
+        drop(arrays);
+        assert_eq!(
+            fnv1a(&buffer),
+            expected_hash,
+            "fill color {fmt}/{width}x{height}"
+        );
+    }
+
+    for fields in cases("imgfillblack") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let range: i32 = fields[4].parse().unwrap();
+        let expected_ret: i32 = fields[5].parse().unwrap();
+        let expected_hash = hash_field(fields[6]);
+        let size = imgutils::av_image_get_buffer_size(fmt, width, height, align).unwrap();
+        let mut buffer = vec![0xAA; size as usize];
+        let mut arrays =
+            imgutils::av_image_fill_arrays(Some(&mut buffer), fmt, width, height, align).unwrap();
+        let lines = arrays.linesizes().map(i64::from);
+        imgutils::av_image_fill_black(arrays.planes_mut(), &lines, fmt, range, width, height)
+            .unwrap();
+        assert_eq!(expected_ret, 0);
+        drop(arrays);
+        assert_eq!(
+            fnv1a(&buffer),
+            expected_hash,
+            "fill black {fmt}/{width}x{height}"
+        );
+    }
+
+    for fields in cases("imgfillarrays") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let width: i32 = fields[1].parse().unwrap();
+        let height: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let expected_ret: i32 = fields[4].parse().unwrap();
+        let expected_lines: [i32; 4] = std::array::from_fn(|i| fields[5 + i].parse().unwrap());
+        let offsets: [i64; 4] = std::array::from_fn(|i| fields[9 + i].parse().unwrap());
+        if expected_ret < 0 {
+            continue;
+        }
+        let mut buffer = vec![0u8; expected_ret as usize];
+        let arrays =
+            imgutils::av_image_fill_arrays(Some(&mut buffer), fmt, width, height, align).unwrap();
+        assert_eq!(arrays.size(), expected_ret);
+        assert_eq!(arrays.linesizes(), expected_lines);
+        let plane_count = offsets.iter().take_while(|&&offset| offset >= 0).count();
+        assert_eq!(arrays.planes().len(), plane_count);
+        for index in 0..plane_count {
+            let end = offsets[index + 1..]
+                .iter()
+                .find(|&&offset| offset >= 0)
+                .copied()
+                .unwrap_or(expected_ret as i64);
+            assert_eq!(
+                arrays.planes()[index].len() as i64,
+                end - offsets[index],
+                "filled array plane {index} for {fmt}/{width}x{height}"
+            );
+        }
+    }
+
+    for fields in cases("imgcopyplane") {
+        let expected_dst = hash_field(fields[0]);
+        let expected_uc = hash_field(fields[1]);
+        let src = pattern(64);
+        let mut dst = vec![0xAA; 64];
+        let mut uc = vec![0xAA; 64];
+        imgutils::av_image_copy_plane(&mut dst, 8, &src, 7, 5, 4).unwrap();
+        imgutils::av_image_copy_plane_uc_from(&mut uc, 8, &src, 7, 5, 4).unwrap();
+        assert_eq!(fnv1a(&dst), expected_dst);
+        assert_eq!(fnv1a(&uc), expected_uc);
+    }
+
+    for fields in cases("imgputpal") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let mut pal = [0xAAAA_AAAAu32; 256];
+        let actual = imgutils::avpriv_set_systematic_pal2(&mut pal, fmt);
+        if expected_ret < 0 {
+            assert_eq!(actual, Err(expected_ret));
+            continue;
+        }
+        actual.unwrap();
+        let bytes: Vec<u8> = pal.iter().flat_map(|value| value.to_ne_bytes()).collect();
+        assert_eq!(fnv1a(&bytes), hash_field(fields[2]), "palette {fmt}");
     }
 }

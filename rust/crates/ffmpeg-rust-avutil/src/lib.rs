@@ -17,6 +17,7 @@ pub mod crc;
 pub mod dict;
 pub mod error;
 pub mod eval;
+pub mod imgutils;
 pub mod intmath;
 pub mod lls;
 pub mod mathematics;

@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt` | Ported, 170 unit tests and 61 compiled-C reference tests passing, 42 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `imgutils`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt` | Ported, 180 unit tests and 67 compiled-C reference tests passing, 44 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 9,288 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 14,977 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -33,12 +33,13 @@ scripts here, run locally and in review.
 | `libavutil/{bprint.c,bprint.h}` | Progressive buffers with the original truncation, count-only and automatic modes, escaping, and CRT-backed `strftime` on Windows; `verified` |
 | `libavutil/{dict.c,dict.h}` | Key/value dictionaries with case and suffix matching, overwrite/append/multikey/dedup, deletion order, parsing, copying and escaped serialization; `verified` |
 | `libavutil/{eval.c,eval.h}` | The expression parser and evaluator with the original precedence, built-ins, ten variables, SFC64 randomness, taylor/root and `av_strtod` postfixes; `verified` (`print()` has no log sink) |
+| `libavutil/{imgutils.c,imgutils.h}` | Max pixel steps, line and plane sizing, pointer/array setup, owned image allocation, plane and image copying (including the uncached and `copy2` wrappers), buffer-size, image-size and SAR checks, and color/black fills; `verified` (slices and owned buffers replace pointer outputs; invalid lengths return errors; PAL8 allocation leaves a zeroed palette where the original leaves it uninitialized) |
 | `libavutil/{channel_layout.c,channel_layout.h}` | The standard-layout table and masks, channel-layout types, custom/mask/default/standard/copy/check helpers, channel lookup and indexing, subset/compare/ambisonic order/retype, the full string parser and describer, and channel names/descriptions; `verified` |
 | `libavutil/opt.c` | `av_opt_eval_flags()` and the flags path of `set_string_number()`, the other numeric types through `set_string_number()`, the boolean, string, binary, dictionary, image-size, video-rate, color, duration, pixel-format, sample-format and channel-layout setters, and the AVClass machinery (lookup, children, defaults, set/get, flags, defaults checks, copy/free, dictionaries and from-string parsing), the typed set/get helpers, show/serialize, the range-query API (default ranges, per-class callbacks and multi-component selection), and the array option API (`AVOptionArrayDef`, array defaults, escaped splitting, `av_opt_get_array_size`, `av_opt_get_array`, `av_opt_set_array` insert/replace/remove, conversions, copy/free and array show/serialize), and the `av_opt_set_dict`/`av_opt_set_dict2` and `av_opt_is_set_to_default`/`av_opt_is_set_to_default_by_name` wrappers; `verified` |
 | `libavutil/{pixdesc.c,pixdesc.h,pixfmt.h}` | The full 270-format pixel descriptor catalog with name lookup, iteration, fixed-width format strings and derived-bit helpers; image-line read/write for 8/16/32-bit and packed bitstream layouts; color range/primaries/transfer/space/chroma/alpha names, reverse lookups and chroma positions; the loss flags, `av_get_pix_fmt_loss` and `av_find_best_pix_fmt_of_2`; the pixel-format and color enum constants; `verified` |
 | `libavutil/{samplefmt.c,samplefmt.h}` | The sample-format catalog, metadata queries, format strings, buffer sizing, and the fill/allocation/copy/silence helpers with owned plane buffers; `verified` |
 | `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
-| Everything else in the manifest | `not_started` (4,813 rows) |
+| Everything else in the manifest | `not_started` (4,811 rows) |
 
 ## Check the workspace
 
