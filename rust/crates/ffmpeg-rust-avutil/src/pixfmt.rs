@@ -1,9 +1,9 @@
 //! Pixel format identifiers.
 //!
-//! Rust counterpart of the `AVPixelFormat` enum in `libavutil/pixfmt.h`.
-//! The values are those the original headers produce on the recorded
-//! little-endian x86_64 target. Every identifier that [`crate::pixdesc`]
-//! describes is listed in enum order.
+//! Rust counterpart of the `AVPixelFormat` enum and the color metadata enums
+//! in `libavutil/pixfmt.h`. The values are those the original headers produce
+//! on the recorded little-endian x86_64 target. Every identifier that
+//! [`crate::pixdesc`] describes is listed in enum order.
 
 /// No pixel format.
 pub const AV_PIX_FMT_NONE: i32 = -1;
@@ -551,3 +551,171 @@ pub const AV_PIX_FMT_XYZP12BE: i32 = 269;
 
 /// Number of pixel formats.
 pub const AV_PIX_FMT_NB: i32 = 270;
+
+/// `AVCOL_PRI_RESERVED0`.
+pub const AVCOL_PRI_RESERVED0: i32 = 0;
+/// `AVCOL_PRI_BT709`.
+pub const AVCOL_PRI_BT709: i32 = 1;
+/// `AVCOL_PRI_UNSPECIFIED`.
+pub const AVCOL_PRI_UNSPECIFIED: i32 = 2;
+/// `AVCOL_PRI_RESERVED`.
+pub const AVCOL_PRI_RESERVED: i32 = 3;
+/// `AVCOL_PRI_BT470M`.
+pub const AVCOL_PRI_BT470M: i32 = 4;
+/// `AVCOL_PRI_BT470BG`.
+pub const AVCOL_PRI_BT470BG: i32 = 5;
+/// `AVCOL_PRI_SMPTE170M`.
+pub const AVCOL_PRI_SMPTE170M: i32 = 6;
+/// `AVCOL_PRI_SMPTE240M`.
+pub const AVCOL_PRI_SMPTE240M: i32 = 7;
+/// `AVCOL_PRI_FILM`.
+pub const AVCOL_PRI_FILM: i32 = 8;
+/// `AVCOL_PRI_BT2020`.
+pub const AVCOL_PRI_BT2020: i32 = 9;
+/// `AVCOL_PRI_SMPTE428`.
+pub const AVCOL_PRI_SMPTE428: i32 = 10;
+/// `AVCOL_PRI_SMPTEST428_1`, the original name of [`AVCOL_PRI_SMPTE428`].
+pub const AVCOL_PRI_SMPTEST428_1: i32 = AVCOL_PRI_SMPTE428;
+/// `AVCOL_PRI_SMPTE431`.
+pub const AVCOL_PRI_SMPTE431: i32 = 11;
+/// `AVCOL_PRI_SMPTE432`.
+pub const AVCOL_PRI_SMPTE432: i32 = 12;
+/// `AVCOL_PRI_EBU3213`.
+pub const AVCOL_PRI_EBU3213: i32 = 22;
+/// `AVCOL_PRI_JEDEC_P22`, another name for [`AVCOL_PRI_EBU3213`].
+pub const AVCOL_PRI_JEDEC_P22: i32 = AVCOL_PRI_EBU3213;
+/// Number of standard color primaries.
+pub const AVCOL_PRI_NB: i32 = 23;
+/// First custom color-primary extension value.
+pub const AVCOL_PRI_EXT_BASE: i32 = 256;
+/// `AVCOL_PRI_V_GAMUT`.
+pub const AVCOL_PRI_V_GAMUT: i32 = AVCOL_PRI_EXT_BASE;
+/// Number of custom color-primary extension values.
+pub const AVCOL_PRI_EXT_NB: i32 = 257;
+
+/// `AVCOL_TRC_RESERVED0`.
+pub const AVCOL_TRC_RESERVED0: i32 = 0;
+/// `AVCOL_TRC_BT709`.
+pub const AVCOL_TRC_BT709: i32 = 1;
+/// `AVCOL_TRC_UNSPECIFIED`.
+pub const AVCOL_TRC_UNSPECIFIED: i32 = 2;
+/// `AVCOL_TRC_RESERVED`.
+pub const AVCOL_TRC_RESERVED: i32 = 3;
+/// `AVCOL_TRC_GAMMA22`.
+pub const AVCOL_TRC_GAMMA22: i32 = 4;
+/// `AVCOL_TRC_GAMMA28`.
+pub const AVCOL_TRC_GAMMA28: i32 = 5;
+/// `AVCOL_TRC_SMPTE170M`.
+pub const AVCOL_TRC_SMPTE170M: i32 = 6;
+/// `AVCOL_TRC_SMPTE240M`.
+pub const AVCOL_TRC_SMPTE240M: i32 = 7;
+/// `AVCOL_TRC_LINEAR`.
+pub const AVCOL_TRC_LINEAR: i32 = 8;
+/// `AVCOL_TRC_LOG`.
+pub const AVCOL_TRC_LOG: i32 = 9;
+/// `AVCOL_TRC_LOG_SQRT`.
+pub const AVCOL_TRC_LOG_SQRT: i32 = 10;
+/// `AVCOL_TRC_IEC61966_2_4`.
+pub const AVCOL_TRC_IEC61966_2_4: i32 = 11;
+/// `AVCOL_TRC_BT1361_ECG`.
+pub const AVCOL_TRC_BT1361_ECG: i32 = 12;
+/// `AVCOL_TRC_IEC61966_2_1`.
+pub const AVCOL_TRC_IEC61966_2_1: i32 = 13;
+/// `AVCOL_TRC_BT2020_10`.
+pub const AVCOL_TRC_BT2020_10: i32 = 14;
+/// `AVCOL_TRC_BT2020_12`.
+pub const AVCOL_TRC_BT2020_12: i32 = 15;
+/// `AVCOL_TRC_SMPTE2084`.
+pub const AVCOL_TRC_SMPTE2084: i32 = 16;
+/// `AVCOL_TRC_SMPTEST2084`, the original name of [`AVCOL_TRC_SMPTE2084`].
+pub const AVCOL_TRC_SMPTEST2084: i32 = AVCOL_TRC_SMPTE2084;
+/// `AVCOL_TRC_SMPTE428`.
+pub const AVCOL_TRC_SMPTE428: i32 = 17;
+/// `AVCOL_TRC_SMPTEST428_1`, the original name of [`AVCOL_TRC_SMPTE428`].
+pub const AVCOL_TRC_SMPTEST428_1: i32 = AVCOL_TRC_SMPTE428;
+/// `AVCOL_TRC_ARIB_STD_B67`.
+pub const AVCOL_TRC_ARIB_STD_B67: i32 = 18;
+/// Number of standard transfer characteristics.
+pub const AVCOL_TRC_NB: i32 = 19;
+/// First custom transfer-characteristic extension value.
+pub const AVCOL_TRC_EXT_BASE: i32 = 256;
+/// `AVCOL_TRC_V_LOG`.
+pub const AVCOL_TRC_V_LOG: i32 = AVCOL_TRC_EXT_BASE;
+/// Number of custom transfer-characteristic extension values.
+pub const AVCOL_TRC_EXT_NB: i32 = 257;
+
+/// `AVCOL_SPC_RGB`.
+pub const AVCOL_SPC_RGB: i32 = 0;
+/// `AVCOL_SPC_BT709`.
+pub const AVCOL_SPC_BT709: i32 = 1;
+/// `AVCOL_SPC_UNSPECIFIED`.
+pub const AVCOL_SPC_UNSPECIFIED: i32 = 2;
+/// `AVCOL_SPC_RESERVED`.
+pub const AVCOL_SPC_RESERVED: i32 = 3;
+/// `AVCOL_SPC_FCC`.
+pub const AVCOL_SPC_FCC: i32 = 4;
+/// `AVCOL_SPC_BT470BG`.
+pub const AVCOL_SPC_BT470BG: i32 = 5;
+/// `AVCOL_SPC_SMPTE170M`.
+pub const AVCOL_SPC_SMPTE170M: i32 = 6;
+/// `AVCOL_SPC_SMPTE240M`.
+pub const AVCOL_SPC_SMPTE240M: i32 = 7;
+/// `AVCOL_SPC_YCGCO`.
+pub const AVCOL_SPC_YCGCO: i32 = 8;
+/// `AVCOL_SPC_YCOCG`, the original name of [`AVCOL_SPC_YCGCO`].
+pub const AVCOL_SPC_YCOCG: i32 = AVCOL_SPC_YCGCO;
+/// `AVCOL_SPC_BT2020_NCL`.
+pub const AVCOL_SPC_BT2020_NCL: i32 = 9;
+/// `AVCOL_SPC_BT2020_CL`.
+pub const AVCOL_SPC_BT2020_CL: i32 = 10;
+/// `AVCOL_SPC_SMPTE2085`.
+pub const AVCOL_SPC_SMPTE2085: i32 = 11;
+/// `AVCOL_SPC_CHROMA_DERIVED_NCL`.
+pub const AVCOL_SPC_CHROMA_DERIVED_NCL: i32 = 12;
+/// `AVCOL_SPC_CHROMA_DERIVED_CL`.
+pub const AVCOL_SPC_CHROMA_DERIVED_CL: i32 = 13;
+/// `AVCOL_SPC_ICTCP`.
+pub const AVCOL_SPC_ICTCP: i32 = 14;
+/// `AVCOL_SPC_IPT_C2`.
+pub const AVCOL_SPC_IPT_C2: i32 = 15;
+/// `AVCOL_SPC_YCGCO_RE`.
+pub const AVCOL_SPC_YCGCO_RE: i32 = 16;
+/// `AVCOL_SPC_YCGCO_RO`.
+pub const AVCOL_SPC_YCGCO_RO: i32 = 17;
+/// Number of YUV colorspaces.
+pub const AVCOL_SPC_NB: i32 = 18;
+
+/// `AVCOL_RANGE_UNSPECIFIED`.
+pub const AVCOL_RANGE_UNSPECIFIED: i32 = 0;
+/// `AVCOL_RANGE_MPEG`.
+pub const AVCOL_RANGE_MPEG: i32 = 1;
+/// `AVCOL_RANGE_JPEG`.
+pub const AVCOL_RANGE_JPEG: i32 = 2;
+/// Number of color ranges.
+pub const AVCOL_RANGE_NB: i32 = 3;
+
+/// `AVCHROMA_LOC_UNSPECIFIED`.
+pub const AVCHROMA_LOC_UNSPECIFIED: i32 = 0;
+/// `AVCHROMA_LOC_LEFT`.
+pub const AVCHROMA_LOC_LEFT: i32 = 1;
+/// `AVCHROMA_LOC_CENTER`.
+pub const AVCHROMA_LOC_CENTER: i32 = 2;
+/// `AVCHROMA_LOC_TOPLEFT`.
+pub const AVCHROMA_LOC_TOPLEFT: i32 = 3;
+/// `AVCHROMA_LOC_TOP`.
+pub const AVCHROMA_LOC_TOP: i32 = 4;
+/// `AVCHROMA_LOC_BOTTOMLEFT`.
+pub const AVCHROMA_LOC_BOTTOMLEFT: i32 = 5;
+/// `AVCHROMA_LOC_BOTTOM`.
+pub const AVCHROMA_LOC_BOTTOM: i32 = 6;
+/// Number of chroma locations.
+pub const AVCHROMA_LOC_NB: i32 = 7;
+
+/// `AVALPHA_MODE_UNSPECIFIED`.
+pub const AVALPHA_MODE_UNSPECIFIED: i32 = 0;
+/// `AVALPHA_MODE_PREMULTIPLIED`.
+pub const AVALPHA_MODE_PREMULTIPLIED: i32 = 1;
+/// `AVALPHA_MODE_STRAIGHT`.
+pub const AVALPHA_MODE_STRAIGHT: i32 = 2;
+/// Number of alpha modes.
+pub const AVALPHA_MODE_NB: i32 = 3;

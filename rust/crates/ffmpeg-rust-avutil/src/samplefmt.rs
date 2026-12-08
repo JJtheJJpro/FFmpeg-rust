@@ -515,9 +515,6 @@ pub fn av_samples_copy(
     }
     let planar = av_sample_fmt_is_planar(dst.sample_fmt) != 0;
     let bytes = av_get_bytes_per_sample(dst.sample_fmt);
-    if bytes == 0 {
-        return Err(AVERROR_EINVAL);
-    }
     let block_align = i64::from(bytes)
         * if planar {
             1
@@ -557,9 +554,6 @@ pub fn av_samples_set_silence(
 ) -> Result<(), i32> {
     let planar = av_sample_fmt_is_planar(buffer.sample_fmt) != 0;
     let bytes = av_get_bytes_per_sample(buffer.sample_fmt);
-    if bytes == 0 {
-        return Err(AVERROR_EINVAL);
-    }
     let block_align = i64::from(bytes)
         * if planar {
             1

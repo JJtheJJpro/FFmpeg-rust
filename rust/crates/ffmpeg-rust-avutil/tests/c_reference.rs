@@ -3095,6 +3095,213 @@ fn pixdesc_matches_the_compiled_original() {
     assert_eq!(actual_next, expected_next);
 }
 
+fn reference_image_line_storage() -> Vec<Vec<u8>> {
+    (0..4)
+        .map(|plane| {
+            (0..1024)
+                .map(|index| (7 + plane * 61 + index * 13 + (index / 64) * 29) as u8)
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn pixdesc_color_and_image_line_match_the_compiled_original() {
+    fn text(field: &str) -> Option<String> {
+        nullable_field(field).map(|bytes| String::from_utf8(bytes).unwrap())
+    }
+
+    fn check_result(actual: Result<i32, i32>, expected: i32, what: &str) {
+        match actual {
+            Ok(value) => assert_eq!(value, expected, "{what}"),
+            Err(error) => assert_eq!(error, expected, "{what}"),
+        }
+    }
+
+    for fields in cases("colrange") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_color_range_name(value).map(str::to_owned),
+            text(fields[1]),
+            "range name {value}"
+        );
+    }
+    for fields in cases("colpri") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_color_primaries_name(value).map(str::to_owned),
+            text(fields[1]),
+            "primaries name {value}"
+        );
+    }
+    for fields in cases("coltrc") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_color_transfer_name(value).map(str::to_owned),
+            text(fields[1]),
+            "transfer name {value}"
+        );
+    }
+    for fields in cases("colspc") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_color_space_name(value).map(str::to_owned),
+            text(fields[1]),
+            "space name {value}"
+        );
+    }
+    for fields in cases("colloc") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_chroma_location_name(value).map(str::to_owned),
+            text(fields[1]),
+            "location name {value}"
+        );
+    }
+    for fields in cases("colalpha") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_alpha_mode_name(value).map(str::to_owned),
+            text(fields[1]),
+            "alpha name {value}"
+        );
+    }
+
+    for fields in cases("colfromrange") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_color_range_from_name(&name),
+            expected,
+            &format!("range from {name:?}"),
+        );
+    }
+    for fields in cases("colfrompri") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_color_primaries_from_name(&name),
+            expected,
+            &format!("primaries from {name:?}"),
+        );
+    }
+    for fields in cases("colfromtrc") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_color_transfer_from_name(&name),
+            expected,
+            &format!("transfer from {name:?}"),
+        );
+    }
+    for fields in cases("colfromspc") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_color_space_from_name(&name),
+            expected,
+            &format!("space from {name:?}"),
+        );
+    }
+    for fields in cases("colfromloc") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_chroma_location_from_name(&name),
+            expected,
+            &format!("location from {name:?}"),
+        );
+    }
+    for fields in cases("colfromalpha") {
+        let name = hex_field(fields[0]);
+        let expected: i32 = fields[1].parse().unwrap();
+        check_result(
+            pixdesc::av_alpha_mode_from_name(&name),
+            expected,
+            &format!("alpha from {name:?}"),
+        );
+    }
+
+    for fields in cases("chromapos") {
+        let value: i32 = fields[0].parse().unwrap();
+        let expected_ret: i32 = fields[1].parse().unwrap();
+        let expected_x: i32 = fields[2].parse().unwrap();
+        let expected_y: i32 = fields[3].parse().unwrap();
+        match pixdesc::av_chroma_location_enum_to_pos(value) {
+            Ok((x, y)) => {
+                assert_eq!(expected_ret, 0, "chroma position {value}");
+                assert_eq!((x, y), (expected_x, expected_y), "chroma position {value}");
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret, "chroma position {value}");
+                assert_eq!((expected_x, expected_y), (-999, -999));
+            }
+        }
+    }
+    for fields in cases("chromaposrev") {
+        let x: i32 = fields[0].parse().unwrap();
+        let y: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_chroma_location_pos_to_enum(x, y),
+            fields[2].parse::<i32>().unwrap(),
+            "chroma position ({x}, {y})"
+        );
+    }
+
+    for fields in cases("imgread") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let x: i32 = fields[1].parse().unwrap();
+        let y: i32 = fields[2].parse().unwrap();
+        let c: i32 = fields[3].parse().unwrap();
+        let w: i32 = fields[4].parse().unwrap();
+        let palette = fields[5] == "1";
+        let desc = pixdesc::av_pix_fmt_desc_get(fmt).unwrap();
+        let storage = reference_image_line_storage();
+        let planes: Vec<&[u8]> = storage.iter().map(Vec::as_slice).collect();
+        let mut values = vec![0u32; w as usize];
+        pixdesc::av_read_image_line2(&mut values, &planes, &[64; 4], desc, x, y, c, w, palette)
+            .unwrap_or_else(|error| panic!("read {}: {error}", desc.name));
+        let expected: Vec<u32> = fields[7..]
+            .iter()
+            .map(|field| u32::from_str_radix(field, 16).unwrap())
+            .collect();
+        assert_eq!(values, expected, "read {} c{c}", desc.name);
+    }
+
+    for fields in cases("imgwrite") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let x: i32 = fields[1].parse().unwrap();
+        let y: i32 = fields[2].parse().unwrap();
+        let c: i32 = fields[3].parse().unwrap();
+        let w: i32 = fields[4].parse().unwrap();
+        let desc = pixdesc::av_pix_fmt_desc_get(fmt).unwrap();
+        let values: Vec<u32> = fields[7..]
+            .iter()
+            .map(|field| u32::from_str_radix(field, 16).unwrap())
+            .collect();
+        assert_eq!(values.len(), w as usize);
+        let mut storage = vec![vec![0u8; 1024]; 4];
+        {
+            let mut planes: Vec<&mut [u8]> = storage.iter_mut().map(Vec::as_mut_slice).collect();
+            pixdesc::av_write_image_line2(&values, &mut planes, &[64; 4], desc, x, y, c, w)
+                .unwrap_or_else(|error| panic!("write {}: {error}", desc.name));
+        }
+        let plane = desc.comp[c as usize].plane as usize;
+        let row_start = y as usize * 64;
+        assert_eq!(
+            hex_encode(&storage[plane][row_start..row_start + 32]),
+            fields[6],
+            "bytes of {} c{c}",
+            desc.name
+        );
+        let planes: Vec<&[u8]> = storage.iter().map(Vec::as_slice).collect();
+        let mut actual = vec![0u32; w as usize];
+        pixdesc::av_read_image_line2(&mut actual, &planes, &[64; 4], desc, x, y, c, w, false)
+            .unwrap_or_else(|error| panic!("readback {}: {error}", desc.name));
+        assert_eq!(actual, values, "write {} c{c}", desc.name);
+    }
+}
+
 fn layout_order(code: i32) -> channel_layout::AVChannelOrder {
     match code {
         0 => channel_layout::AVChannelOrder::Unspec,

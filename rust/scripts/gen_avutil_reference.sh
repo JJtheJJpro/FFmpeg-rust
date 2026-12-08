@@ -4353,6 +4353,227 @@ static void pixdesc_records(void)
     }
 }
 
+static void image_line_fill(uint8_t storage[4][1024], int linesize)
+{
+    for (int p = 0; p < 4; p++)
+        for (int i = 0; i < 1024; i++)
+            storage[p][i] = (uint8_t)(7 + p * 61 + i * 13 +
+                                     (i / linesize) * 29);
+}
+
+static void image_line_read_record(int fmt, int x, int y, int c, int w,
+                                   int pal, int elem)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(fmt);
+    uint8_t storage[4][1024];
+    const uint8_t *data[4] = { storage[0], storage[1], storage[2], storage[3] };
+    int linesize[4] = { 64, 64, 64, 64 };
+    uint16_t dst16[64] = { 0 };
+    uint32_t dst32[64] = { 0 };
+
+    image_line_fill(storage, 64);
+    if (elem == 4)
+        av_read_image_line2(dst32, data, linesize, desc, x, y, c, w, pal, 4);
+    else
+        av_read_image_line(dst16, data, linesize, desc, x, y, c, w, pal);
+
+    printf("imgread %d %d %d %d %d %d %d", fmt, x, y, c, w, pal, elem);
+    for (int i = 0; i < w; i++)
+        printf(" %08x", elem == 4 ? dst32[i] : dst16[i]);
+    printf("\n");
+}
+
+static void image_line_write_record(int fmt, int x, int y, int c, int w,
+                                    int elem, const uint32_t *values)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(fmt);
+    uint8_t storage[4][1024] = {{ 0 }};
+    uint8_t *write_data[4] = { storage[0], storage[1], storage[2], storage[3] };
+    const uint8_t *read_data[4] = { storage[0], storage[1], storage[2], storage[3] };
+    int linesize[4] = { 64, 64, 64, 64 };
+    uint16_t src16[64], dst16[64] = { 0 };
+    uint32_t src32[64], dst32[64] = { 0 };
+    int plane = desc->comp[c].plane;
+
+    for (int i = 0; i < w; i++) {
+        src16[i] = (uint16_t)values[i];
+        src32[i] = values[i];
+    }
+    if (elem == 4)
+        av_write_image_line2(src32, write_data, linesize, desc, x, y, c, w, 4);
+    else
+        av_write_image_line(src16, write_data, linesize, desc, x, y, c, w);
+
+    printf("imgwrite %d %d %d %d %d %d ", fmt, x, y, c, w, elem);
+    print_hex(storage[plane] + y * linesize[plane], 32);
+    if (elem == 4)
+        av_read_image_line2(dst32, read_data, linesize, desc, x, y, c, w, 0, 4);
+    else
+        av_read_image_line(dst16, read_data, linesize, desc, x, y, c, w, 0);
+    for (int i = 0; i < w; i++)
+        printf(" %08x", elem == 4 ? dst32[i] : dst16[i]);
+    printf("\n");
+}
+
+/* libavutil/pixdesc.c: image-line access, color metadata names and chroma
+ * positions. */
+static void image_and_color_records(void)
+{
+    static const struct { int fmt, x, y, c, w, pal, elem; } reads[] = {
+        { AV_PIX_FMT_YUV420P,    0, 0, 0, 4, 0, 2 },
+        { AV_PIX_FMT_YUV420P,    2, 1, 1, 3, 0, 2 },
+        { AV_PIX_FMT_RGB24,      1, 0, 0, 3, 0, 2 },
+        { AV_PIX_FMT_RGB24,      1, 0, 1, 3, 0, 2 },
+        { AV_PIX_FMT_RGBA,       1, 0, 3, 3, 0, 2 },
+        { AV_PIX_FMT_YUV420P10LE,1, 1, 0, 3, 0, 2 },
+        { AV_PIX_FMT_YUV420P10BE,1, 1, 2, 3, 0, 2 },
+        { AV_PIX_FMT_RGB48LE,    0, 0, 1, 2, 0, 2 },
+        { AV_PIX_FMT_RGB48BE,    0, 0, 2, 2, 0, 2 },
+        { AV_PIX_FMT_MONOWHITE,  3, 0, 0, 8, 0, 2 },
+        { AV_PIX_FMT_MONOBLACK,  5, 1, 0, 6, 0, 2 },
+        { AV_PIX_FMT_BGR4,       1, 0, 1, 5, 0, 2 },
+        { AV_PIX_FMT_PAL8,       0, 0, 0, 4, 1, 2 },
+        { AV_PIX_FMT_PAL8,       0, 0, 0, 4, 0, 2 },
+        { AV_PIX_FMT_XV30BE,     0, 0, 1, 3, 0, 2 },
+        { AV_PIX_FMT_XV30BE,     0, 0, 3, 3, 0, 2 },
+        { AV_PIX_FMT_XV30LE,     1, 0, 0, 3, 0, 2 },
+        { AV_PIX_FMT_XV30LE,     1, 0, 3, 3, 0, 2 },
+        { AV_PIX_FMT_GRAY32LE,   1, 0, 0, 2, 0, 4 },
+        { AV_PIX_FMT_RGBAF32LE,  1, 0, 3, 2, 0, 4 },
+        { AV_PIX_FMT_XYZ12LE,    1, 0, 0, 2, 0, 2 },
+    };
+    for (unsigned i = 0; i < sizeof(reads) / sizeof(*reads); i++)
+        image_line_read_record(reads[i].fmt, reads[i].x, reads[i].y,
+                               reads[i].c, reads[i].w, reads[i].pal,
+                               reads[i].elem);
+
+    static const uint32_t bytes3[] = { 5, 6, 7 };
+    static const uint32_t rgb3[] = { 10, 20, 30 };
+    static const uint32_t ten3[] = { 0x001, 0x3ff, 0x200 };
+    static const uint32_t wide2[] = { 0x1234, 0xabcd };
+    static const uint32_t mono8[] = { 1, 0, 1, 1, 0, 1, 0, 0 };
+    static const uint32_t mono6[] = { 1, 0, 1, 1, 0, 1 };
+    static const uint32_t bits5[] = { 1, 0, 1, 1, 0 };
+    static const uint32_t pal4[] = { 1, 2, 3, 4 };
+    static const uint32_t three[] = { 1, 2, 3 };
+    static const uint32_t le3[] = { 0x101, 0x202, 0x303 };
+    static const uint32_t alpha3[] = { 1, 2, 3 };
+    static const uint32_t deep2[] = { 0x12345678, 0x9abcdef0 };
+    static const uint32_t f32_2[] = { 0x3f800000, 0x40000000 };
+    static const uint32_t xyz2[] = { 0x123, 0xabc };
+    static const struct { int fmt, x, y, c, w, elem;
+                          const uint32_t *values; } writes[] = {
+        { AV_PIX_FMT_YUV420P,    1, 1, 1, 3, 2, bytes3 },
+        { AV_PIX_FMT_RGB24,      0, 0, 2, 3, 2, rgb3 },
+        { AV_PIX_FMT_YUV420P10LE,1, 0, 0, 3, 2, ten3 },
+        { AV_PIX_FMT_YUV420P10BE,1, 0, 0, 3, 2, ten3 },
+        { AV_PIX_FMT_RGB48BE,    0, 0, 2, 2, 2, wide2 },
+        { AV_PIX_FMT_MONOWHITE,  2, 0, 0, 8, 2, mono8 },
+        { AV_PIX_FMT_MONOBLACK,  5, 1, 0, 6, 2, mono6 },
+        { AV_PIX_FMT_BGR4,       1, 0, 1, 5, 2, bits5 },
+        { AV_PIX_FMT_PAL8,       0, 0, 0, 4, 2, pal4 },
+        { AV_PIX_FMT_XV30BE,     0, 0, 1, 3, 2, three },
+        { AV_PIX_FMT_XV30BE,     0, 0, 3, 3, 2, alpha3 },
+        { AV_PIX_FMT_XV30LE,     1, 0, 0, 3, 2, le3 },
+        { AV_PIX_FMT_XV30LE,     1, 0, 3, 3, 2, alpha3 },
+        { AV_PIX_FMT_GRAY32LE,   1, 0, 0, 2, 4, deep2 },
+        { AV_PIX_FMT_RGBAF32LE,  1, 0, 3, 2, 4, f32_2 },
+        { AV_PIX_FMT_XYZ12LE,    0, 0, 0, 2, 2, xyz2 },
+    };
+    for (unsigned i = 0; i < sizeof(writes) / sizeof(*writes); i++)
+        image_line_write_record(writes[i].fmt, writes[i].x, writes[i].y,
+                                writes[i].c, writes[i].w, writes[i].elem,
+                                writes[i].values);
+
+    for (int i = -2; i < AVCOL_RANGE_NB + 2; i++) {
+        printf("colrange %d ", i);
+        print_opt_value(av_color_range_name(i));
+        printf("\n");
+    }
+    for (int i = -2; i < AVCOL_PRI_NB + 2; i++) {
+        printf("colpri %d ", i);
+        print_opt_value(av_color_primaries_name(i));
+        printf("\n");
+    }
+    for (int i = 254; i < AVCOL_PRI_EXT_NB + 2; i++) {
+        printf("colpri %d ", i);
+        print_opt_value(av_color_primaries_name(i));
+        printf("\n");
+    }
+    for (int i = -2; i < AVCOL_TRC_NB + 2; i++) {
+        printf("coltrc %d ", i);
+        print_opt_value(av_color_transfer_name(i));
+        printf("\n");
+    }
+    for (int i = 254; i < AVCOL_TRC_EXT_NB + 2; i++) {
+        printf("coltrc %d ", i);
+        print_opt_value(av_color_transfer_name(i));
+        printf("\n");
+    }
+    for (int i = -2; i < AVCOL_SPC_NB + 2; i++) {
+        printf("colspc %d ", i);
+        print_opt_value(av_color_space_name(i));
+        printf("\n");
+    }
+    for (int i = -2; i < AVCHROMA_LOC_NB + 2; i++) {
+        printf("colloc %d ", i);
+        print_opt_value(av_chroma_location_name(i));
+        printf("\n");
+    }
+    for (int i = -2; i < AVALPHA_MODE_NB + 2; i++) {
+        printf("colalpha %d ", i);
+        print_opt_value(av_alpha_mode_name(i));
+        printf("\n");
+    }
+
+    static const char *const names[] = {
+        "unknown", "tv", "pc", "reserved", "bt709", "bt470m", "bt470bg",
+        "smpte170m", "smpte240m", "film", "bt2020", "smpte428",
+        "smpte431", "smpte432", "ebu3213", "vgamut", "linear", "log100",
+        "log316", "iec61966-2-4", "bt1361e", "iec61966-2-1", "bt2020-10",
+        "bt2020-12", "smpte2084", "arib-std-b67", "vlog", "gbr", "fcc",
+        "ycgco", "bt2020nc", "bt2020c", "smpte2085", "chroma-derived-nc",
+        "chroma-derived-c", "ictcp", "ipt-c2", "ycgco-re", "ycgco-ro",
+        "unspecified", "left", "center", "topleft", "top", "bottomleft",
+        "bottom", "premultiplied", "straight", "bogus", "", "BT709",
+        "tv ",
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(*names); i++) {
+        printf("colfromrange ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_color_range_from_name(names[i]));
+        printf("colfrompri ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_color_primaries_from_name(names[i]));
+        printf("colfromtrc ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_color_transfer_from_name(names[i]));
+        printf("colfromspc ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_color_space_from_name(names[i]));
+        printf("colfromloc ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_chroma_location_from_name(names[i]));
+        printf("colfromalpha ");
+        print_opt_value(names[i]);
+        printf(" %d\n", av_alpha_mode_from_name(names[i]));
+    }
+
+    for (int i = -1; i < AVCHROMA_LOC_NB + 1; i++) {
+        int xpos = -999, ypos = -999;
+        int ret = av_chroma_location_enum_to_pos(&xpos, &ypos, i);
+        printf("chromapos %d %d %d %d\n", i, ret, xpos, ypos);
+    }
+    static const int positions[][2] = {
+        { 0, 0 }, { 0, 128 }, { 128, 0 }, { 128, 128 }, { 0, 256 },
+        { 128, 256 }, { 256, 128 }, { -1, 0 }, { 0, -1 }, { 999, 999 },
+        { 128, 384 },
+    };
+    for (unsigned i = 0; i < sizeof(positions) / sizeof(*positions); i++)
+        printf("chromaposrev %d %d %d\n", positions[i][0], positions[i][1],
+               av_chroma_location_pos_to_enum(positions[i][0], positions[i][1]));
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -4470,6 +4691,7 @@ int main(void)
     optarray_records();
     samplefmt_records();
     pixdesc_records();
+    image_and_color_records();
 
     return 0;
 }

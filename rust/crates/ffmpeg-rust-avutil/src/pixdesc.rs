@@ -2,9 +2,9 @@
 //!
 //! Rust counterpart of `libavutil/pixdesc.c` and `libavutil/pixdesc.h`.
 //! The catalog contains every descriptor of the original `AV_PIX_FMT_NB`
-//! array, in enum order; the lookup, iterator and derived-bit helpers follow
-//! the original. The image-line readers/writers, color metadata names and
-//! loss/score functions are not ported yet.
+//! array, in enum order; the lookup, iterator, derived-bit, image-line and
+//! color metadata helpers follow the original. The loss/score functions are
+//! not ported yet.
 
 use crate::avstring::{av_match_name, cstr};
 use crate::error::{AVERROR_EINVAL, AVERROR_ENOSYS};
@@ -4360,6 +4360,640 @@ pub fn av_pix_fmt_swap_endianness(pix_fmt: i32) -> i32 {
     get_pix_fmt_internal(&copied[..length])
 }
 
+/// An element type accepted by [`av_read_image_line2`] and
+/// [`av_write_image_line2`].
+///
+/// The original selects the element size with an integer argument; the Rust
+/// API selects it with the type of the slice instead.
+pub trait ImageLineElement: Copy {
+    /// Store one component value in this element type.
+    fn from_component(value: u32) -> Self;
+    /// Read the component value back out of this element.
+    fn into_component(self) -> u32;
+}
+
+impl ImageLineElement for u16 {
+    fn from_component(value: u32) -> Self {
+        value as Self
+    }
+
+    fn into_component(self) -> u32 {
+        u32::from(self)
+    }
+}
+
+impl ImageLineElement for u32 {
+    fn from_component(value: u32) -> Self {
+        value
+    }
+
+    fn into_component(self) -> u32 {
+        self
+    }
+}
+
+/// The component selected by `c`.
+///
+/// The original indexes the four-element `comp` array without consulting
+/// `nb_components`, so the fourth slot is reachable for formats such as
+/// `xv30be` whose table entry has four components but reports three. Only
+/// indices into that array are accepted here.
+fn image_line_component(desc: &AVPixFmtDescriptor, c: i32) -> Result<AVComponentDescriptor, i32> {
+    if !(0..desc.comp.len() as i32).contains(&c) {
+        return Err(AVERROR_EINVAL);
+    }
+    Ok(desc.comp[c as usize])
+}
+
+/// The byte offset of row `y` within a plane.
+fn image_line_row_start(y: i32, linesize: i32) -> Result<usize, i32> {
+    if y < 0 || linesize < 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    usize::try_from(i64::from(y) * i64::from(linesize)).map_err(|_| AVERROR_EINVAL)
+}
+
+/// `data[1][4 * value + component]`, the palette lookup of the original.
+fn image_line_palette(data: &[&[u8]], value: u32, component: i32) -> Result<u32, i32> {
+    let palette = data.get(1).ok_or(AVERROR_EINVAL)?;
+    let index = (value as usize)
+        .checked_mul(4)
+        .and_then(|base| base.checked_add(component as usize))
+        .ok_or(AVERROR_EINVAL)?;
+    palette
+        .get(index)
+        .map(|&byte| u32::from(byte))
+        .ok_or(AVERROR_EINVAL)
+}
+
+/// Read one of the original's 8-, 16- or 32-bit elements from a row.
+fn read_image_line_element(
+    row: &[u8],
+    index: usize,
+    width: usize,
+    big_endian: bool,
+) -> Result<u32, i32> {
+    let end = index.checked_add(width).ok_or(AVERROR_EINVAL)?;
+    let bytes = row.get(index..end).ok_or(AVERROR_EINVAL)?;
+    match width {
+        1 => Ok(u32::from(bytes[0])),
+        2 => {
+            let value = [bytes[0], bytes[1]];
+            Ok(u32::from(if big_endian {
+                u16::from_be_bytes(value)
+            } else {
+                u16::from_le_bytes(value)
+            }))
+        }
+        4 => {
+            let value = [bytes[0], bytes[1], bytes[2], bytes[3]];
+            Ok(if big_endian {
+                u32::from_be_bytes(value)
+            } else {
+                u32::from_le_bytes(value)
+            })
+        }
+        _ => Err(AVERROR_EINVAL),
+    }
+}
+
+/// `av_read_image_line2()`: read `w` components of channel `c` starting at
+/// `x`,`y` from image planes.
+///
+/// `dst` must hold at least `w` elements and `linesize` and `data` must have
+/// entries for the component's plane. `read_pal_component` indexes the palette
+/// in `data[1]` by the component value, as the original does. Out-of-bounds
+/// reads return `AVERROR(EINVAL)` instead of accessing memory outside the
+/// slices.
+#[allow(clippy::too_many_arguments)]
+pub fn av_read_image_line2<T: ImageLineElement>(
+    dst: &mut [T],
+    data: &[&[u8]],
+    linesize: &[i32],
+    desc: &AVPixFmtDescriptor,
+    x: i32,
+    y: i32,
+    c: i32,
+    w: i32,
+    read_pal_component: bool,
+) -> Result<(), i32> {
+    if w < 0 || x < 0 || y < 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let count = w as usize;
+    if dst.len() < count {
+        return Err(AVERROR_EINVAL);
+    }
+    let comp = image_line_component(desc, c)?;
+    if comp.depth == 0 {
+        return Ok(());
+    }
+    if !(1..=32).contains(&comp.depth) || comp.step <= 0 || comp.offset < 0 || comp.shift < 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let plane = usize::try_from(comp.plane).map_err(|_| AVERROR_EINVAL)?;
+    let plane_data = *data.get(plane).ok_or(AVERROR_EINVAL)?;
+    let line_size = *linesize.get(plane).ok_or(AVERROR_EINVAL)?;
+    let row_start = image_line_row_start(y, line_size)?;
+    let row = plane_data.get(row_start..).ok_or(AVERROR_EINVAL)?;
+    let mask = if comp.depth == 32 {
+        u32::MAX
+    } else {
+        (1u32 << comp.depth) - 1
+    };
+
+    if desc.flags & AV_PIX_FMT_FLAG_BITSTREAM != 0 {
+        if comp.step > 8 {
+            if comp.offset >= 32 {
+                return Err(AVERROR_EINVAL);
+            }
+            let bytes = count.checked_mul(4).ok_or(AVERROR_EINVAL)?;
+            let row = row.get(..bytes).ok_or(AVERROR_EINVAL)?;
+            for (index, out) in dst.iter_mut().take(count).enumerate() {
+                let start = index * 4;
+                let value = u32::from_be_bytes([
+                    row[start],
+                    row[start + 1],
+                    row[start + 2],
+                    row[start + 3],
+                ]);
+                let mut value = (value >> comp.offset) & mask;
+                if read_pal_component {
+                    value = image_line_palette(data, value, c)?;
+                }
+                *out = T::from_component(value);
+            }
+        } else {
+            if comp.depth > 8 {
+                return Err(AVERROR_EINVAL);
+            }
+            let skip = i64::from(x) * i64::from(comp.step) + i64::from(comp.offset);
+            let mut byte_index = skip >> 3;
+            let mut shift = 8 - comp.depth - ((skip & 7) as i32);
+            for out in dst.iter_mut().take(count) {
+                if !(0..=7).contains(&shift) {
+                    return Err(AVERROR_EINVAL);
+                }
+                let index = usize::try_from(byte_index).map_err(|_| AVERROR_EINVAL)?;
+                let byte = *row.get(index).ok_or(AVERROR_EINVAL)?;
+                let mut value = (u32::from(byte) >> shift) & mask;
+                if read_pal_component {
+                    value = image_line_palette(data, value, c)?;
+                }
+                *out = T::from_component(value);
+                shift -= comp.step;
+                byte_index -= i64::from(shift >> 3);
+                shift &= 7;
+            }
+        }
+    } else {
+        let shift = comp.shift;
+        if shift >= 32 {
+            return Err(AVERROR_EINVAL);
+        }
+        let is_8bit = shift + comp.depth <= 8;
+        let is_16bit = shift + comp.depth <= 16;
+        let width = if is_8bit {
+            1
+        } else if is_16bit {
+            2
+        } else {
+            4
+        };
+        let mut byte_index = i64::from(x) * i64::from(comp.step) + i64::from(comp.offset);
+        if is_8bit && desc.flags & AV_PIX_FMT_FLAG_BE != 0 {
+            byte_index += 1;
+        }
+        for out in dst.iter_mut().take(count) {
+            let index = usize::try_from(byte_index).map_err(|_| AVERROR_EINVAL)?;
+            let raw =
+                read_image_line_element(row, index, width, desc.flags & AV_PIX_FMT_FLAG_BE != 0)?;
+            let mut value = (raw >> shift) & mask;
+            if read_pal_component {
+                value = image_line_palette(data, value, c)?;
+            }
+            *out = T::from_component(value);
+            byte_index += i64::from(comp.step);
+        }
+    }
+    Ok(())
+}
+
+/// `av_read_image_line()`: the 16-bit-element form of
+/// [`av_read_image_line2`].
+#[allow(clippy::too_many_arguments)]
+pub fn av_read_image_line(
+    dst: &mut [u16],
+    data: &[&[u8]],
+    linesize: &[i32],
+    desc: &AVPixFmtDescriptor,
+    x: i32,
+    y: i32,
+    c: i32,
+    w: i32,
+    read_pal_component: bool,
+) -> Result<(), i32> {
+    av_read_image_line2(dst, data, linesize, desc, x, y, c, w, read_pal_component)
+}
+
+/// `av_write_image_line2()`: write `w` components of channel `c` starting at
+/// `x`,`y` into image planes.
+///
+/// The original ORs the source bits into the destination; that behavior is
+/// preserved. `src` must hold at least `w` elements and `linesize` and `data`
+/// must have entries for the component's plane. Out-of-bounds writes return
+/// `AVERROR(EINVAL)` instead of accessing memory outside the slices.
+#[allow(clippy::too_many_arguments)]
+pub fn av_write_image_line2<T: ImageLineElement>(
+    src: &[T],
+    data: &mut [&mut [u8]],
+    linesize: &[i32],
+    desc: &AVPixFmtDescriptor,
+    x: i32,
+    y: i32,
+    c: i32,
+    w: i32,
+) -> Result<(), i32> {
+    if w < 0 || x < 0 || y < 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let count = w as usize;
+    if src.len() < count {
+        return Err(AVERROR_EINVAL);
+    }
+    let comp = image_line_component(desc, c)?;
+    if comp.depth == 0 {
+        return Ok(());
+    }
+    if !(1..=32).contains(&comp.depth) || comp.step <= 0 || comp.offset < 0 || comp.shift < 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let plane = usize::try_from(comp.plane).map_err(|_| AVERROR_EINVAL)?;
+    let line_size = *linesize.get(plane).ok_or(AVERROR_EINVAL)?;
+    let row_start = image_line_row_start(y, line_size)?;
+    let row = data.get_mut(plane).ok_or(AVERROR_EINVAL)?;
+    if row_start > row.len() {
+        return Err(AVERROR_EINVAL);
+    }
+    let row = &mut row[row_start..];
+
+    if desc.flags & AV_PIX_FMT_FLAG_BITSTREAM != 0 {
+        if comp.step > 8 {
+            if comp.offset >= 32 {
+                return Err(AVERROR_EINVAL);
+            }
+            let mask = (((1u64 << comp.depth) - 1) << comp.offset) as u32;
+            let bytes = count.checked_mul(4).ok_or(AVERROR_EINVAL)?;
+            if row.len() < bytes {
+                return Err(AVERROR_EINVAL);
+            }
+            for (index, value) in src.iter().take(count).enumerate() {
+                let start = index * 4;
+                let bytes = row.get_mut(start..start + 4).ok_or(AVERROR_EINVAL)?;
+                let existing = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                let updated = (existing & !mask) | (value.into_component() << comp.offset);
+                bytes.copy_from_slice(&updated.to_be_bytes());
+            }
+        } else {
+            if comp.depth > 8 {
+                return Err(AVERROR_EINVAL);
+            }
+            let skip = i64::from(x) * i64::from(comp.step) + i64::from(comp.offset);
+            let mut byte_index = skip >> 3;
+            let mut shift = 8 - comp.depth - ((skip & 7) as i32);
+            for value in src.iter().take(count) {
+                if !(0..=7).contains(&shift) {
+                    return Err(AVERROR_EINVAL);
+                }
+                let index = usize::try_from(byte_index).map_err(|_| AVERROR_EINVAL)?;
+                let byte = row.get_mut(index).ok_or(AVERROR_EINVAL)?;
+                *byte |= (value.into_component() << shift) as u8;
+                shift -= comp.step;
+                byte_index -= i64::from(shift >> 3);
+                shift &= 7;
+            }
+        }
+    } else {
+        let shift = comp.shift;
+        if shift >= 32 {
+            return Err(AVERROR_EINVAL);
+        }
+        let is_8bit = shift + comp.depth <= 8;
+        let is_16bit = shift + comp.depth <= 16;
+        let width = if is_8bit {
+            1
+        } else if is_16bit {
+            2
+        } else {
+            4
+        };
+        let big_endian = desc.flags & AV_PIX_FMT_FLAG_BE != 0;
+        let mut byte_index = i64::from(x) * i64::from(comp.step) + i64::from(comp.offset);
+        if is_8bit && big_endian {
+            byte_index += 1;
+        }
+        for value in src.iter().take(count) {
+            let index = usize::try_from(byte_index).map_err(|_| AVERROR_EINVAL)?;
+            let raw = value.into_component() << shift;
+            if width == 1 {
+                let byte = row.get_mut(index).ok_or(AVERROR_EINVAL)?;
+                *byte |= raw as u8;
+            } else {
+                let end = index.checked_add(width).ok_or(AVERROR_EINVAL)?;
+                let bytes = row.get_mut(index..end).ok_or(AVERROR_EINVAL)?;
+                if width == 2 {
+                    let existing = if big_endian {
+                        u16::from_be_bytes([bytes[0], bytes[1]])
+                    } else {
+                        u16::from_le_bytes([bytes[0], bytes[1]])
+                    };
+                    let updated = existing | raw as u16;
+                    if big_endian {
+                        bytes.copy_from_slice(&updated.to_be_bytes());
+                    } else {
+                        bytes.copy_from_slice(&updated.to_le_bytes());
+                    }
+                } else {
+                    let existing = if big_endian {
+                        u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+                    } else {
+                        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+                    };
+                    let updated = existing | raw;
+                    if big_endian {
+                        bytes.copy_from_slice(&updated.to_be_bytes());
+                    } else {
+                        bytes.copy_from_slice(&updated.to_le_bytes());
+                    }
+                }
+            }
+            byte_index += i64::from(comp.step);
+        }
+    }
+    Ok(())
+}
+
+/// `av_write_image_line()`: the 16-bit-element form of
+/// [`av_write_image_line2`].
+#[allow(clippy::too_many_arguments)]
+pub fn av_write_image_line(
+    src: &[u16],
+    data: &mut [&mut [u8]],
+    linesize: &[i32],
+    desc: &AVPixFmtDescriptor,
+    x: i32,
+    y: i32,
+    c: i32,
+    w: i32,
+) -> Result<(), i32> {
+    av_write_image_line2(src, data, linesize, desc, x, y, c, w)
+}
+
+static COLOR_RANGE_NAMES: [&str; AVCOL_RANGE_NB as usize] = ["unknown", "tv", "pc"];
+
+static COLOR_PRIMARIES_NAMES: [Option<&str>; AVCOL_PRI_NB as usize] = [
+    Some("reserved"),
+    Some("bt709"),
+    Some("unknown"),
+    Some("reserved"),
+    Some("bt470m"),
+    Some("bt470bg"),
+    Some("smpte170m"),
+    Some("smpte240m"),
+    Some("film"),
+    Some("bt2020"),
+    Some("smpte428"),
+    Some("smpte431"),
+    Some("smpte432"),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    Some("ebu3213"),
+];
+
+static COLOR_PRIMARIES_NAMES_EXT: [&str; (AVCOL_PRI_EXT_NB - AVCOL_PRI_EXT_BASE) as usize] =
+    ["vgamut"];
+
+static COLOR_TRANSFER_NAMES: [&str; AVCOL_TRC_NB as usize] = [
+    "reserved",
+    "bt709",
+    "unknown",
+    "reserved",
+    "bt470m",
+    "bt470bg",
+    "smpte170m",
+    "smpte240m",
+    "linear",
+    "log100",
+    "log316",
+    "iec61966-2-4",
+    "bt1361e",
+    "iec61966-2-1",
+    "bt2020-10",
+    "bt2020-12",
+    "smpte2084",
+    "smpte428",
+    "arib-std-b67",
+];
+
+static COLOR_TRANSFER_NAMES_EXT: [&str; (AVCOL_TRC_EXT_NB - AVCOL_TRC_EXT_BASE) as usize] =
+    ["vlog"];
+
+static COLOR_SPACE_NAMES: [&str; AVCOL_SPC_NB as usize] = [
+    "gbr",
+    "bt709",
+    "unknown",
+    "reserved",
+    "fcc",
+    "bt470bg",
+    "smpte170m",
+    "smpte240m",
+    "ycgco",
+    "bt2020nc",
+    "bt2020c",
+    "smpte2085",
+    "chroma-derived-nc",
+    "chroma-derived-c",
+    "ictcp",
+    "ipt-c2",
+    "ycgco-re",
+    "ycgco-ro",
+];
+
+static CHROMA_LOCATION_NAMES: [&str; AVCHROMA_LOC_NB as usize] = [
+    "unspecified",
+    "left",
+    "center",
+    "topleft",
+    "top",
+    "bottomleft",
+    "bottom",
+];
+
+static ALPHA_MODE_NAMES: [&str; AVALPHA_MODE_NB as usize] =
+    ["unspecified", "premultiplied", "straight"];
+
+/// `av_color_range_name()`: the name of a color range.
+#[must_use]
+pub fn av_color_range_name(range: i32) -> Option<&'static str> {
+    if (0..AVCOL_RANGE_NB).contains(&range) {
+        Some(COLOR_RANGE_NAMES[range as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_color_range_from_name()`: the color range with `name`.
+pub fn av_color_range_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    COLOR_RANGE_NAMES
+        .iter()
+        .position(|candidate| candidate.as_bytes() == name)
+        .map_or(Err(AVERROR_EINVAL), |index| Ok(index as i32))
+}
+
+/// `av_color_primaries_name()`: the name of a color-primaries value.
+#[must_use]
+pub fn av_color_primaries_name(primaries: i32) -> Option<&'static str> {
+    if (0..AVCOL_PRI_NB).contains(&primaries) {
+        COLOR_PRIMARIES_NAMES[primaries as usize]
+    } else if (AVCOL_PRI_EXT_BASE..AVCOL_PRI_EXT_NB).contains(&primaries) {
+        Some(COLOR_PRIMARIES_NAMES_EXT[(primaries - AVCOL_PRI_EXT_BASE) as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_color_primaries_from_name()`: the primaries value with `name`.
+pub fn av_color_primaries_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    for (index, candidate) in COLOR_PRIMARIES_NAMES.iter().enumerate() {
+        if candidate.is_some_and(|candidate| candidate.as_bytes() == name) {
+            return Ok(index as i32);
+        }
+    }
+    for (index, candidate) in COLOR_PRIMARIES_NAMES_EXT.iter().enumerate() {
+        if candidate.as_bytes() == name {
+            return Ok(AVCOL_PRI_EXT_BASE + index as i32);
+        }
+    }
+    Err(AVERROR_EINVAL)
+}
+
+/// `av_color_transfer_name()`: the name of a transfer characteristic.
+#[must_use]
+pub fn av_color_transfer_name(transfer: i32) -> Option<&'static str> {
+    if (0..AVCOL_TRC_NB).contains(&transfer) {
+        Some(COLOR_TRANSFER_NAMES[transfer as usize])
+    } else if (AVCOL_TRC_EXT_BASE..AVCOL_TRC_EXT_NB).contains(&transfer) {
+        Some(COLOR_TRANSFER_NAMES_EXT[(transfer - AVCOL_TRC_EXT_BASE) as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_color_transfer_from_name()`: the transfer characteristic with `name`.
+pub fn av_color_transfer_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    for (index, candidate) in COLOR_TRANSFER_NAMES.iter().enumerate() {
+        if candidate.as_bytes() == name {
+            return Ok(index as i32);
+        }
+    }
+    for (index, candidate) in COLOR_TRANSFER_NAMES_EXT.iter().enumerate() {
+        if candidate.as_bytes() == name {
+            return Ok(AVCOL_TRC_EXT_BASE + index as i32);
+        }
+    }
+    Err(AVERROR_EINVAL)
+}
+
+/// `av_color_space_name()`: the name of a colorspace.
+#[must_use]
+pub fn av_color_space_name(space: i32) -> Option<&'static str> {
+    if (0..AVCOL_SPC_NB).contains(&space) {
+        Some(COLOR_SPACE_NAMES[space as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_color_space_from_name()`: the colorspace with `name`.
+pub fn av_color_space_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    COLOR_SPACE_NAMES
+        .iter()
+        .position(|candidate| candidate.as_bytes() == name)
+        .map_or(Err(AVERROR_EINVAL), |index| Ok(index as i32))
+}
+
+/// `av_chroma_location_name()`: the name of a chroma location.
+#[must_use]
+pub fn av_chroma_location_name(location: i32) -> Option<&'static str> {
+    if (0..AVCHROMA_LOC_NB).contains(&location) {
+        Some(CHROMA_LOCATION_NAMES[location as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_chroma_location_from_name()`: the chroma location with `name`.
+pub fn av_chroma_location_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    CHROMA_LOCATION_NAMES
+        .iter()
+        .position(|candidate| candidate.as_bytes() == name)
+        .map_or(Err(AVERROR_EINVAL), |index| Ok(index as i32))
+}
+
+/// `av_chroma_location_enum_to_pos()`: the sample position for a chroma
+/// location.
+pub fn av_chroma_location_enum_to_pos(location: i32) -> Result<(i32, i32), i32> {
+    if !(AVCHROMA_LOC_LEFT..AVCHROMA_LOC_NB).contains(&location) {
+        return Err(AVERROR_EINVAL);
+    }
+    let location = location - 1;
+    let y = if location < 4 { 1 } else { 0 };
+    Ok(((location & 1) * 128, ((location >> 1) ^ y) * 128))
+}
+
+/// `av_chroma_location_pos_to_enum()`: the chroma location for a sample
+/// position, or `AVCHROMA_LOC_UNSPECIFIED`.
+#[must_use]
+pub fn av_chroma_location_pos_to_enum(xpos: i32, ypos: i32) -> i32 {
+    for location in (AVCHROMA_LOC_UNSPECIFIED + 1)..AVCHROMA_LOC_NB {
+        if av_chroma_location_enum_to_pos(location) == Ok((xpos, ypos)) {
+            return location;
+        }
+    }
+    AVCHROMA_LOC_UNSPECIFIED
+}
+
+/// `av_alpha_mode_name()`: the name of an alpha mode.
+#[must_use]
+pub fn av_alpha_mode_name(mode: i32) -> Option<&'static str> {
+    if (0..AVALPHA_MODE_NB).contains(&mode) {
+        Some(ALPHA_MODE_NAMES[mode as usize])
+    } else {
+        None
+    }
+}
+
+/// `av_alpha_mode_from_name()`: the alpha mode with `name`.
+pub fn av_alpha_mode_from_name(name: &[u8]) -> Result<i32, i32> {
+    let name = cstr(name);
+    ALPHA_MODE_NAMES
+        .iter()
+        .position(|candidate| candidate.as_bytes() == name)
+        .map_or(Err(AVERROR_EINVAL), |index| Ok(index as i32))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4549,5 +5183,215 @@ mod tests {
             descriptor = av_pix_fmt_desc_next(Some(current));
         }
         assert_eq!(count, AV_PIX_FMT_NB);
+    }
+
+    #[test]
+    fn color_names_and_reverse_lookups_match_the_tables() {
+        assert_eq!(av_color_range_name(AVCOL_RANGE_MPEG), Some("tv"));
+        assert_eq!(av_color_range_from_name(b"pc"), Ok(AVCOL_RANGE_JPEG));
+        assert_eq!(av_color_range_name(-1), None);
+        assert_eq!(av_color_range_from_name(b"bogus"), Err(AVERROR_EINVAL));
+
+        assert_eq!(av_color_primaries_name(AVCOL_PRI_BT709), Some("bt709"));
+        assert_eq!(av_color_primaries_name(13), None);
+        assert_eq!(av_color_primaries_name(AVCOL_PRI_V_GAMUT), Some("vgamut"));
+        assert_eq!(av_color_primaries_name(AVCOL_PRI_EXT_NB), None);
+        assert_eq!(
+            av_color_primaries_from_name(b"bt2020"),
+            Ok(AVCOL_PRI_BT2020)
+        );
+        assert_eq!(
+            av_color_primaries_from_name(b"vgamut"),
+            Ok(AVCOL_PRI_V_GAMUT)
+        );
+        assert_eq!(
+            av_color_primaries_from_name(b"reserved"),
+            Ok(AVCOL_PRI_RESERVED0)
+        );
+        assert_eq!(av_color_primaries_from_name(b"bogus"), Err(AVERROR_EINVAL));
+
+        assert_eq!(av_color_transfer_name(AVCOL_TRC_LINEAR), Some("linear"));
+        assert_eq!(av_color_transfer_name(AVCOL_TRC_V_LOG), Some("vlog"));
+        assert_eq!(av_color_transfer_name(AVCOL_TRC_EXT_NB), None);
+        assert_eq!(
+            av_color_transfer_from_name(b"arib-std-b67"),
+            Ok(AVCOL_TRC_ARIB_STD_B67)
+        );
+        assert_eq!(av_color_transfer_from_name(b"vlog"), Ok(AVCOL_TRC_V_LOG));
+        assert_eq!(av_color_transfer_from_name(b""), Err(AVERROR_EINVAL));
+
+        assert_eq!(av_color_space_name(AVCOL_SPC_RGB), Some("gbr"));
+        assert_eq!(
+            av_color_space_from_name(b"chroma-derived-c"),
+            Ok(AVCOL_SPC_CHROMA_DERIVED_CL)
+        );
+        assert_eq!(av_color_space_name(AVCOL_SPC_NB), None);
+
+        assert_eq!(
+            av_chroma_location_name(AVCHROMA_LOC_TOPLEFT),
+            Some("topleft")
+        );
+        assert_eq!(
+            av_chroma_location_from_name(b"bottom"),
+            Ok(AVCHROMA_LOC_BOTTOM)
+        );
+        assert_eq!(av_chroma_location_name(-1), None);
+
+        assert_eq!(
+            av_chroma_location_enum_to_pos(AVCHROMA_LOC_LEFT),
+            Ok((0, 128))
+        );
+        assert_eq!(
+            av_chroma_location_enum_to_pos(AVCHROMA_LOC_CENTER),
+            Ok((128, 128))
+        );
+        assert_eq!(
+            av_chroma_location_enum_to_pos(AVCHROMA_LOC_TOP),
+            Ok((128, 0))
+        );
+        assert_eq!(
+            av_chroma_location_enum_to_pos(AVCHROMA_LOC_BOTTOM),
+            Ok((128, 256))
+        );
+        assert_eq!(
+            av_chroma_location_enum_to_pos(AVCHROMA_LOC_UNSPECIFIED),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_chroma_location_pos_to_enum(128, 256),
+            AVCHROMA_LOC_BOTTOM
+        );
+        assert_eq!(
+            av_chroma_location_pos_to_enum(1, 2),
+            AVCHROMA_LOC_UNSPECIFIED
+        );
+
+        assert_eq!(av_alpha_mode_name(AVALPHA_MODE_STRAIGHT), Some("straight"));
+        assert_eq!(
+            av_alpha_mode_from_name(b"premultiplied"),
+            Ok(AVALPHA_MODE_PREMULTIPLIED)
+        );
+        assert_eq!(av_alpha_mode_name(AVALPHA_MODE_NB), None);
+        assert_eq!(av_alpha_mode_from_name(b""), Err(AVERROR_EINVAL));
+    }
+
+    fn image_line_storage() -> Vec<Vec<u8>> {
+        vec![vec![0u8; 1024]; 4]
+    }
+
+    fn read_planes(storage: &[Vec<u8>]) -> Vec<&[u8]> {
+        storage.iter().map(Vec::as_slice).collect()
+    }
+
+    fn write_planes(storage: &mut [Vec<u8>]) -> Vec<&mut [u8]> {
+        storage.iter_mut().map(Vec::as_mut_slice).collect()
+    }
+
+    fn assert_component_round_trip(fmt: i32, c: i32, x: i32, y: i32, values: &[u32]) {
+        let desc = av_pix_fmt_desc_get(fmt).unwrap();
+        let mut storage = image_line_storage();
+        {
+            let mut planes = write_planes(&mut storage);
+            av_write_image_line2(
+                values,
+                &mut planes,
+                &[64; 4],
+                desc,
+                x,
+                y,
+                c,
+                values.len() as i32,
+            )
+            .unwrap_or_else(|error| panic!("write {} c{c}: {error}", desc.name));
+        }
+        let mut actual = vec![0u32; values.len()];
+        {
+            let planes = read_planes(&storage);
+            av_read_image_line2(
+                &mut actual,
+                &planes,
+                &[64; 4],
+                desc,
+                x,
+                y,
+                c,
+                values.len() as i32,
+                false,
+            )
+            .unwrap_or_else(|error| panic!("read {} c{c}: {error}", desc.name));
+        }
+        assert_eq!(actual, values, "{} component {c}", desc.name);
+    }
+
+    #[test]
+    fn image_lines_round_trip_across_storage_layouts() {
+        assert_component_round_trip(AV_PIX_FMT_YUV420P, 0, 2, 1, &[1, 2, 255]);
+        assert_component_round_trip(AV_PIX_FMT_RGB24, 1, 1, 0, &[0x12, 0x34, 0x56]);
+        assert_component_round_trip(AV_PIX_FMT_YUV420P10LE, 0, 1, 1, &[0x001, 0x3ff, 0x200]);
+        assert_component_round_trip(AV_PIX_FMT_YUV420P10BE, 2, 0, 0, &[0x001, 0x3ff, 0x200]);
+        assert_component_round_trip(AV_PIX_FMT_RGB48BE, 2, 0, 0, &[0x1234, 0xabcd]);
+        assert_component_round_trip(AV_PIX_FMT_MONOWHITE, 0, 3, 0, &[1, 0, 1, 1, 0, 1, 0, 0]);
+        assert_component_round_trip(AV_PIX_FMT_MONOBLACK, 0, 5, 1, &[1, 0, 1, 1, 0, 1]);
+        assert_component_round_trip(AV_PIX_FMT_XV30BE, 1, 0, 0, &[1, 2, 3]);
+        assert_component_round_trip(AV_PIX_FMT_XV30BE, 3, 0, 0, &[1, 2, 3]);
+        assert_component_round_trip(AV_PIX_FMT_XV30LE, 0, 1, 0, &[0x101, 0x202, 0x303]);
+        assert_component_round_trip(AV_PIX_FMT_RGBAF32LE, 0, 1, 0, &[0x3f80_0000, 0x4000_0000]);
+    }
+
+    #[test]
+    fn image_line_palette_lookup_uses_the_second_plane() {
+        let desc = av_pix_fmt_desc_get(AV_PIX_FMT_PAL8).unwrap();
+        let mut storage = image_line_storage();
+        storage[0][..4].copy_from_slice(&[0, 1, 2, 3]);
+        for (index, byte) in storage[1][..16].iter_mut().enumerate() {
+            *byte = (index as u8) * 10;
+        }
+        let planes = read_planes(&storage);
+        let mut values = [0u16; 4];
+        av_read_image_line(&mut values, &planes, &[64; 4], desc, 0, 0, 0, 4, true).unwrap();
+        assert_eq!(values, [0, 40, 80, 120]);
+    }
+
+    #[test]
+    fn image_line_helpers_reject_out_of_bounds_access() {
+        let desc = av_pix_fmt_desc_get(AV_PIX_FMT_YUV420P).unwrap();
+        let storage = image_line_storage();
+        let planes = read_planes(&storage);
+        let mut dst = [0u16; 4];
+        assert_eq!(
+            av_read_image_line(&mut dst, &planes, &[64; 4], desc, 0, 0, 4, 1, false),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_read_image_line(&mut dst, &planes, &[64; 4], desc, 0, 0, 0, -1, false),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_read_image_line(&mut dst[..1], &planes, &[64; 4], desc, 0, 0, 0, 2, false),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_read_image_line(&mut dst, &planes[..1], &[64; 4], desc, 0, 0, 1, 1, false),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_read_image_line(&mut dst, &planes, &[64; 4], desc, 0, 20, 0, 1, false),
+            Err(AVERROR_EINVAL)
+        );
+
+        let mut storage = image_line_storage();
+        let mut planes = write_planes(&mut storage);
+        assert_eq!(
+            av_write_image_line(&[1], &mut planes, &[64; 4], desc, 0, 0, 0, -1),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_write_image_line(&[1; 4], &mut planes, &[64; 4], desc, 0, 0, 0, 5),
+            Err(AVERROR_EINVAL)
+        );
+        assert_eq!(
+            av_write_image_line(&[1], &mut planes[..1], &[64; 4], desc, 0, 0, 1, 1),
+            Err(AVERROR_EINVAL)
+        );
     }
 }
