@@ -3975,6 +3975,78 @@ fn option_classes_match_the_compiled_reference() {
     assert_eq!(options.entries()[0].value, hex_field(dict[3]));
     assert_eq!(object.get_int(b"i", 0), Ok(dict[4].parse().unwrap()));
 
+    let wrapper = &cases("optclass_setdict")[0];
+    let mut object = probe();
+    let mut options = dict::AVDictionary::default();
+    dict::av_dict_set(&mut options, b"i", Some(b"4"), 0);
+    dict::av_dict_set(&mut options, b"unknown", Some(b"x"), 0);
+    object.set_dict(&mut options).unwrap();
+    assert_eq!(wrapper[0], "0");
+    assert_eq!(
+        options.entries().len(),
+        wrapper[1].parse::<usize>().unwrap()
+    );
+    assert_eq!(options.entries()[0].key, hex_field(wrapper[2]));
+    assert_eq!(options.entries()[0].value, hex_field(wrapper[3]));
+    assert_eq!(object.get_int(b"i", 0), Ok(wrapper[4].parse().unwrap()));
+
+    fn check_default(
+        object: &opt::OptObject,
+        records: &[Vec<&'static str>],
+        next: &mut usize,
+        name: &[u8],
+        flags: i32,
+    ) {
+        let fields = &records[*next];
+        *next += 1;
+        assert_eq!(fields[0], core::str::from_utf8(name).unwrap());
+        assert_eq!(fields[1].parse::<i32>(), Ok(flags));
+        let expected: i32 = fields[2].parse().unwrap();
+        match object.is_set_to_default_by_name(name, flags) {
+            Ok(actual) => {
+                assert!(expected >= 0, "{name:?} was expected to fail");
+                assert_eq!(actual, expected != 0);
+            }
+            Err(error) => assert_eq!(error, expected),
+        }
+    }
+
+    let records = cases("optclass_isdefault_name");
+    let records = records.as_slice();
+    let mut next = 0;
+    let mut object = probe();
+    check_default(&object, records, &mut next, b"i", 0);
+    object.set(b"i", Some(b"5"), 0).unwrap();
+    check_default(&object, records, &mut next, b"i", 0);
+    check_default(
+        &object,
+        records,
+        &mut next,
+        b"ci",
+        opt::AV_OPT_SEARCH_CHILDREN,
+    );
+    object
+        .set(b"ci", Some(b"9"), opt::AV_OPT_SEARCH_CHILDREN)
+        .unwrap();
+    check_default(
+        &object,
+        records,
+        &mut next,
+        b"ci",
+        opt::AV_OPT_SEARCH_CHILDREN,
+    );
+    check_default(&object, records, &mut next, b"ci", 0);
+    check_default(&object, records, &mut next, b"missing", 0);
+    check_default(&object, records, &mut next, b"name", 0);
+    object.set(b"name", Some(b"def"), 0).unwrap();
+    check_default(&object, records, &mut next, b"name", 0);
+    object.set(b"name", Some(b"other"), 0).unwrap();
+    check_default(&object, records, &mut next, b"name", 0);
+    check_default(&object, records, &mut next, b"dict", 0);
+    object.set(b"dict", Some(b"b=2:a=1"), 0).unwrap();
+    check_default(&object, records, &mut next, b"dict", 0);
+    assert_eq!(next, records.len());
+
     let from = &cases("optclass_from")[0];
     let mut object = probe();
     let shorthand: [&[u8]; 2] = [b"i", b"name"];

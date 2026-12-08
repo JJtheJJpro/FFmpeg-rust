@@ -3701,6 +3701,18 @@ optclass_defaults2 7
 optclass_isdefault 1 0
 optclass_copy 68656c6c6f 352e31 - 30206368616e6e656c73
 optclass_dict 0 1 756e6b6e6f776e 78 4
+optclass_setdict 0 1 756e6b6e6f776e 78 4
+optclass_isdefault_name i 0 1
+optclass_isdefault_name i 0 0
+optclass_isdefault_name ci 1 1
+optclass_isdefault_name ci 1 0
+optclass_isdefault_name ci 0 -1414549496
+optclass_isdefault_name missing 0 -1414549496
+optclass_isdefault_name name 0 1
+optclass_isdefault_name name 0 1
+optclass_isdefault_name name 0 0
+optclass_isdefault_name dict 0 1
+optclass_isdefault_name dict 0 0
 optclass_from 2 3 6869
 optclass_key 6b6579 76616c7565 0 -
 optclass_key 6e616d65 68656c6c6f 0 2c693d32

@@ -2652,6 +2652,74 @@ static void opt_class_records(void)
 
     {
         OptProbe q = new_probe();
+        AVDictionary *options = NULL;
+        av_opt_set_defaults(&q);
+        av_dict_set(&options, "i", "4", 0);
+        av_dict_set(&options, "unknown", "x", 0);
+        ret = av_opt_set_dict(&q, &options);
+        printf("optclass_setdict %d %d", ret, av_dict_count(options));
+        const AVDictionaryEntry *entry = NULL;
+        while ((entry = av_dict_iterate(options, entry))) {
+            printf(" ");
+            print_opt_value(entry->key);
+            printf(" ");
+            print_opt_value(entry->value);
+        }
+        printf(" %d\n", q.i);
+        av_dict_free(&options);
+        av_dict_free(&q.dict);
+        av_free(q.name);
+        av_channel_layout_uninit(&q.ch);
+    }
+
+    {
+        OptProbe q = new_probe();
+        int r;
+        av_opt_set_defaults(&q);
+        av_opt_set_defaults(&q.child);
+
+        r = av_opt_is_set_to_default_by_name(&q, "i", 0);
+        printf("optclass_isdefault_name i 0 %d\n", r);
+        av_opt_set(&q, "i", "5", 0);
+        r = av_opt_is_set_to_default_by_name(&q, "i", 0);
+        printf("optclass_isdefault_name i 0 %d\n", r);
+
+        r = av_opt_is_set_to_default_by_name(&q, "ci",
+                                             AV_OPT_SEARCH_CHILDREN);
+        printf("optclass_isdefault_name ci %d %d\n",
+               AV_OPT_SEARCH_CHILDREN, r);
+        av_opt_set(&q, "ci", "9", AV_OPT_SEARCH_CHILDREN);
+        r = av_opt_is_set_to_default_by_name(&q, "ci",
+                                             AV_OPT_SEARCH_CHILDREN);
+        printf("optclass_isdefault_name ci %d %d\n",
+               AV_OPT_SEARCH_CHILDREN, r);
+        r = av_opt_is_set_to_default_by_name(&q, "ci", 0);
+        printf("optclass_isdefault_name ci 0 %d\n", r);
+        r = av_opt_is_set_to_default_by_name(&q, "missing", 0);
+        printf("optclass_isdefault_name missing 0 %d\n", r);
+
+        r = av_opt_is_set_to_default_by_name(&q, "name", 0);
+        printf("optclass_isdefault_name name 0 %d\n", r);
+        av_opt_set(&q, "name", "def", 0);
+        r = av_opt_is_set_to_default_by_name(&q, "name", 0);
+        printf("optclass_isdefault_name name 0 %d\n", r);
+        av_opt_set(&q, "name", "other", 0);
+        r = av_opt_is_set_to_default_by_name(&q, "name", 0);
+        printf("optclass_isdefault_name name 0 %d\n", r);
+
+        r = av_opt_is_set_to_default_by_name(&q, "dict", 0);
+        printf("optclass_isdefault_name dict 0 %d\n", r);
+        av_opt_set(&q, "dict", "b=2:a=1", 0);
+        r = av_opt_is_set_to_default_by_name(&q, "dict", 0);
+        printf("optclass_isdefault_name dict 0 %d\n", r);
+
+        av_dict_free(&q.dict);
+        av_free(q.name);
+        av_channel_layout_uninit(&q.ch);
+    }
+
+    {
+        OptProbe q = new_probe();
         static const char *const shorthand[] = { "i", "name", NULL };
         av_opt_set_defaults(&q);
         ret = av_opt_set_from_string(&q, "3:hi", shorthand, "=", ":");

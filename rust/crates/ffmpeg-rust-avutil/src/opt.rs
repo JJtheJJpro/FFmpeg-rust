@@ -2209,7 +2209,33 @@ impl OptObject {
 
     /// `av_opt_is_set_to_default()`.
     pub fn is_set_to_default(&self, option: &AVOption) -> Result<bool, i32> {
-        let value = self.values.get(option.offset).ok_or(AVERROR_EINVAL)?;
+        self.is_set_to_default_at(&[], option)
+    }
+
+    /// `av_opt_is_set_to_default_by_name()`: compare the value of the option
+    /// found at `name` with its default. With `AV_OPT_SEARCH_CHILDREN` the
+    /// owning child's value is inspected.
+    ///
+    /// `AV_OPT_SEARCH_FAKE_OBJ` leaves the original without a target object
+    /// to read (and is undefined for child options), so it is rejected.
+    pub fn is_set_to_default_by_name(&self, name: &[u8], search_flags: i32) -> Result<bool, i32> {
+        if search_flags & AV_OPT_SEARCH_FAKE_OBJ != 0 {
+            return Err(AVERROR_EINVAL);
+        }
+        let (path, index) = self
+            .find_path(name, None, 0, search_flags)
+            .ok_or(crate::error::AVERROR_OPTION_NOT_FOUND)?;
+        self.is_set_to_default_at(&path, &self.class_at(&path).options[index])
+    }
+
+    fn is_set_to_default_at(&self, path: &[usize], option: &AVOption) -> Result<bool, i32> {
+        if option.kind == OptionType::Const {
+            return Ok(true);
+        }
+        let value = self
+            .values_at(path)
+            .get(option.offset)
+            .ok_or(AVERROR_EINVAL)?;
         Ok(match value {
             OptValue::Flags(value) => *value == default_i64(option) as u32,
             OptValue::Int(value) => i64::from(*value) == default_i64(option),
@@ -2303,6 +2329,12 @@ impl OptObject {
         }
         *options = unknown;
         Ok(())
+    }
+
+    /// `av_opt_set_dict()`: set the known options and replace the dictionary
+    /// with the unknown ones.
+    pub fn set_dict(&mut self, options: &mut AVDictionary) -> Result<(), i32> {
+        self.set_dict2(options, 0)
     }
 
     /// `av_opt_set_from_string()`.
@@ -3734,6 +3766,33 @@ mod tests {
         assert!(object.is_set_to_default(&PARENT_OPTIONS[1]).unwrap());
         assert!(object.is_set_to_default(&PARENT_OPTIONS[2]).unwrap());
         assert!(object.is_set_to_default(&PARENT_OPTIONS[5]).unwrap());
+        // Const options have no value and are always reported as default.
+        assert!(object.is_set_to_default(&PARENT_OPTIONS[12]).unwrap());
+
+        assert_eq!(object.is_set_to_default_by_name(b"i", 0), Ok(true));
+        assert_eq!(
+            object.is_set_to_default_by_name(b"missing", 0),
+            Err(crate::error::AVERROR_OPTION_NOT_FOUND)
+        );
+        assert_eq!(
+            object.is_set_to_default_by_name(b"ci", 0),
+            Err(crate::error::AVERROR_OPTION_NOT_FOUND)
+        );
+        assert_eq!(
+            object.is_set_to_default_by_name(b"ci", AV_OPT_SEARCH_CHILDREN),
+            Ok(false)
+        );
+        object
+            .set(b"ci", Some(b"5"), AV_OPT_SEARCH_CHILDREN)
+            .unwrap();
+        assert_eq!(
+            object.is_set_to_default_by_name(b"ci", AV_OPT_SEARCH_CHILDREN),
+            Ok(true)
+        );
+        assert_eq!(
+            object.is_set_to_default_by_name(b"i", AV_OPT_SEARCH_FAKE_OBJ),
+            Err(AVERROR_EINVAL)
+        );
     }
 
     #[test]
@@ -3877,6 +3936,13 @@ mod tests {
         assert_eq!(object.get_int(b"i", 0), Ok(4));
         assert_eq!(dict.entries().len(), 1);
         assert_eq!(dict.entries()[0].key, b"unknown");
+
+        let mut object = parent();
+        let mut dict = AVDictionary::default();
+        crate::dict::av_dict_set(&mut dict, b"i", Some(b"4"), 0);
+        object.set_dict(&mut dict).unwrap();
+        assert_eq!(object.get_int(b"i", 0), Ok(4));
+        assert!(dict.entries().is_empty());
 
         let mut object = parent();
         let shorthand: [&[u8]; 2] = [b"i", b"name"];

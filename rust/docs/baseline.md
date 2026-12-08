@@ -12,13 +12,14 @@ on 2026-12-07 with dictionary, format-setter, sample-format and pixel-descriptor
 records, then with channel-layout and AVClass records, then with the 77 typed
 `av_opt_set_*`/`av_opt_get_*` records, then with 5 `av_opt_show2` and 16
 serialization records, then with 51 range-query and one custom-callback
-`av_opt_show2` record, and finally with 83 array-option records plus one array
-`av_opt_show2` and two array serialization records. Each rebuild matched the
-previous records exactly and appended the new families. The 2026-12-07 sync
+`av_opt_show2` record, then with 83 array-option records plus one array
+`av_opt_show2` and two array serialization records, and finally with 12 AVClass
+wrapper and default-by-name records. Each rebuild matched the previous records
+exactly and appended the new families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 4,880 records.
+file now holds 4,892 records.
 
 ## Host toolchain
 
@@ -127,7 +128,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 223 libavutil tests: 159 unit tests, 58 records replayed from
+`cargo test` runs 224 libavutil tests: 160 unit tests, 58 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set
