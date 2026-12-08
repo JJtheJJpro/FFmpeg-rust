@@ -2451,6 +2451,32 @@ static void print_opt_string(const char *value)
     print_opt_value(value);
 }
 
+static void opt_probe_dict_record(const char *tag, int wrapper)
+{
+    OptProbe q = new_probe();
+    AVDictionary *options = NULL;
+    int ret;
+
+    av_opt_set_defaults(&q);
+    av_dict_set(&options, "i", "4", 0);
+    av_dict_set(&options, "unknown", "x", 0);
+    ret = wrapper ? av_opt_set_dict(&q, &options)
+                  : av_opt_set_dict2(&q, &options, 0);
+    printf("%s %d %d", tag, ret, av_dict_count(options));
+    const AVDictionaryEntry *entry = NULL;
+    while ((entry = av_dict_iterate(options, entry))) {
+        printf(" ");
+        print_opt_value(entry->key);
+        printf(" ");
+        print_opt_value(entry->value);
+    }
+    printf(" %d\n", q.i);
+    av_dict_free(&options);
+    av_dict_free(&q.dict);
+    av_free(q.name);
+    av_channel_layout_uninit(&q.ch);
+}
+
 static void opt_class_records(void)
 {
     OptProbe p = new_probe();
@@ -2628,49 +2654,8 @@ static void opt_class_records(void)
         av_dict_free(&src.dict);
     }
 
-    {
-        OptProbe q = new_probe();
-        AVDictionary *options = NULL;
-        av_opt_set_defaults(&q);
-        av_dict_set(&options, "i", "4", 0);
-        av_dict_set(&options, "unknown", "x", 0);
-        ret = av_opt_set_dict2(&q, &options, 0);
-        printf("optclass_dict %d %d", ret, av_dict_count(options));
-        const AVDictionaryEntry *entry = NULL;
-        while ((entry = av_dict_iterate(options, entry))) {
-            printf(" ");
-            print_opt_value(entry->key);
-            printf(" ");
-            print_opt_value(entry->value);
-        }
-        printf(" %d\n", q.i);
-        av_dict_free(&options);
-        av_dict_free(&q.dict);
-        av_free(q.name);
-        av_channel_layout_uninit(&q.ch);
-    }
-
-    {
-        OptProbe q = new_probe();
-        AVDictionary *options = NULL;
-        av_opt_set_defaults(&q);
-        av_dict_set(&options, "i", "4", 0);
-        av_dict_set(&options, "unknown", "x", 0);
-        ret = av_opt_set_dict(&q, &options);
-        printf("optclass_setdict %d %d", ret, av_dict_count(options));
-        const AVDictionaryEntry *entry = NULL;
-        while ((entry = av_dict_iterate(options, entry))) {
-            printf(" ");
-            print_opt_value(entry->key);
-            printf(" ");
-            print_opt_value(entry->value);
-        }
-        printf(" %d\n", q.i);
-        av_dict_free(&options);
-        av_dict_free(&q.dict);
-        av_free(q.name);
-        av_channel_layout_uninit(&q.ch);
-    }
+    opt_probe_dict_record("optclass_dict", 0);
+    opt_probe_dict_record("optclass_setdict", 1);
 
     {
         OptProbe q = new_probe();
@@ -4074,8 +4059,47 @@ static void parseutils_records(void)
     }
 }
 
-/* libavutil/samplefmt.h: identifiers, metadata queries, format strings and
- * buffer sizes. */
+static void samplefmt_alloc_record(const char *tag, int array_alloc,
+                                   int channels, int samples, int fmt, int align)
+{
+    uint8_t *single[8] = { 0 };
+    uint8_t **allocated = NULL;
+    uint8_t **planes = single;
+    int linesize = -1;
+    int ret, plane_count, block_align, data_size;
+
+    if (array_alloc) {
+        ret = av_samples_alloc_array_and_samples(&allocated, &linesize,
+                                                  channels, samples, fmt, align);
+        if (allocated)
+            planes = allocated;
+    } else {
+        ret = av_samples_alloc(planes, &linesize, channels, samples, fmt, align);
+    }
+
+    printf("%s %d %d %d %d %d %d", tag, channels, samples, fmt, align, ret,
+           linesize);
+    if (ret >= 0) {
+        plane_count = av_sample_fmt_is_planar(fmt) ? channels : 1;
+        block_align = av_get_bytes_per_sample(fmt) *
+                      (av_sample_fmt_is_planar(fmt) ? 1 : channels);
+        data_size = samples * block_align;
+        printf(" %d", plane_count);
+        for (int ch = 0; ch < plane_count; ch++) {
+            printf(" %d ", (int)(planes[ch] - planes[0]));
+            print_hex(planes[ch], data_size);
+        }
+        av_freep(&planes[0]);
+    } else {
+        printf(" 0");
+    }
+    printf("\n");
+    if (array_alloc)
+        av_freep(&allocated);
+}
+
+/* libavutil/samplefmt.h: identifiers, metadata queries, format strings, buffer
+ * sizes, and the fill/alloc/copy/silence helpers. */
 static void samplefmt_records(void)
 {
 #define SFMT_ID(name) printf("sfmtid %s %d\n", #name, (int)AV_SAMPLE_FMT_##name)
@@ -4158,6 +4182,99 @@ static void samplefmt_records(void)
         printf("sfmtbuf %d %d %d %d %d %d %d\n", buffers[i].channels,
                buffers[i].samples, buffers[i].fmt, buffers[i].align, ret,
                buffers[i].null_linesize, linesize);
+    }
+
+    static const struct { int channels, samples, fmt, align, null_buf; } fills[] = {
+        { 2, 10, AV_SAMPLE_FMT_U8, 1, 0 },
+        { 2, 10, AV_SAMPLE_FMT_S16P, 1, 0 },
+        { 2, 10, AV_SAMPLE_FMT_U8, 32, 0 },
+        { 3, 5, AV_SAMPLE_FMT_S64P, 64, 0 },
+        { 0, 10, AV_SAMPLE_FMT_U8, 1, 0 },
+        { 2, 10, AV_SAMPLE_FMT_U8, 1, 1 },
+    };
+    for (unsigned i = 0; i < sizeof(fills) / sizeof(*fills); i++) {
+        uint8_t data[4096];
+        uint8_t *planes[8] = { 0 };
+        int linesize = -1;
+        int plane_count;
+        int ret;
+
+        memset(data, 0xAA, sizeof(data));
+        ret = av_samples_fill_arrays(planes, &linesize,
+                                     fills[i].null_buf ? NULL : data,
+                                     fills[i].channels, fills[i].samples,
+                                     fills[i].fmt, fills[i].align);
+        printf("sfmtfill %d %d %d %d %d %d %d", fills[i].channels,
+               fills[i].samples, fills[i].fmt, fills[i].align,
+               fills[i].null_buf, ret, linesize);
+        plane_count = ret < 0 ? 0 :
+                      av_sample_fmt_is_planar(fills[i].fmt) ?
+                      fills[i].channels : 1;
+        for (int ch = 0; ch < plane_count; ch++)
+            printf(" %d", planes[ch] ? (int)(planes[ch] - data) : -1);
+        printf("\n");
+    }
+
+    samplefmt_alloc_record("sfmtalloc", 0, 2, 10, AV_SAMPLE_FMT_U8, 1);
+    samplefmt_alloc_record("sfmtalloc", 0, 2, 10, AV_SAMPLE_FMT_U8, 32);
+    samplefmt_alloc_record("sfmtalloc", 0, 2, 10, AV_SAMPLE_FMT_S16P, 32);
+    samplefmt_alloc_record("sfmtalloc", 0, 3, 5, AV_SAMPLE_FMT_FLTP, 1);
+    samplefmt_alloc_record("sfmtalloc", 0, 1, 4, AV_SAMPLE_FMT_DSD, 1);
+    samplefmt_alloc_record("sfmtalloc", 0, 2, 10, AV_SAMPLE_FMT_S64P, 64);
+    samplefmt_alloc_record("sfmtalloc", 0, 0, 10, AV_SAMPLE_FMT_U8, 1);
+    samplefmt_alloc_record("sfmtalloc", 0, 1, 0, AV_SAMPLE_FMT_U8, 1);
+    samplefmt_alloc_record("sfmtallocarr", 1, 2, 10, AV_SAMPLE_FMT_S16P, 32);
+    samplefmt_alloc_record("sfmtallocarr", 1, 2, 10, AV_SAMPLE_FMT_U8, 1);
+
+    {
+        uint8_t *dst[8] = { 0 }, *src[8] = { 0 };
+        int linesize = 0;
+        int ret;
+
+        av_samples_alloc(src, &linesize, 2, 8, AV_SAMPLE_FMT_S16P, 1);
+        av_samples_alloc(dst, &linesize, 2, 8, AV_SAMPLE_FMT_S16P, 1);
+        for (int ch = 0; ch < 2; ch++)
+            for (int i = 0; i < 16; i++)
+                src[ch][i] = (uint8_t)(ch * 16 + i);
+        ret = av_samples_copy(dst, src, 2, 3, 4, 2, AV_SAMPLE_FMT_S16P);
+        printf("sfmtcopy %d %d", ret, linesize);
+        for (int ch = 0; ch < 2; ch++) {
+            printf(" ");
+            print_hex(dst[ch], 16);
+        }
+        printf("\n");
+        av_freep(&dst[0]);
+        av_freep(&src[0]);
+    }
+
+    static const struct { int fmt, offset, samples; } silences[] = {
+        { AV_SAMPLE_FMT_U8P, 1, 2 },
+        { AV_SAMPLE_FMT_S16P, 2, 3 },
+        { AV_SAMPLE_FMT_DSD, 1, 2 },
+        { AV_SAMPLE_FMT_FLT, 1, 2 },
+    };
+    for (unsigned i = 0; i < sizeof(silences) / sizeof(*silences); i++) {
+        uint8_t *planes[8] = { 0 };
+        int linesize = 0;
+        int ret;
+        int planar = av_sample_fmt_is_planar(silences[i].fmt);
+        int plane_count = planar ? 2 : 1;
+        int block_align = av_get_bytes_per_sample(silences[i].fmt) *
+                          (planar ? 1 : 2);
+        int data_size = 6 * block_align;
+
+        av_samples_alloc(planes, &linesize, 2, 6, silences[i].fmt, 1);
+        memset(planes[0], 0x11, linesize * plane_count);
+        ret = av_samples_set_silence(planes, silences[i].offset,
+                                     silences[i].samples, 2, silences[i].fmt);
+        printf("sfmtsilence %d %d %d %d %d", silences[i].fmt,
+               silences[i].offset, silences[i].samples, ret, linesize);
+        for (int ch = 0; ch < plane_count; ch++) {
+            printf(" ");
+            print_hex(planes[ch], data_size);
+        }
+        printf("\n");
+        av_freep(&planes[0]);
     }
 }
 

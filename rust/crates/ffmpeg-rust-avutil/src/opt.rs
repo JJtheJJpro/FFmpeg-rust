@@ -3932,17 +3932,10 @@ mod tests {
         let mut dict = AVDictionary::default();
         crate::dict::av_dict_set(&mut dict, b"i", Some(b"4"), 0);
         crate::dict::av_dict_set(&mut dict, b"unknown", Some(b"x"), 0);
-        object.set_dict2(&mut dict, 0).unwrap();
+        object.set_dict(&mut dict).unwrap();
         assert_eq!(object.get_int(b"i", 0), Ok(4));
         assert_eq!(dict.entries().len(), 1);
         assert_eq!(dict.entries()[0].key, b"unknown");
-
-        let mut object = parent();
-        let mut dict = AVDictionary::default();
-        crate::dict::av_dict_set(&mut dict, b"i", Some(b"4"), 0);
-        object.set_dict(&mut dict).unwrap();
-        assert_eq!(object.get_int(b"i", 0), Ok(4));
-        assert!(dict.entries().is_empty());
 
         let mut object = parent();
         let shorthand: [&[u8]; 2] = [b"i", b"name"];

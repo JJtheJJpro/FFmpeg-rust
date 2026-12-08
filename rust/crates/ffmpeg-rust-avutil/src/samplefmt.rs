@@ -3,15 +3,13 @@
 //! Rust counterpart of `libavutil/samplefmt.c` and `libavutil/samplefmt.h`.
 //!
 //! The format constants, their names and bit depths, the planar/packed
-//! alternative forms, the format strings and `av_samples_get_buffer_size()`
-//! follow the original. The buffer allocation and manipulation helpers
-//! (`av_samples_fill_arrays()`, `av_samples_alloc()`,
-//! `av_samples_alloc_array_and_samples()`, `av_samples_copy()` and
-//! `av_samples_set_silence()`) are not ported yet; they need the memory and
-//! plane-pointer model of the original.
+//! alternative forms, the format strings, `av_samples_get_buffer_size()` and
+//! the fill, allocation, copy and silence helpers follow the original. Buffers
+//! are owned [`AudioBuffer`]s and plane-pointer arrays become slices; allocation
+//! uses a zeroed `Vec`, so alignment padding is zero instead of uninitialized.
 
 use crate::avstring::cstr;
-use crate::error::AVERROR_EINVAL;
+use crate::error::{AVERROR_EINVAL, AVERROR_ENOMEM};
 
 /// `AV_SAMPLE_FMT_NONE`: an invalid/unknown format.
 pub const AV_SAMPLE_FMT_NONE: i32 = -1;
@@ -299,6 +297,295 @@ pub fn av_samples_get_buffer_size(
     }
 }
 
+/// An audio sample buffer allocated by [`av_samples_alloc()`].
+///
+/// The data is one contiguous block, as in the original: planar formats have
+/// one aligned line per channel, packed formats have one interleaved line.
+#[derive(Clone, Debug)]
+pub struct AudioBuffer {
+    data: Vec<u8>,
+    linesize: i32,
+    nb_channels: i32,
+    sample_fmt: i32,
+}
+
+impl AudioBuffer {
+    /// The whole buffer, including per-plane alignment padding.
+    #[must_use]
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// The whole buffer mutably, including per-plane alignment padding.
+    pub fn data_mut(&mut self) -> &mut [u8] {
+        &mut self.data
+    }
+
+    /// The aligned size of one plane.
+    #[must_use]
+    pub fn linesize(&self) -> i32 {
+        self.linesize
+    }
+
+    /// The channel count the buffer was allocated for.
+    #[must_use]
+    pub fn nb_channels(&self) -> i32 {
+        self.nb_channels
+    }
+
+    /// The sample format the buffer was allocated for.
+    #[must_use]
+    pub fn sample_fmt(&self) -> i32 {
+        self.sample_fmt
+    }
+
+    /// One slice per plane: `nb_channels` aligned lines for a planar format,
+    /// one interleaved line otherwise.
+    #[must_use]
+    pub fn planes(&self) -> Vec<&[u8]> {
+        self.data.chunks_exact(self.linesize as usize).collect()
+    }
+
+    /// The mutable form of [`Self::planes`].
+    #[must_use]
+    pub fn planes_mut(&mut self) -> Vec<&mut [u8]> {
+        self.data.chunks_exact_mut(self.linesize as usize).collect()
+    }
+}
+
+/// The plane slices and sizes produced by [`av_samples_fill_arrays()`].
+#[derive(Debug)]
+pub struct SampleArrays<'a> {
+    planes: Vec<&'a mut [u8]>,
+    linesize: i32,
+    size: i32,
+}
+
+impl<'a> SampleArrays<'a> {
+    /// One slice per plane; empty when no buffer was supplied.
+    #[must_use]
+    pub fn planes(&self) -> &[&'a mut [u8]] {
+        &self.planes
+    }
+
+    /// The mutable plane array.
+    #[must_use]
+    pub fn planes_mut(&mut self) -> &mut [&'a mut [u8]] {
+        &mut self.planes
+    }
+
+    /// The aligned size of one plane.
+    #[must_use]
+    pub fn linesize(&self) -> i32 {
+        self.linesize
+    }
+
+    /// The total buffer size, as returned by the original.
+    #[must_use]
+    pub fn size(&self) -> i32 {
+        self.size
+    }
+}
+
+/// `av_samples_fill_arrays()`: compute the plane layout for `buf` and return
+/// one slice per plane. `None` for `buf` reproduces the original's null-buffer
+/// query, which returns the size with no planes filled.
+///
+/// The original writes pointers into a caller array and accepts any non-null
+/// buffer; a slice shorter than the computed size is rejected with
+/// `AVERROR(EINVAL)` instead of being overrun.
+pub fn av_samples_fill_arrays<'a>(
+    buf: Option<&'a mut [u8]>,
+    nb_channels: i32,
+    nb_samples: i32,
+    sample_fmt: i32,
+    align: i32,
+) -> Result<SampleArrays<'a>, i32> {
+    let planar = av_sample_fmt_is_planar(sample_fmt) != 0;
+    let mut linesize = 0;
+    let size = av_samples_get_buffer_size(
+        Some(&mut linesize),
+        nb_channels,
+        nb_samples,
+        sample_fmt,
+        align,
+    );
+    if size < 0 {
+        return Err(size);
+    }
+
+    let mut planes = Vec::new();
+    if let Some(buf) = buf {
+        if buf.len() < size as usize {
+            return Err(AVERROR_EINVAL);
+        }
+        let mut rest = &mut buf[..size as usize];
+        let plane_count = if planar { nb_channels } else { 1 };
+        for _ in 0..plane_count {
+            let (plane, remaining) = rest.split_at_mut(linesize as usize);
+            planes.push(plane);
+            rest = remaining;
+        }
+    }
+
+    Ok(SampleArrays {
+        planes,
+        linesize,
+        size,
+    })
+}
+
+/// `av_samples_alloc()`: allocate an aligned buffer and initialize it to
+/// silence. The returned [`AudioBuffer`] owns both the data and its plane
+/// layout.
+///
+/// The original reports allocation failure as `AVERROR(ENOMEM)`; the fallible
+/// reservation here does the same.
+pub fn av_samples_alloc(
+    nb_channels: i32,
+    nb_samples: i32,
+    sample_fmt: i32,
+    align: i32,
+) -> Result<AudioBuffer, i32> {
+    let mut linesize = 0;
+    let size = av_samples_get_buffer_size(
+        Some(&mut linesize),
+        nb_channels,
+        nb_samples,
+        sample_fmt,
+        align,
+    );
+    if size < 0 {
+        return Err(size);
+    }
+
+    let mut data = Vec::new();
+    data.try_reserve_exact(size as usize)
+        .map_err(|_| AVERROR_ENOMEM)?;
+    data.resize(size as usize, 0);
+
+    let mut buffer = AudioBuffer {
+        data,
+        linesize,
+        nb_channels,
+        sample_fmt,
+    };
+    av_samples_set_silence(&mut buffer, 0, nb_samples)?;
+    Ok(buffer)
+}
+
+/// `av_samples_alloc_array_and_samples()`: the original allocates the plane
+/// pointer array in addition to the data. [`AudioBuffer`] always owns both, so
+/// this is [`av_samples_alloc()`] with the original's name.
+pub fn av_samples_alloc_array_and_samples(
+    nb_channels: i32,
+    nb_samples: i32,
+    sample_fmt: i32,
+    align: i32,
+) -> Result<AudioBuffer, i32> {
+    av_samples_alloc(nb_channels, nb_samples, sample_fmt, align)
+}
+
+/// The byte offset and size of one sample range.
+fn sample_range(offset: i32, nb_samples: i32, block_align: i64) -> Option<(i64, i64)> {
+    if offset < 0 || nb_samples < 0 {
+        return None;
+    }
+    Some((
+        i64::from(offset) * block_align,
+        i64::from(nb_samples) * block_align,
+    ))
+}
+
+/// `av_samples_copy()`: copy `nb_samples` frames between two buffers with the
+/// same format and channel count.
+///
+/// The original accepts separate plane-pointer arrays and uses `memmove` for
+/// overlapping planes; Rust's borrowing rules make the source and destination
+/// distinct, so a plain non-overlapping copy is used.
+pub fn av_samples_copy(
+    dst: &mut AudioBuffer,
+    src: &AudioBuffer,
+    dst_offset: i32,
+    src_offset: i32,
+    nb_samples: i32,
+) -> Result<(), i32> {
+    if dst.nb_channels != src.nb_channels || dst.sample_fmt != src.sample_fmt {
+        return Err(AVERROR_EINVAL);
+    }
+    let planar = av_sample_fmt_is_planar(dst.sample_fmt) != 0;
+    let bytes = av_get_bytes_per_sample(dst.sample_fmt);
+    if bytes == 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let block_align = i64::from(bytes)
+        * if planar {
+            1
+        } else {
+            i64::from(dst.nb_channels)
+        };
+    let Some((dst_start, data_size)) = sample_range(dst_offset, nb_samples, block_align) else {
+        return Err(AVERROR_EINVAL);
+    };
+    let Some((src_start, _)) = sample_range(src_offset, nb_samples, block_align) else {
+        return Err(AVERROR_EINVAL);
+    };
+    if dst_start + data_size > i64::from(dst.linesize)
+        || src_start + data_size > i64::from(src.linesize)
+    {
+        return Err(AVERROR_EINVAL);
+    }
+
+    let dst_start = dst_start as usize;
+    let src_start = src_start as usize;
+    let data_size = data_size as usize;
+    let src_planes = src.planes();
+    for (dst_plane, src_plane) in dst.planes_mut().iter_mut().zip(src_planes) {
+        dst_plane[dst_start..dst_start + data_size]
+            .copy_from_slice(&src_plane[src_start..src_start + data_size]);
+    }
+    Ok(())
+}
+
+/// `av_samples_set_silence()`: fill `nb_samples` frames at `offset` with the
+/// format's silence value (`0x80` for `U8`/`U8P`, `0x69` for `DSD`, otherwise
+/// zero).
+pub fn av_samples_set_silence(
+    buffer: &mut AudioBuffer,
+    offset: i32,
+    nb_samples: i32,
+) -> Result<(), i32> {
+    let planar = av_sample_fmt_is_planar(buffer.sample_fmt) != 0;
+    let bytes = av_get_bytes_per_sample(buffer.sample_fmt);
+    if bytes == 0 {
+        return Err(AVERROR_EINVAL);
+    }
+    let block_align = i64::from(bytes)
+        * if planar {
+            1
+        } else {
+            i64::from(buffer.nb_channels)
+        };
+    let Some((start, data_size)) = sample_range(offset, nb_samples, block_align) else {
+        return Err(AVERROR_EINVAL);
+    };
+    if start + data_size > i64::from(buffer.linesize) {
+        return Err(AVERROR_EINVAL);
+    }
+
+    let fill = match buffer.sample_fmt {
+        AV_SAMPLE_FMT_U8 | AV_SAMPLE_FMT_U8P => 0x80,
+        AV_SAMPLE_FMT_DSD => 0x69,
+        _ => 0,
+    };
+    let start = start as usize;
+    let end = start + data_size as usize;
+    for plane in buffer.planes_mut() {
+        plane[start..end].fill(fill);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,6 +786,110 @@ mod tests {
             error(2, i32::MAX / 2, AV_SAMPLE_FMT_U8, 32),
             (AVERROR_EINVAL, -1),
             "aligned product overflows"
+        );
+    }
+
+    #[test]
+    fn fill_arrays_reports_planes_and_checks_the_buffer() {
+        let mut data = [0xAAu8; 64];
+        let arrays = av_samples_fill_arrays(Some(&mut data), 2, 10, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        assert_eq!(arrays.size(), 40);
+        assert_eq!(arrays.linesize(), 20);
+        assert_eq!(arrays.planes().len(), 2);
+        assert!(arrays.planes().iter().all(|plane| plane.len() == 20));
+        assert!(arrays.planes()[1][..4].iter().all(|&byte| byte == 0xAA));
+        drop(arrays);
+
+        let arrays = av_samples_fill_arrays(Some(&mut data), 2, 10, AV_SAMPLE_FMT_U8, 32).unwrap();
+        assert_eq!(arrays.size(), 32);
+        assert_eq!(arrays.linesize(), 32);
+        assert_eq!(arrays.planes().len(), 1);
+        drop(arrays);
+
+        let arrays = av_samples_fill_arrays(None, 2, 10, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        assert_eq!(arrays.size(), 40);
+        assert_eq!(arrays.linesize(), 20);
+        assert!(arrays.planes().is_empty());
+
+        assert_eq!(
+            av_samples_fill_arrays(None, 0, 10, AV_SAMPLE_FMT_U8, 1).unwrap_err(),
+            AVERROR_EINVAL
+        );
+        let mut short = [0u8; 4];
+        assert_eq!(
+            av_samples_fill_arrays(Some(&mut short), 2, 10, AV_SAMPLE_FMT_U8, 1).unwrap_err(),
+            AVERROR_EINVAL
+        );
+    }
+
+    #[test]
+    fn allocation_fills_silence_and_exposes_planes() {
+        let buffer = av_samples_alloc(2, 4, AV_SAMPLE_FMT_U8, 1).unwrap();
+        assert_eq!(buffer.data(), &[0x80; 8]);
+        assert_eq!(buffer.linesize(), 8);
+        assert_eq!(buffer.nb_channels(), 2);
+        assert_eq!(buffer.sample_fmt(), AV_SAMPLE_FMT_U8);
+        assert_eq!(buffer.planes().len(), 1);
+
+        let buffer = av_samples_alloc(1, 4, AV_SAMPLE_FMT_DSD, 1).unwrap();
+        assert_eq!(buffer.data(), &[0x69; 4]);
+
+        let buffer = av_samples_alloc(2, 4, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        assert_eq!(buffer.data(), &[0; 16]);
+        assert_eq!(buffer.planes().len(), 2);
+        assert_eq!(buffer.planes()[0], &[0; 8]);
+
+        let aligned = av_samples_alloc(2, 10, AV_SAMPLE_FMT_S16P, 32).unwrap();
+        assert_eq!(aligned.linesize(), 32);
+        assert_eq!(aligned.data().len(), 64);
+        assert_eq!(aligned.planes()[0].len(), 32);
+        assert!(aligned.planes()[0][16..].iter().all(|&byte| byte == 0));
+
+        assert_eq!(
+            av_samples_alloc(0, 4, AV_SAMPLE_FMT_U8, 1).unwrap_err(),
+            AVERROR_EINVAL
+        );
+        assert_eq!(
+            av_samples_alloc_array_and_samples(2, 2, AV_SAMPLE_FMT_U8, 1)
+                .unwrap()
+                .linesize(),
+            4
+        );
+    }
+
+    #[test]
+    fn copy_and_silence_use_frame_offsets() {
+        let mut src = av_samples_alloc(2, 8, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        for (channel, plane) in src.planes_mut().iter_mut().enumerate() {
+            for (index, byte) in plane.iter_mut().enumerate() {
+                *byte = (channel * 16 + index) as u8;
+            }
+        }
+        let snapshot = src.data().to_vec();
+
+        let mut dst = av_samples_alloc(2, 8, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        av_samples_copy(&mut dst, &src, 2, 3, 4).unwrap();
+        assert_eq!(&dst.planes()[0][4..12], &snapshot[6..14]);
+        assert_eq!(&dst.planes()[1][4..12], &snapshot[22..30]);
+
+        assert_eq!(
+            av_samples_copy(&mut dst, &src, 7, 0, 2).unwrap_err(),
+            AVERROR_EINVAL
+        );
+        let mono = av_samples_alloc(1, 8, AV_SAMPLE_FMT_S16P, 1).unwrap();
+        assert_eq!(
+            av_samples_copy(&mut dst, &mono, 0, 0, 1).unwrap_err(),
+            AVERROR_EINVAL
+        );
+
+        let mut buffer = av_samples_alloc(2, 4, AV_SAMPLE_FMT_U8P, 1).unwrap();
+        buffer.data_mut().fill(0x11);
+        av_samples_set_silence(&mut buffer, 1, 2).unwrap();
+        assert_eq!(buffer.planes()[0], &[0x11, 0x80, 0x80, 0x11]);
+        assert_eq!(buffer.planes()[1], &[0x11, 0x80, 0x80, 0x11]);
+        assert_eq!(
+            av_samples_set_silence(&mut buffer, 3, 2).unwrap_err(),
+            AVERROR_EINVAL
         );
     }
 }

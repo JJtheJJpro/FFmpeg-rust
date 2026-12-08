@@ -2844,6 +2844,122 @@ fn samplefmt_matches_the_compiled_original() {
             "{channels} channels, {samples} samples, format {fmt}, align {align}"
         );
     }
+
+    for fields in cases("sfmtfill") {
+        let channels: i32 = fields[0].parse().unwrap();
+        let samples: i32 = fields[1].parse().unwrap();
+        let fmt: i32 = fields[2].parse().unwrap();
+        let align: i32 = fields[3].parse().unwrap();
+        let null_buf = fields[4] == "1";
+        let expected_ret: i32 = fields[5].parse().unwrap();
+        let expected_linesize: i32 = fields[6].parse().unwrap();
+        let mut data = [0xAAu8; 4096];
+        let base = data.as_ptr() as usize;
+        let result = if null_buf {
+            samplefmt::av_samples_fill_arrays(None, channels, samples, fmt, align)
+        } else {
+            samplefmt::av_samples_fill_arrays(Some(&mut data), channels, samples, fmt, align)
+        };
+        match result {
+            Ok(arrays) => {
+                assert_eq!(arrays.size(), expected_ret);
+                assert_eq!(arrays.linesize(), expected_linesize);
+                if null_buf {
+                    assert!(arrays.planes().is_empty());
+                    assert_eq!(fields[7], "-1");
+                    assert_eq!(fields.len(), 8);
+                } else {
+                    assert_eq!(fields.len(), 7 + arrays.planes().len());
+                    for (index, plane) in arrays.planes().iter().enumerate() {
+                        let offset = (plane.as_ptr() as usize - base) as i32;
+                        assert_eq!(fields[7 + index].parse::<i32>(), Ok(offset));
+                        assert!(plane.iter().all(|&byte| byte == 0xAA));
+                    }
+                }
+            }
+            Err(error) => {
+                assert_eq!(error, expected_ret);
+                assert_eq!(expected_linesize, -1);
+                assert_eq!(fields.len(), 7);
+            }
+        }
+    }
+
+    for (tag, array_alloc) in [("sfmtalloc", false), ("sfmtallocarr", true)] {
+        for fields in cases(tag) {
+            let channels: i32 = fields[0].parse().unwrap();
+            let samples: i32 = fields[1].parse().unwrap();
+            let fmt: i32 = fields[2].parse().unwrap();
+            let align: i32 = fields[3].parse().unwrap();
+            let expected_ret: i32 = fields[4].parse().unwrap();
+            let expected_linesize: i32 = fields[5].parse().unwrap();
+            let result = if array_alloc {
+                samplefmt::av_samples_alloc_array_and_samples(channels, samples, fmt, align)
+            } else {
+                samplefmt::av_samples_alloc(channels, samples, fmt, align)
+            };
+            match result {
+                Ok(buffer) => {
+                    assert_eq!(buffer.data().len() as i32, expected_ret);
+                    assert_eq!(buffer.linesize(), expected_linesize);
+                    let plane_count: usize = fields[6].parse().unwrap();
+                    assert_eq!(buffer.planes().len(), plane_count);
+                    assert_eq!(fields.len(), 7 + plane_count * 2);
+                    let planar = samplefmt::av_sample_fmt_is_planar(fmt) != 0;
+                    let block_align =
+                        samplefmt::av_get_bytes_per_sample(fmt) * if planar { 1 } else { channels };
+                    let data_size = (samples * block_align) as usize;
+                    let base = buffer.data().as_ptr() as usize;
+                    for (index, plane) in buffer.planes().iter().enumerate() {
+                        let offset = (plane.as_ptr() as usize - base) as i32;
+                        assert_eq!(fields[7 + index * 2].parse::<i32>(), Ok(offset));
+                        assert_eq!(hex_encode(&plane[..data_size]), fields[8 + index * 2]);
+                    }
+                }
+                Err(error) => {
+                    assert_eq!(error, expected_ret);
+                    assert_eq!(expected_linesize, -1);
+                    assert_eq!(fields[6], "0");
+                    assert_eq!(fields.len(), 7);
+                }
+            }
+        }
+    }
+
+    let fields = &cases("sfmtcopy")[0];
+    let mut src = samplefmt::av_samples_alloc(2, 8, samplefmt::AV_SAMPLE_FMT_S16P, 1).unwrap();
+    for (channel, plane) in src.planes_mut().iter_mut().enumerate() {
+        for (index, byte) in plane.iter_mut().enumerate() {
+            *byte = (channel * 16 + index) as u8;
+        }
+    }
+    let mut dst = samplefmt::av_samples_alloc(2, 8, samplefmt::AV_SAMPLE_FMT_S16P, 1).unwrap();
+    assert_eq!(samplefmt::av_samples_copy(&mut dst, &src, 2, 3, 4), Ok(()));
+    assert_eq!(fields[0], "0");
+    assert_eq!(fields[1].parse::<i32>(), Ok(dst.linesize()));
+    assert_eq!(hex_encode(dst.planes()[0]), fields[2]);
+    assert_eq!(hex_encode(dst.planes()[1]), fields[3]);
+
+    for fields in cases("sfmtsilence") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let offset: i32 = fields[1].parse().unwrap();
+        let samples: i32 = fields[2].parse().unwrap();
+        let expected_ret: i32 = fields[3].parse().unwrap();
+        let expected_linesize: i32 = fields[4].parse().unwrap();
+        let mut buffer = samplefmt::av_samples_alloc(2, 6, fmt, 1).unwrap();
+        buffer.data_mut().fill(0x11);
+        assert_eq!(
+            samplefmt::av_samples_set_silence(&mut buffer, offset, samples),
+            Ok(())
+        );
+        assert_eq!(expected_ret, 0);
+        assert_eq!(buffer.linesize(), expected_linesize);
+        let plane_count = fields.len() - 5;
+        assert_eq!(buffer.planes().len(), plane_count);
+        for (index, plane) in buffer.planes().iter().enumerate() {
+            assert_eq!(hex_encode(plane), fields[5 + index]);
+        }
+    }
 }
 
 #[test]
