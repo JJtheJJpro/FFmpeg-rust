@@ -3348,6 +3348,26 @@ fn pixdesc_loss_and_best_pix_fmt_match_the_compiled_original() {
     }
 }
 
+#[test]
+fn pixdesc_string_matches_the_compiled_original() {
+    for fields in cases("pixstr") {
+        let fmt: i32 = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        assert_eq!(fields[2], "1", "return pointer for format {fmt}");
+        let expected = hex_field(fields[3]);
+        let end = expected[..size]
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(size);
+        let mut buf = [0xAAu8; 64];
+        {
+            let returned = pixdesc::av_get_pix_fmt_string(&mut buf[..size], fmt);
+            assert_eq!(returned, &expected[..end], "returned string for {fmt}");
+        }
+        assert_eq!(hex_encode(&buf), fields[3], "buffer for format {fmt}");
+    }
+}
+
 fn layout_order(code: i32) -> channel_layout::AVChannelOrder {
     match code {
         0 => channel_layout::AVChannelOrder::Unspec,

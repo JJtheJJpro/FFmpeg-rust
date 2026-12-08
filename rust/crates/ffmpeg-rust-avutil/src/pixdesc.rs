@@ -3,8 +3,7 @@
 //! Rust counterpart of `libavutil/pixdesc.c` and `libavutil/pixdesc.h`.
 //! The catalog contains every descriptor of the original `AV_PIX_FMT_NB`
 //! array, in enum order; the lookup, iterator, derived-bit, image-line,
-//! color metadata and loss/score helpers follow the original. The
-//! `av_get_pix_fmt_string` formatter is not ported yet.
+//! color metadata, loss/score and string helpers follow the original.
 
 use crate::avstring::{av_match_name, cstr};
 use crate::error::{AVERROR_EINVAL, AVERROR_ENOSYS};
@@ -4337,6 +4336,42 @@ pub fn av_get_padded_bits_per_pixel(pixdesc: &AVPixFmtDescriptor) -> i32 {
     bits >> log2_pixels
 }
 
+/// Copy `text` with `snprintf(buf, buf.len(), ...)` truncation: at most
+/// `buf.len() - 1` bytes followed by a NUL, leaving the rest untouched.
+fn write_truncated(buf: &mut [u8], text: &str) {
+    if buf.is_empty() {
+        return;
+    }
+    let bytes = text.as_bytes();
+    let length = bytes.len().min(buf.len() - 1);
+    buf[..length].copy_from_slice(&bytes[..length]);
+    buf[length] = 0;
+}
+
+/// `av_get_pix_fmt_string()`: write the header for a negative format or one
+/// `name nb_components nb_bits` row for a valid format.
+///
+/// The returned slice is the NUL-terminated contents of `buf`. Formats at or
+/// beyond `AV_PIX_FMT_NB` leave the buffer untouched instead of indexing past
+/// the descriptor table as the original does.
+pub fn av_get_pix_fmt_string(buf: &mut [u8], pix_fmt: i32) -> &[u8] {
+    if pix_fmt < 0 {
+        write_truncated(buf, "name nb_components nb_bits");
+    } else if pix_fmt < AV_PIX_FMT_NB {
+        let descriptor = &AV_PIX_FMT_DESCRIPTORS[pix_fmt as usize];
+        write_truncated(
+            buf,
+            &format!(
+                "{:<11} {:>7} {:>10}",
+                descriptor.name,
+                descriptor.nb_components,
+                av_get_bits_per_pixel(descriptor)
+            ),
+        );
+    }
+    cstr(buf)
+}
+
 /// `av_pix_fmt_get_chroma_sub_sample()`: the horizontal and vertical chroma
 /// subsampling shifts.
 pub fn av_pix_fmt_get_chroma_sub_sample(pix_fmt: i32) -> Result<(i32, i32), i32> {
@@ -4416,7 +4451,7 @@ fn get_color_type(desc: &AVPixFmtDescriptor) -> i32 {
 /// Negative returns are the original's literal error codes: `-1` for the same
 /// hardware format, `-2` for a hardware conversion, `-3` for a descriptor with
 /// no components and `-4` for an unknown format.
-fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, consider: u32) -> i32 {
+fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, consider: i32) -> i32 {
     let Some(src_desc) = av_pix_fmt_desc_get(src_pix_fmt) else {
         return -4;
     };
@@ -4454,16 +4489,16 @@ fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, conside
             dst_desc.comp[component].depth - 1
         };
         let depth_delta = src_desc.comp[component].depth - 1 - depth_minus1;
-        if depth_delta > 0 && consider & FF_LOSS_DEPTH as u32 != 0 {
+        if depth_delta > 0 && consider & FF_LOSS_DEPTH != 0 {
             *loss |= FF_LOSS_DEPTH;
             score -= 65536 >> depth_minus1;
-        } else if depth_delta < 0 && consider & FF_LOSS_EXCESS_DEPTH as u32 != 0 {
+        } else if depth_delta < 0 && consider & FF_LOSS_EXCESS_DEPTH != 0 {
             *loss |= FF_LOSS_EXCESS_DEPTH;
             score += depth_delta;
         }
     }
 
-    if consider & FF_LOSS_RESOLUTION as u32 != 0 {
+    if consider & FF_LOSS_RESOLUTION != 0 {
         if dst_desc.log2_chroma_w > src_desc.log2_chroma_w {
             *loss |= FF_LOSS_RESOLUTION;
             score -= 256 << dst_desc.log2_chroma_w;
@@ -4483,7 +4518,7 @@ fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, conside
         }
     }
 
-    if consider & FF_LOSS_EXCESS_RESOLUTION as u32 != 0 {
+    if consider & FF_LOSS_EXCESS_RESOLUTION != 0 {
         if dst_desc.log2_chroma_w < src_desc.log2_chroma_w {
             *loss |= FF_LOSS_EXCESS_RESOLUTION;
             score -= 1 << (src_desc.log2_chroma_w - dst_desc.log2_chroma_w);
@@ -4503,7 +4538,7 @@ fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, conside
         }
     }
 
-    if consider & FF_LOSS_COLORSPACE as u32 != 0 {
+    if consider & FF_LOSS_COLORSPACE != 0 {
         match dst_color {
             FF_COLOR_RGB => {
                 if src_color != FF_COLOR_RGB && src_color != FF_COLOR_GRAY {
@@ -4540,25 +4575,20 @@ fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, conside
         score -= (nb_components * 65536) >> depth;
     }
 
-    if dst_color == FF_COLOR_GRAY
-        && src_color != FF_COLOR_GRAY
-        && consider & FF_LOSS_CHROMA as u32 != 0
-    {
+    if dst_color == FF_COLOR_GRAY && src_color != FF_COLOR_GRAY && consider & FF_LOSS_CHROMA != 0 {
         *loss |= FF_LOSS_CHROMA;
         score -= 2 * 65536;
     }
-    if !pixdesc_has_alpha(dst_desc)
-        && pixdesc_has_alpha(src_desc)
-        && consider & FF_LOSS_ALPHA as u32 != 0
+    if !pixdesc_has_alpha(dst_desc) && pixdesc_has_alpha(src_desc) && consider & FF_LOSS_ALPHA != 0
     {
         *loss |= FF_LOSS_ALPHA;
         score -= 65536;
     }
     if dst_pix_fmt == AV_PIX_FMT_PAL8
-        && consider & FF_LOSS_COLORQUANT as u32 != 0
+        && consider & FF_LOSS_COLORQUANT != 0
         && (src_pix_fmt != AV_PIX_FMT_PAL8
             && (src_color != FF_COLOR_GRAY
-                || (pixdesc_has_alpha(src_desc) && consider & FF_LOSS_ALPHA as u32 != 0)))
+                || (pixdesc_has_alpha(src_desc) && consider & FF_LOSS_ALPHA != 0)))
     {
         *loss |= FF_LOSS_COLORQUANT;
         score -= 65536;
@@ -4572,11 +4602,7 @@ fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, conside
 #[must_use]
 pub fn av_get_pix_fmt_loss(dst_pix_fmt: i32, src_pix_fmt: i32, has_alpha: i32) -> i32 {
     let mut loss = 0;
-    let consider = if has_alpha != 0 {
-        u32::MAX
-    } else {
-        !(FF_LOSS_ALPHA as u32)
-    };
+    let consider = if has_alpha != 0 { !0 } else { !FF_LOSS_ALPHA };
     let score = get_pix_fmt_score(dst_pix_fmt, src_pix_fmt, &mut loss, consider);
     if score < 0 { score } else { loss }
 }
@@ -4593,9 +4619,8 @@ pub fn av_find_best_pix_fmt_of_2(
     dst_pix_fmt2: i32,
     src_pix_fmt: i32,
     has_alpha: i32,
-    loss: Option<&mut i32>,
+    mut loss: Option<&mut i32>,
 ) -> i32 {
-    let mut loss = loss;
     let dst_pix_fmt = match (
         av_pix_fmt_desc_get(dst_pix_fmt1),
         av_pix_fmt_desc_get(dst_pix_fmt2),
@@ -4609,8 +4634,8 @@ pub fn av_find_best_pix_fmt_of_2(
             }
             let mut loss1 = 0;
             let mut loss2 = 0;
-            let score1 = get_pix_fmt_score(dst_pix_fmt1, src_pix_fmt, &mut loss1, loss_mask as u32);
-            let score2 = get_pix_fmt_score(dst_pix_fmt2, src_pix_fmt, &mut loss2, loss_mask as u32);
+            let score1 = get_pix_fmt_score(dst_pix_fmt1, src_pix_fmt, &mut loss1, loss_mask);
+            let score2 = get_pix_fmt_score(dst_pix_fmt2, src_pix_fmt, &mut loss2, loss_mask);
 
             if score1 == score2 {
                 let padded1 = av_get_padded_bits_per_pixel(desc1);
@@ -5394,6 +5419,39 @@ mod tests {
         assert_eq!(av_pix_fmt_count_planes(AV_PIX_FMT_VAAPI), Ok(0));
         assert_eq!(av_pix_fmt_get_chroma_sub_sample(-1), Err(AVERROR_ENOSYS));
         assert_eq!(av_pix_fmt_count_planes(-1), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn pixel_format_strings_use_the_original_columns() {
+        let mut buf = [0xAAu8; 64];
+        assert_eq!(
+            av_get_pix_fmt_string(&mut buf, -1),
+            b"name nb_components nb_bits"
+        );
+        assert_eq!(buf[26], 0);
+        assert!(buf[27..].iter().all(|&byte| byte == 0xAA));
+
+        let mut buf = [0xAAu8; 64];
+        assert_eq!(
+            av_get_pix_fmt_string(&mut buf, AV_PIX_FMT_YUV420P),
+            b"yuv420p           3         12"
+        );
+        assert_eq!(buf[30], 0);
+        assert!(buf[31..].iter().all(|&byte| byte == 0xAA));
+
+        let mut buf = [0xAAu8; 16];
+        {
+            let text = av_get_pix_fmt_string(&mut buf, AV_PIX_FMT_YUV420P);
+            assert_eq!(text, b"yuv420p        ");
+        }
+        assert_eq!(buf[15], 0);
+
+        let mut buf = [0xAAu8; 16];
+        {
+            let text = av_get_pix_fmt_string(&mut buf, AV_PIX_FMT_NB);
+            assert_eq!(text, [0xAA; 16]);
+        }
+        assert_eq!(buf, [0xAA; 16]);
     }
 
     #[test]

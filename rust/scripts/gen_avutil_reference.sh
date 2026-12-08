@@ -4627,6 +4627,28 @@ static void pixfmt_loss_records(void)
                                          nulls[i].src, nulls[i].alpha, NULL));
 }
 
+/* libavutil/pixdesc.c: the fixed-width pixel-format string formatter. */
+static void pixfmt_string_records(void)
+{
+    static const struct { int fmt, size; } strings[] = {
+        { -2, 64 }, { -1, 64 }, { 0, 64 },  { 1, 64 },   { 2, 64 },
+        { 8, 64 },  { 11, 64 }, { 12, 64 }, { 29, 64 },  { 30, 64 },
+        { 34, 64 }, { 199, 64 }, { 269, 64 },
+        { -1, 0 },  { 0, 0 },   { 0, 1 },   { 0, 5 },    { 0, 11 },
+        { 0, 12 },  { 0, 16 },  { 0, 29 },  { 0, 30 },   { 0, 31 },
+    };
+    for (unsigned i = 0; i < sizeof(strings) / sizeof(*strings); i++) {
+        char buf[64];
+        char *ret;
+        memset(buf, 0xAA, sizeof(buf));
+        ret = av_get_pix_fmt_string(buf, strings[i].size, strings[i].fmt);
+        printf("pixstr %d %d %d ", strings[i].fmt, strings[i].size,
+               ret == buf);
+        print_hex((const uint8_t *)buf, sizeof(buf));
+        printf("\n");
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -4746,6 +4768,7 @@ int main(void)
     pixdesc_records();
     image_and_color_records();
     pixfmt_loss_records();
+    pixfmt_string_records();
 
     return 0;
 }
