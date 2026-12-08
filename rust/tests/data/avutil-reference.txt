@@ -5387,3 +5387,3879 @@ chromaposrev -1 0 0
 chromaposrev 0 -1 0
 chromaposrev 999 999 0
 chromaposrev 128 384 0
+pixloss 0 0 0 0
+pixloss 0 0 1 0
+pixloss 0 4 0 1
+pixloss 0 4 1 1
+pixloss 0 5 0 1
+pixloss 0 5 1 1
+pixloss 0 12 0 4
+pixloss 0 12 1 4
+pixloss 0 2 0 5
+pixloss 0 2 1 5
+pixloss 0 26 0 5
+pixloss 0 26 1 13
+pixloss 0 8 0 5
+pixloss 0 8 1 5
+pixloss 0 30 0 7
+pixloss 0 30 1 7
+pixloss 0 11 0 5
+pixloss 0 11 1 13
+pixloss 0 62 0 2
+pixloss 0 62 1 2
+pixloss 0 35 0 7
+pixloss 0 35 1 7
+pixloss 0 99 0 7
+pixloss 0 99 1 7
+pixloss 0 71 0 5
+pixloss 0 71 1 5
+pixloss 0 33 0 0
+pixloss 0 33 1 8
+pixloss 0 44 0 -2
+pixloss 0 44 1 -2
+pixloss 0 50 0 3
+pixloss 0 50 1 3
+pixloss 0 220 0 7
+pixloss 0 220 1 15
+pixloss 0 9 0 133
+pixloss 0 9 1 133
+pixloss 0 -1 0 -4
+pixloss 0 -1 1 -4
+pixloss 0 270 0 -4
+pixloss 0 270 1 -4
+pixloss 4 0 0 64
+pixloss 4 0 1 64
+pixloss 4 4 0 0
+pixloss 4 4 1 0
+pixloss 4 5 0 1
+pixloss 4 5 1 1
+pixloss 4 12 0 68
+pixloss 4 12 1 68
+pixloss 4 2 0 5
+pixloss 4 2 1 5
+pixloss 4 26 0 5
+pixloss 4 26 1 13
+pixloss 4 8 0 5
+pixloss 4 8 1 5
+pixloss 4 30 0 7
+pixloss 4 30 1 7
+pixloss 4 11 0 5
+pixloss 4 11 1 13
+pixloss 4 62 0 66
+pixloss 4 62 1 66
+pixloss 4 35 0 7
+pixloss 4 35 1 7
+pixloss 4 99 0 7
+pixloss 4 99 1 7
+pixloss 4 71 0 5
+pixloss 4 71 1 5
+pixloss 4 33 0 64
+pixloss 4 33 1 72
+pixloss 4 44 0 -2
+pixloss 4 44 1 -2
+pixloss 4 50 0 3
+pixloss 4 50 1 3
+pixloss 4 220 0 7
+pixloss 4 220 1 15
+pixloss 4 9 0 133
+pixloss 4 9 1 133
+pixloss 4 -1 0 -4
+pixloss 4 -1 1 -4
+pixloss 4 270 0 -4
+pixloss 4 270 1 -4
+pixloss 5 0 0 64
+pixloss 5 0 1 64
+pixloss 5 4 0 64
+pixloss 5 4 1 64
+pixloss 5 5 0 0
+pixloss 5 5 1 0
+pixloss 5 12 0 68
+pixloss 5 12 1 68
+pixloss 5 2 0 4
+pixloss 5 2 1 4
+pixloss 5 26 0 4
+pixloss 5 26 1 12
+pixloss 5 8 0 4
+pixloss 5 8 1 4
+pixloss 5 30 0 6
+pixloss 5 30 1 6
+pixloss 5 11 0 4
+pixloss 5 11 1 12
+pixloss 5 62 0 66
+pixloss 5 62 1 66
+pixloss 5 35 0 6
+pixloss 5 35 1 6
+pixloss 5 99 0 6
+pixloss 5 99 1 6
+pixloss 5 71 0 4
+pixloss 5 71 1 4
+pixloss 5 33 0 64
+pixloss 5 33 1 72
+pixloss 5 44 0 -2
+pixloss 5 44 1 -2
+pixloss 5 50 0 2
+pixloss 5 50 1 2
+pixloss 5 220 0 6
+pixloss 5 220 1 14
+pixloss 5 9 0 132
+pixloss 5 9 1 132
+pixloss 5 -1 0 -4
+pixloss 5 -1 1 -4
+pixloss 5 270 0 -4
+pixloss 5 270 1 -4
+pixloss 12 0 0 0
+pixloss 12 0 1 0
+pixloss 12 4 0 1
+pixloss 12 4 1 1
+pixloss 12 5 0 1
+pixloss 12 5 1 1
+pixloss 12 12 0 0
+pixloss 12 12 1 0
+pixloss 12 2 0 5
+pixloss 12 2 1 5
+pixloss 12 26 0 5
+pixloss 12 26 1 13
+pixloss 12 8 0 1
+pixloss 12 8 1 1
+pixloss 12 30 0 3
+pixloss 12 30 1 3
+pixloss 12 11 0 5
+pixloss 12 11 1 13
+pixloss 12 62 0 2
+pixloss 12 62 1 2
+pixloss 12 35 0 7
+pixloss 12 35 1 7
+pixloss 12 99 0 7
+pixloss 12 99 1 7
+pixloss 12 71 0 5
+pixloss 12 71 1 5
+pixloss 12 33 0 0
+pixloss 12 33 1 8
+pixloss 12 44 0 -2
+pixloss 12 44 1 -2
+pixloss 12 50 0 3
+pixloss 12 50 1 3
+pixloss 12 220 0 7
+pixloss 12 220 1 15
+pixloss 12 9 0 129
+pixloss 12 9 1 129
+pixloss 12 -1 0 -4
+pixloss 12 -1 1 -4
+pixloss 12 270 0 -4
+pixloss 12 270 1 -4
+pixloss 2 0 0 68
+pixloss 2 0 1 68
+pixloss 2 4 0 68
+pixloss 2 4 1 68
+pixloss 2 5 0 4
+pixloss 2 5 1 4
+pixloss 2 12 0 68
+pixloss 2 12 1 68
+pixloss 2 2 0 0
+pixloss 2 2 1 0
+pixloss 2 26 0 0
+pixloss 2 26 1 8
+pixloss 2 8 0 0
+pixloss 2 8 1 0
+pixloss 2 30 0 2
+pixloss 2 30 1 2
+pixloss 2 11 0 0
+pixloss 2 11 1 8
+pixloss 2 62 0 70
+pixloss 2 62 1 70
+pixloss 2 35 0 2
+pixloss 2 35 1 2
+pixloss 2 99 0 6
+pixloss 2 99 1 6
+pixloss 2 71 0 0
+pixloss 2 71 1 0
+pixloss 2 33 0 68
+pixloss 2 33 1 76
+pixloss 2 44 0 -2
+pixloss 2 44 1 -2
+pixloss 2 50 0 6
+pixloss 2 50 1 6
+pixloss 2 220 0 2
+pixloss 2 220 1 10
+pixloss 2 9 0 128
+pixloss 2 9 1 128
+pixloss 2 -1 0 -4
+pixloss 2 -1 1 -4
+pixloss 2 270 0 -4
+pixloss 2 270 1 -4
+pixloss 26 0 0 68
+pixloss 26 0 1 68
+pixloss 26 4 0 68
+pixloss 26 4 1 68
+pixloss 26 5 0 4
+pixloss 26 5 1 4
+pixloss 26 12 0 68
+pixloss 26 12 1 68
+pixloss 26 2 0 0
+pixloss 26 2 1 0
+pixloss 26 26 0 0
+pixloss 26 26 1 0
+pixloss 26 8 0 0
+pixloss 26 8 1 0
+pixloss 26 30 0 2
+pixloss 26 30 1 2
+pixloss 26 11 0 0
+pixloss 26 11 1 0
+pixloss 26 62 0 70
+pixloss 26 62 1 70
+pixloss 26 35 0 2
+pixloss 26 35 1 2
+pixloss 26 99 0 6
+pixloss 26 99 1 6
+pixloss 26 71 0 0
+pixloss 26 71 1 0
+pixloss 26 33 0 68
+pixloss 26 33 1 68
+pixloss 26 44 0 -2
+pixloss 26 44 1 -2
+pixloss 26 50 0 6
+pixloss 26 50 1 6
+pixloss 26 220 0 2
+pixloss 26 220 1 2
+pixloss 26 9 0 128
+pixloss 26 9 1 128
+pixloss 26 -1 0 -4
+pixloss 26 -1 1 -4
+pixloss 26 270 0 -4
+pixloss 26 270 1 -4
+pixloss 8 0 0 100
+pixloss 8 0 1 100
+pixloss 8 4 0 100
+pixloss 8 4 1 100
+pixloss 8 5 0 36
+pixloss 8 5 1 36
+pixloss 8 12 0 100
+pixloss 8 12 1 100
+pixloss 8 2 0 36
+pixloss 8 2 1 36
+pixloss 8 26 0 36
+pixloss 8 26 1 44
+pixloss 8 8 0 0
+pixloss 8 8 1 0
+pixloss 8 30 0 2
+pixloss 8 30 1 2
+pixloss 8 11 0 36
+pixloss 8 11 1 44
+pixloss 8 62 0 102
+pixloss 8 62 1 102
+pixloss 8 35 0 38
+pixloss 8 35 1 38
+pixloss 8 99 0 38
+pixloss 8 99 1 38
+pixloss 8 71 0 36
+pixloss 8 71 1 36
+pixloss 8 33 0 100
+pixloss 8 33 1 108
+pixloss 8 44 0 -2
+pixloss 8 44 1 -2
+pixloss 8 50 0 38
+pixloss 8 50 1 38
+pixloss 8 220 0 38
+pixloss 8 220 1 46
+pixloss 8 9 0 128
+pixloss 8 9 1 128
+pixloss 8 -1 0 -4
+pixloss 8 -1 1 -4
+pixloss 8 270 0 -4
+pixloss 8 270 1 -4
+pixloss 30 0 0 228
+pixloss 30 0 1 228
+pixloss 30 4 0 228
+pixloss 30 4 1 228
+pixloss 30 5 0 164
+pixloss 30 5 1 164
+pixloss 30 12 0 228
+pixloss 30 12 1 228
+pixloss 30 2 0 164
+pixloss 30 2 1 164
+pixloss 30 26 0 164
+pixloss 30 26 1 172
+pixloss 30 8 0 128
+pixloss 30 8 1 128
+pixloss 30 30 0 0
+pixloss 30 30 1 0
+pixloss 30 11 0 164
+pixloss 30 11 1 172
+pixloss 30 62 0 228
+pixloss 30 62 1 228
+pixloss 30 35 0 36
+pixloss 30 35 1 36
+pixloss 30 99 0 164
+pixloss 30 99 1 164
+pixloss 30 71 0 164
+pixloss 30 71 1 164
+pixloss 30 33 0 228
+pixloss 30 33 1 236
+pixloss 30 44 0 -2
+pixloss 30 44 1 -2
+pixloss 30 50 0 36
+pixloss 30 50 1 36
+pixloss 30 220 0 38
+pixloss 30 220 1 46
+pixloss 30 9 0 128
+pixloss 30 9 1 128
+pixloss 30 -1 0 -4
+pixloss 30 -1 1 -4
+pixloss 30 270 0 -4
+pixloss 30 270 1 -4
+pixloss 11 0 0 86
+pixloss 11 0 1 86
+pixloss 11 4 0 86
+pixloss 11 4 1 86
+pixloss 11 5 0 22
+pixloss 11 5 1 22
+pixloss 11 12 0 86
+pixloss 11 12 1 86
+pixloss 11 2 0 18
+pixloss 11 2 1 18
+pixloss 11 26 0 18
+pixloss 11 26 1 18
+pixloss 11 8 0 0
+pixloss 11 8 1 0
+pixloss 11 30 0 2
+pixloss 11 30 1 2
+pixloss 11 11 0 0
+pixloss 11 11 1 0
+pixloss 11 62 0 86
+pixloss 11 62 1 86
+pixloss 11 35 0 18
+pixloss 11 35 1 18
+pixloss 11 99 0 22
+pixloss 11 99 1 22
+pixloss 11 71 0 18
+pixloss 11 71 1 18
+pixloss 11 33 0 86
+pixloss 11 33 1 86
+pixloss 11 44 0 -2
+pixloss 11 44 1 -2
+pixloss 11 50 0 22
+pixloss 11 50 1 22
+pixloss 11 220 0 18
+pixloss 11 220 1 18
+pixloss 11 9 0 128
+pixloss 11 9 1 128
+pixloss 11 -1 0 -4
+pixloss 11 -1 1 -4
+pixloss 11 270 0 -4
+pixloss 11 270 1 -4
+pixloss 62 0 0 128
+pixloss 62 0 1 128
+pixloss 62 4 0 129
+pixloss 62 4 1 129
+pixloss 62 5 0 129
+pixloss 62 5 1 129
+pixloss 62 12 0 132
+pixloss 62 12 1 132
+pixloss 62 2 0 133
+pixloss 62 2 1 133
+pixloss 62 26 0 133
+pixloss 62 26 1 141
+pixloss 62 8 0 133
+pixloss 62 8 1 133
+pixloss 62 30 0 7
+pixloss 62 30 1 7
+pixloss 62 11 0 133
+pixloss 62 11 1 141
+pixloss 62 62 0 0
+pixloss 62 62 1 0
+pixloss 62 35 0 7
+pixloss 62 35 1 7
+pixloss 62 99 0 7
+pixloss 62 99 1 7
+pixloss 62 71 0 133
+pixloss 62 71 1 133
+pixloss 62 33 0 128
+pixloss 62 33 1 136
+pixloss 62 44 0 -2
+pixloss 62 44 1 -2
+pixloss 62 50 0 3
+pixloss 62 50 1 3
+pixloss 62 220 0 7
+pixloss 62 220 1 15
+pixloss 62 9 0 133
+pixloss 62 9 1 133
+pixloss 62 -1 0 -4
+pixloss 62 -1 1 -4
+pixloss 62 270 0 -4
+pixloss 62 270 1 -4
+pixloss 35 0 0 196
+pixloss 35 0 1 196
+pixloss 35 4 0 196
+pixloss 35 4 1 196
+pixloss 35 5 0 132
+pixloss 35 5 1 132
+pixloss 35 12 0 196
+pixloss 35 12 1 196
+pixloss 35 2 0 128
+pixloss 35 2 1 128
+pixloss 35 26 0 128
+pixloss 35 26 1 136
+pixloss 35 8 0 128
+pixloss 35 8 1 128
+pixloss 35 30 0 0
+pixloss 35 30 1 0
+pixloss 35 11 0 128
+pixloss 35 11 1 136
+pixloss 35 62 0 196
+pixloss 35 62 1 196
+pixloss 35 35 0 0
+pixloss 35 35 1 0
+pixloss 35 99 0 132
+pixloss 35 99 1 132
+pixloss 35 71 0 128
+pixloss 35 71 1 128
+pixloss 35 33 0 196
+pixloss 35 33 1 204
+pixloss 35 44 0 -2
+pixloss 35 44 1 -2
+pixloss 35 50 0 4
+pixloss 35 50 1 4
+pixloss 35 220 0 2
+pixloss 35 220 1 10
+pixloss 35 9 0 128
+pixloss 35 9 1 128
+pixloss 35 -1 0 -4
+pixloss 35 -1 1 -4
+pixloss 35 270 0 -4
+pixloss 35 270 1 -4
+pixloss 99 0 0 196
+pixloss 99 0 1 196
+pixloss 99 4 0 196
+pixloss 99 4 1 196
+pixloss 99 5 0 132
+pixloss 99 5 1 132
+pixloss 99 12 0 196
+pixloss 99 12 1 196
+pixloss 99 2 0 132
+pixloss 99 2 1 132
+pixloss 99 26 0 132
+pixloss 99 26 1 140
+pixloss 99 8 0 132
+pixloss 99 8 1 132
+pixloss 99 30 0 6
+pixloss 99 30 1 6
+pixloss 99 11 0 132
+pixloss 99 11 1 140
+pixloss 99 62 0 196
+pixloss 99 62 1 196
+pixloss 99 35 0 6
+pixloss 99 35 1 6
+pixloss 99 99 0 0
+pixloss 99 99 1 0
+pixloss 99 71 0 132
+pixloss 99 71 1 132
+pixloss 99 33 0 196
+pixloss 99 33 1 204
+pixloss 99 44 0 -2
+pixloss 99 44 1 -2
+pixloss 99 50 0 6
+pixloss 99 50 1 6
+pixloss 99 220 0 6
+pixloss 99 220 1 14
+pixloss 99 9 0 132
+pixloss 99 9 1 132
+pixloss 99 -1 0 -4
+pixloss 99 -1 1 -4
+pixloss 99 270 0 -4
+pixloss 99 270 1 -4
+pixloss 71 0 0 68
+pixloss 71 0 1 68
+pixloss 71 4 0 68
+pixloss 71 4 1 68
+pixloss 71 5 0 4
+pixloss 71 5 1 4
+pixloss 71 12 0 68
+pixloss 71 12 1 68
+pixloss 71 2 0 0
+pixloss 71 2 1 0
+pixloss 71 26 0 0
+pixloss 71 26 1 8
+pixloss 71 8 0 0
+pixloss 71 8 1 0
+pixloss 71 30 0 2
+pixloss 71 30 1 2
+pixloss 71 11 0 0
+pixloss 71 11 1 8
+pixloss 71 62 0 70
+pixloss 71 62 1 70
+pixloss 71 35 0 2
+pixloss 71 35 1 2
+pixloss 71 99 0 6
+pixloss 71 99 1 6
+pixloss 71 71 0 0
+pixloss 71 71 1 0
+pixloss 71 33 0 68
+pixloss 71 33 1 76
+pixloss 71 44 0 -2
+pixloss 71 44 1 -2
+pixloss 71 50 0 6
+pixloss 71 50 1 6
+pixloss 71 220 0 2
+pixloss 71 220 1 10
+pixloss 71 9 0 128
+pixloss 71 9 1 128
+pixloss 71 -1 0 -4
+pixloss 71 -1 1 -4
+pixloss 71 270 0 -4
+pixloss 71 270 1 -4
+pixloss 33 0 0 0
+pixloss 33 0 1 0
+pixloss 33 4 0 1
+pixloss 33 4 1 1
+pixloss 33 5 0 1
+pixloss 33 5 1 1
+pixloss 33 12 0 4
+pixloss 33 12 1 4
+pixloss 33 2 0 5
+pixloss 33 2 1 5
+pixloss 33 26 0 5
+pixloss 33 26 1 5
+pixloss 33 8 0 5
+pixloss 33 8 1 5
+pixloss 33 30 0 7
+pixloss 33 30 1 7
+pixloss 33 11 0 5
+pixloss 33 11 1 5
+pixloss 33 62 0 2
+pixloss 33 62 1 2
+pixloss 33 35 0 7
+pixloss 33 35 1 7
+pixloss 33 99 0 7
+pixloss 33 99 1 7
+pixloss 33 71 0 5
+pixloss 33 71 1 5
+pixloss 33 33 0 0
+pixloss 33 33 1 0
+pixloss 33 44 0 -2
+pixloss 33 44 1 -2
+pixloss 33 50 0 3
+pixloss 33 50 1 3
+pixloss 33 220 0 7
+pixloss 33 220 1 7
+pixloss 33 9 0 133
+pixloss 33 9 1 133
+pixloss 33 -1 0 -4
+pixloss 33 -1 1 -4
+pixloss 33 270 0 -4
+pixloss 33 270 1 -4
+pixloss 44 0 0 -2
+pixloss 44 0 1 -2
+pixloss 44 4 0 -2
+pixloss 44 4 1 -2
+pixloss 44 5 0 -2
+pixloss 44 5 1 -2
+pixloss 44 12 0 -2
+pixloss 44 12 1 -2
+pixloss 44 2 0 -2
+pixloss 44 2 1 -2
+pixloss 44 26 0 -2
+pixloss 44 26 1 -2
+pixloss 44 8 0 -2
+pixloss 44 8 1 -2
+pixloss 44 30 0 -2
+pixloss 44 30 1 -2
+pixloss 44 11 0 -2
+pixloss 44 11 1 -2
+pixloss 44 62 0 -2
+pixloss 44 62 1 -2
+pixloss 44 35 0 -2
+pixloss 44 35 1 -2
+pixloss 44 99 0 -2
+pixloss 44 99 1 -2
+pixloss 44 71 0 -2
+pixloss 44 71 1 -2
+pixloss 44 33 0 -2
+pixloss 44 33 1 -2
+pixloss 44 44 0 -1
+pixloss 44 44 1 -1
+pixloss 44 50 0 -2
+pixloss 44 50 1 -2
+pixloss 44 220 0 -2
+pixloss 44 220 1 -2
+pixloss 44 9 0 -2
+pixloss 44 9 1 -2
+pixloss 44 -1 0 -4
+pixloss 44 -1 1 -4
+pixloss 44 270 0 -4
+pixloss 44 270 1 -4
+pixloss 50 0 0 192
+pixloss 50 0 1 192
+pixloss 50 4 0 192
+pixloss 50 4 1 192
+pixloss 50 5 0 128
+pixloss 50 5 1 128
+pixloss 50 12 0 196
+pixloss 50 12 1 196
+pixloss 50 2 0 132
+pixloss 50 2 1 132
+pixloss 50 26 0 132
+pixloss 50 26 1 140
+pixloss 50 8 0 132
+pixloss 50 8 1 132
+pixloss 50 30 0 4
+pixloss 50 30 1 4
+pixloss 50 11 0 132
+pixloss 50 11 1 140
+pixloss 50 62 0 192
+pixloss 50 62 1 192
+pixloss 50 35 0 4
+pixloss 50 35 1 4
+pixloss 50 99 0 132
+pixloss 50 99 1 132
+pixloss 50 71 0 132
+pixloss 50 71 1 132
+pixloss 50 33 0 192
+pixloss 50 33 1 200
+pixloss 50 44 0 -2
+pixloss 50 44 1 -2
+pixloss 50 50 0 0
+pixloss 50 50 1 0
+pixloss 50 220 0 6
+pixloss 50 220 1 14
+pixloss 50 9 0 132
+pixloss 50 9 1 132
+pixloss 50 -1 0 -4
+pixloss 50 -1 1 -4
+pixloss 50 270 0 -4
+pixloss 50 270 1 -4
+pixloss 220 0 0 196
+pixloss 220 0 1 196
+pixloss 220 4 0 196
+pixloss 220 4 1 196
+pixloss 220 5 0 132
+pixloss 220 5 1 132
+pixloss 220 12 0 196
+pixloss 220 12 1 196
+pixloss 220 2 0 128
+pixloss 220 2 1 128
+pixloss 220 26 0 128
+pixloss 220 26 1 128
+pixloss 220 8 0 128
+pixloss 220 8 1 128
+pixloss 220 30 0 128
+pixloss 220 30 1 128
+pixloss 220 11 0 128
+pixloss 220 11 1 128
+pixloss 220 62 0 196
+pixloss 220 62 1 196
+pixloss 220 35 0 128
+pixloss 220 35 1 128
+pixloss 220 99 0 132
+pixloss 220 99 1 132
+pixloss 220 71 0 128
+pixloss 220 71 1 128
+pixloss 220 33 0 196
+pixloss 220 33 1 196
+pixloss 220 44 0 -2
+pixloss 220 44 1 -2
+pixloss 220 50 0 132
+pixloss 220 50 1 132
+pixloss 220 220 0 0
+pixloss 220 220 1 0
+pixloss 220 9 0 128
+pixloss 220 9 1 128
+pixloss 220 -1 0 -4
+pixloss 220 -1 1 -4
+pixloss 220 270 0 -4
+pixloss 220 270 1 -4
+pixloss 9 0 0 102
+pixloss 9 0 1 102
+pixloss 9 4 0 102
+pixloss 9 4 1 102
+pixloss 9 5 0 38
+pixloss 9 5 1 38
+pixloss 9 12 0 102
+pixloss 9 12 1 102
+pixloss 9 2 0 38
+pixloss 9 2 1 38
+pixloss 9 26 0 38
+pixloss 9 26 1 46
+pixloss 9 8 0 2
+pixloss 9 8 1 2
+pixloss 9 30 0 2
+pixloss 9 30 1 2
+pixloss 9 11 0 38
+pixloss 9 11 1 46
+pixloss 9 62 0 102
+pixloss 9 62 1 102
+pixloss 9 35 0 38
+pixloss 9 35 1 38
+pixloss 9 99 0 38
+pixloss 9 99 1 38
+pixloss 9 71 0 38
+pixloss 9 71 1 38
+pixloss 9 33 0 102
+pixloss 9 33 1 110
+pixloss 9 44 0 -2
+pixloss 9 44 1 -2
+pixloss 9 50 0 38
+pixloss 9 50 1 38
+pixloss 9 220 0 38
+pixloss 9 220 1 46
+pixloss 9 9 0 0
+pixloss 9 9 1 0
+pixloss 9 -1 0 -4
+pixloss 9 -1 1 -4
+pixloss 9 270 0 -4
+pixloss 9 270 1 -4
+pixloss -1 0 0 -4
+pixloss -1 0 1 -4
+pixloss -1 4 0 -4
+pixloss -1 4 1 -4
+pixloss -1 5 0 -4
+pixloss -1 5 1 -4
+pixloss -1 12 0 -4
+pixloss -1 12 1 -4
+pixloss -1 2 0 -4
+pixloss -1 2 1 -4
+pixloss -1 26 0 -4
+pixloss -1 26 1 -4
+pixloss -1 8 0 -4
+pixloss -1 8 1 -4
+pixloss -1 30 0 -4
+pixloss -1 30 1 -4
+pixloss -1 11 0 -4
+pixloss -1 11 1 -4
+pixloss -1 62 0 -4
+pixloss -1 62 1 -4
+pixloss -1 35 0 -4
+pixloss -1 35 1 -4
+pixloss -1 99 0 -4
+pixloss -1 99 1 -4
+pixloss -1 71 0 -4
+pixloss -1 71 1 -4
+pixloss -1 33 0 -4
+pixloss -1 33 1 -4
+pixloss -1 44 0 -4
+pixloss -1 44 1 -4
+pixloss -1 50 0 -4
+pixloss -1 50 1 -4
+pixloss -1 220 0 -4
+pixloss -1 220 1 -4
+pixloss -1 9 0 -4
+pixloss -1 9 1 -4
+pixloss -1 -1 0 -4
+pixloss -1 -1 1 -4
+pixloss -1 270 0 -4
+pixloss -1 270 1 -4
+pixloss 270 0 0 -4
+pixloss 270 0 1 -4
+pixloss 270 4 0 -4
+pixloss 270 4 1 -4
+pixloss 270 5 0 -4
+pixloss 270 5 1 -4
+pixloss 270 12 0 -4
+pixloss 270 12 1 -4
+pixloss 270 2 0 -4
+pixloss 270 2 1 -4
+pixloss 270 26 0 -4
+pixloss 270 26 1 -4
+pixloss 270 8 0 -4
+pixloss 270 8 1 -4
+pixloss 270 30 0 -4
+pixloss 270 30 1 -4
+pixloss 270 11 0 -4
+pixloss 270 11 1 -4
+pixloss 270 62 0 -4
+pixloss 270 62 1 -4
+pixloss 270 35 0 -4
+pixloss 270 35 1 -4
+pixloss 270 99 0 -4
+pixloss 270 99 1 -4
+pixloss 270 71 0 -4
+pixloss 270 71 1 -4
+pixloss 270 33 0 -4
+pixloss 270 33 1 -4
+pixloss 270 44 0 -4
+pixloss 270 44 1 -4
+pixloss 270 50 0 -4
+pixloss 270 50 1 -4
+pixloss 270 220 0 -4
+pixloss 270 220 1 -4
+pixloss 270 9 0 -4
+pixloss 270 9 1 -4
+pixloss 270 -1 0 -4
+pixloss 270 -1 1 -4
+pixloss 270 270 0 -4
+pixloss 270 270 1 -4
+pixbest 0 0 0 0 0 0 0
+pixbest 0 0 0 0 8 0 0
+pixbest 0 0 0 0 255 0 0
+pixbest 0 0 0 1 0 0 0
+pixbest 0 0 0 1 8 0 0
+pixbest 0 0 0 1 255 0 0
+pixbest 0 0 4 0 0 0 1
+pixbest 0 0 4 0 8 0 1
+pixbest 0 0 4 0 255 0 1
+pixbest 0 0 4 1 0 0 1
+pixbest 0 0 4 1 8 0 1
+pixbest 0 0 4 1 255 0 1
+pixbest 0 0 2 0 0 0 5
+pixbest 0 0 2 0 8 0 5
+pixbest 0 0 2 0 255 0 5
+pixbest 0 0 2 1 0 0 5
+pixbest 0 0 2 1 8 0 5
+pixbest 0 0 2 1 255 0 5
+pixbest 0 0 26 0 0 0 5
+pixbest 0 0 26 0 8 0 5
+pixbest 0 0 26 0 255 0 5
+pixbest 0 0 26 1 0 0 13
+pixbest 0 0 26 1 8 0 13
+pixbest 0 0 26 1 255 0 13
+pixbest 0 0 8 0 0 0 5
+pixbest 0 0 8 0 8 0 5
+pixbest 0 0 8 0 255 0 5
+pixbest 0 0 8 1 0 0 5
+pixbest 0 0 8 1 8 0 5
+pixbest 0 0 8 1 255 0 5
+pixbest 0 0 11 0 0 0 5
+pixbest 0 0 11 0 8 0 5
+pixbest 0 0 11 0 255 0 5
+pixbest 0 0 11 1 0 0 13
+pixbest 0 0 11 1 8 0 13
+pixbest 0 0 11 1 255 0 13
+pixbest 0 0 62 0 0 0 2
+pixbest 0 0 62 0 8 0 2
+pixbest 0 0 62 0 255 0 2
+pixbest 0 0 62 1 0 0 2
+pixbest 0 0 62 1 8 0 2
+pixbest 0 0 62 1 255 0 2
+pixbest 0 0 44 0 0 0 -2
+pixbest 0 0 44 0 8 0 -2
+pixbest 0 0 44 0 255 0 -2
+pixbest 0 0 44 1 0 0 -2
+pixbest 0 0 44 1 8 0 -2
+pixbest 0 0 44 1 255 0 -2
+pixbest 0 4 0 0 0 0 0
+pixbest 0 4 0 0 8 0 0
+pixbest 0 4 0 0 255 0 0
+pixbest 0 4 0 1 0 0 0
+pixbest 0 4 0 1 8 0 0
+pixbest 0 4 0 1 255 0 0
+pixbest 0 4 4 0 0 4 0
+pixbest 0 4 4 0 8 4 0
+pixbest 0 4 4 0 255 4 0
+pixbest 0 4 4 1 0 4 0
+pixbest 0 4 4 1 8 4 0
+pixbest 0 4 4 1 255 4 0
+pixbest 0 4 2 0 0 0 5
+pixbest 0 4 2 0 8 0 5
+pixbest 0 4 2 0 255 0 5
+pixbest 0 4 2 1 0 0 5
+pixbest 0 4 2 1 8 0 5
+pixbest 0 4 2 1 255 0 5
+pixbest 0 4 26 0 0 0 5
+pixbest 0 4 26 0 8 0 5
+pixbest 0 4 26 0 255 0 5
+pixbest 0 4 26 1 0 0 13
+pixbest 0 4 26 1 8 0 13
+pixbest 0 4 26 1 255 0 13
+pixbest 0 4 8 0 0 0 5
+pixbest 0 4 8 0 8 0 5
+pixbest 0 4 8 0 255 0 5
+pixbest 0 4 8 1 0 0 5
+pixbest 0 4 8 1 8 0 5
+pixbest 0 4 8 1 255 0 5
+pixbest 0 4 11 0 0 0 5
+pixbest 0 4 11 0 8 0 5
+pixbest 0 4 11 0 255 0 5
+pixbest 0 4 11 1 0 0 13
+pixbest 0 4 11 1 8 0 13
+pixbest 0 4 11 1 255 0 13
+pixbest 0 4 62 0 0 0 2
+pixbest 0 4 62 0 8 0 2
+pixbest 0 4 62 0 255 0 2
+pixbest 0 4 62 1 0 0 2
+pixbest 0 4 62 1 8 0 2
+pixbest 0 4 62 1 255 0 2
+pixbest 0 4 44 0 0 0 -2
+pixbest 0 4 44 0 8 0 -2
+pixbest 0 4 44 0 255 0 -2
+pixbest 0 4 44 1 0 0 -2
+pixbest 0 4 44 1 8 0 -2
+pixbest 0 4 44 1 255 0 -2
+pixbest 0 2 0 0 0 0 0
+pixbest 0 2 0 0 8 0 0
+pixbest 0 2 0 0 255 0 0
+pixbest 0 2 0 1 0 0 0
+pixbest 0 2 0 1 8 0 0
+pixbest 0 2 0 1 255 0 0
+pixbest 0 2 4 0 0 0 1
+pixbest 0 2 4 0 8 0 1
+pixbest 0 2 4 0 255 0 1
+pixbest 0 2 4 1 0 0 1
+pixbest 0 2 4 1 8 0 1
+pixbest 0 2 4 1 255 0 1
+pixbest 0 2 2 0 0 2 0
+pixbest 0 2 2 0 8 2 0
+pixbest 0 2 2 0 255 2 0
+pixbest 0 2 2 1 0 2 0
+pixbest 0 2 2 1 8 2 0
+pixbest 0 2 2 1 255 2 0
+pixbest 0 2 26 0 0 2 0
+pixbest 0 2 26 0 8 2 0
+pixbest 0 2 26 0 255 0 5
+pixbest 0 2 26 1 0 2 8
+pixbest 0 2 26 1 8 2 8
+pixbest 0 2 26 1 255 0 13
+pixbest 0 2 8 0 0 2 0
+pixbest 0 2 8 0 8 2 0
+pixbest 0 2 8 0 255 0 5
+pixbest 0 2 8 1 0 2 0
+pixbest 0 2 8 1 8 2 0
+pixbest 0 2 8 1 255 0 5
+pixbest 0 2 11 0 0 2 0
+pixbest 0 2 11 0 8 2 0
+pixbest 0 2 11 0 255 0 5
+pixbest 0 2 11 1 0 2 8
+pixbest 0 2 11 1 8 2 8
+pixbest 0 2 11 1 255 0 13
+pixbest 0 2 62 0 0 0 2
+pixbest 0 2 62 0 8 0 2
+pixbest 0 2 62 0 255 0 2
+pixbest 0 2 62 1 0 0 2
+pixbest 0 2 62 1 8 0 2
+pixbest 0 2 62 1 255 0 2
+pixbest 0 2 44 0 0 0 -2
+pixbest 0 2 44 0 8 0 -2
+pixbest 0 2 44 0 255 0 -2
+pixbest 0 2 44 1 0 0 -2
+pixbest 0 2 44 1 8 0 -2
+pixbest 0 2 44 1 255 0 -2
+pixbest 0 26 0 0 0 0 0
+pixbest 0 26 0 0 8 0 0
+pixbest 0 26 0 0 255 0 0
+pixbest 0 26 0 1 0 0 0
+pixbest 0 26 0 1 8 0 0
+pixbest 0 26 0 1 255 0 0
+pixbest 0 26 4 0 0 0 1
+pixbest 0 26 4 0 8 0 1
+pixbest 0 26 4 0 255 0 1
+pixbest 0 26 4 1 0 0 1
+pixbest 0 26 4 1 8 0 1
+pixbest 0 26 4 1 255 0 1
+pixbest 0 26 2 0 0 26 0
+pixbest 0 26 2 0 8 26 0
+pixbest 0 26 2 0 255 0 5
+pixbest 0 26 2 1 0 26 0
+pixbest 0 26 2 1 8 26 0
+pixbest 0 26 2 1 255 0 5
+pixbest 0 26 26 0 0 26 0
+pixbest 0 26 26 0 8 26 0
+pixbest 0 26 26 0 255 26 0
+pixbest 0 26 26 1 0 26 0
+pixbest 0 26 26 1 8 26 0
+pixbest 0 26 26 1 255 26 0
+pixbest 0 26 8 0 0 26 0
+pixbest 0 26 8 0 8 26 0
+pixbest 0 26 8 0 255 0 5
+pixbest 0 26 8 1 0 26 0
+pixbest 0 26 8 1 8 26 0
+pixbest 0 26 8 1 255 0 5
+pixbest 0 26 11 0 0 26 0
+pixbest 0 26 11 0 8 26 0
+pixbest 0 26 11 0 255 0 5
+pixbest 0 26 11 1 0 26 0
+pixbest 0 26 11 1 8 26 0
+pixbest 0 26 11 1 255 0 13
+pixbest 0 26 62 0 0 0 2
+pixbest 0 26 62 0 8 0 2
+pixbest 0 26 62 0 255 0 2
+pixbest 0 26 62 1 0 0 2
+pixbest 0 26 62 1 8 0 2
+pixbest 0 26 62 1 255 0 2
+pixbest 0 26 44 0 0 0 -2
+pixbest 0 26 44 0 8 0 -2
+pixbest 0 26 44 0 255 0 -2
+pixbest 0 26 44 1 0 0 -2
+pixbest 0 26 44 1 8 0 -2
+pixbest 0 26 44 1 255 0 -2
+pixbest 0 8 0 0 0 0 0
+pixbest 0 8 0 0 8 0 0
+pixbest 0 8 0 0 255 0 0
+pixbest 0 8 0 1 0 0 0
+pixbest 0 8 0 1 8 0 0
+pixbest 0 8 0 1 255 0 0
+pixbest 0 8 4 0 0 0 1
+pixbest 0 8 4 0 8 0 1
+pixbest 0 8 4 0 255 8 100
+pixbest 0 8 4 1 0 0 1
+pixbest 0 8 4 1 8 0 1
+pixbest 0 8 4 1 255 8 100
+pixbest 0 8 2 0 0 0 5
+pixbest 0 8 2 0 8 0 5
+pixbest 0 8 2 0 255 8 36
+pixbest 0 8 2 1 0 0 5
+pixbest 0 8 2 1 8 0 5
+pixbest 0 8 2 1 255 8 36
+pixbest 0 8 26 0 0 0 5
+pixbest 0 8 26 0 8 0 5
+pixbest 0 8 26 0 255 8 36
+pixbest 0 8 26 1 0 0 13
+pixbest 0 8 26 1 8 0 13
+pixbest 0 8 26 1 255 8 44
+pixbest 0 8 8 0 0 8 0
+pixbest 0 8 8 0 8 8 0
+pixbest 0 8 8 0 255 8 0
+pixbest 0 8 8 1 0 8 0
+pixbest 0 8 8 1 8 8 0
+pixbest 0 8 8 1 255 8 0
+pixbest 0 8 11 0 0 0 5
+pixbest 0 8 11 0 8 0 5
+pixbest 0 8 11 0 255 8 36
+pixbest 0 8 11 1 0 0 13
+pixbest 0 8 11 1 8 0 13
+pixbest 0 8 11 1 255 8 44
+pixbest 0 8 62 0 0 0 2
+pixbest 0 8 62 0 8 0 2
+pixbest 0 8 62 0 255 8 102
+pixbest 0 8 62 1 0 0 2
+pixbest 0 8 62 1 8 0 2
+pixbest 0 8 62 1 255 8 102
+pixbest 0 8 44 0 0 8 -2
+pixbest 0 8 44 0 8 8 -2
+pixbest 0 8 44 0 255 8 -2
+pixbest 0 8 44 1 0 8 -2
+pixbest 0 8 44 1 8 8 -2
+pixbest 0 8 44 1 255 8 -2
+pixbest 0 11 0 0 0 0 0
+pixbest 0 11 0 0 8 0 0
+pixbest 0 11 0 0 255 0 0
+pixbest 0 11 0 1 0 0 0
+pixbest 0 11 0 1 8 0 0
+pixbest 0 11 0 1 255 0 0
+pixbest 0 11 4 0 0 0 1
+pixbest 0 11 4 0 8 0 1
+pixbest 0 11 4 0 255 11 86
+pixbest 0 11 4 1 0 0 1
+pixbest 0 11 4 1 8 0 1
+pixbest 0 11 4 1 255 11 86
+pixbest 0 11 2 0 0 0 5
+pixbest 0 11 2 0 8 0 5
+pixbest 0 11 2 0 255 11 18
+pixbest 0 11 2 1 0 0 5
+pixbest 0 11 2 1 8 0 5
+pixbest 0 11 2 1 255 11 18
+pixbest 0 11 26 0 0 0 5
+pixbest 0 11 26 0 8 0 5
+pixbest 0 11 26 0 255 11 18
+pixbest 0 11 26 1 0 0 13
+pixbest 0 11 26 1 8 0 13
+pixbest 0 11 26 1 255 11 18
+pixbest 0 11 8 0 0 11 0
+pixbest 0 11 8 0 8 11 0
+pixbest 0 11 8 0 255 11 0
+pixbest 0 11 8 1 0 11 0
+pixbest 0 11 8 1 8 11 0
+pixbest 0 11 8 1 255 11 0
+pixbest 0 11 11 0 0 11 0
+pixbest 0 11 11 0 8 11 0
+pixbest 0 11 11 0 255 11 0
+pixbest 0 11 11 1 0 11 0
+pixbest 0 11 11 1 8 11 0
+pixbest 0 11 11 1 255 11 0
+pixbest 0 11 62 0 0 0 2
+pixbest 0 11 62 0 8 0 2
+pixbest 0 11 62 0 255 11 86
+pixbest 0 11 62 1 0 0 2
+pixbest 0 11 62 1 8 0 2
+pixbest 0 11 62 1 255 11 86
+pixbest 0 11 44 0 0 11 -2
+pixbest 0 11 44 0 8 11 -2
+pixbest 0 11 44 0 255 11 -2
+pixbest 0 11 44 1 0 11 -2
+pixbest 0 11 44 1 8 11 -2
+pixbest 0 11 44 1 255 11 -2
+pixbest 0 62 0 0 0 0 0
+pixbest 0 62 0 0 8 0 0
+pixbest 0 62 0 0 255 0 0
+pixbest 0 62 0 1 0 0 0
+pixbest 0 62 0 1 8 0 0
+pixbest 0 62 0 1 255 0 0
+pixbest 0 62 4 0 0 0 1
+pixbest 0 62 4 0 8 0 1
+pixbest 0 62 4 0 255 0 1
+pixbest 0 62 4 1 0 0 1
+pixbest 0 62 4 1 8 0 1
+pixbest 0 62 4 1 255 0 1
+pixbest 0 62 2 0 0 0 5
+pixbest 0 62 2 0 8 0 5
+pixbest 0 62 2 0 255 0 5
+pixbest 0 62 2 1 0 0 5
+pixbest 0 62 2 1 8 0 5
+pixbest 0 62 2 1 255 0 5
+pixbest 0 62 26 0 0 0 5
+pixbest 0 62 26 0 8 0 5
+pixbest 0 62 26 0 255 0 5
+pixbest 0 62 26 1 0 0 13
+pixbest 0 62 26 1 8 0 13
+pixbest 0 62 26 1 255 0 13
+pixbest 0 62 8 0 0 0 5
+pixbest 0 62 8 0 8 0 5
+pixbest 0 62 8 0 255 0 5
+pixbest 0 62 8 1 0 0 5
+pixbest 0 62 8 1 8 0 5
+pixbest 0 62 8 1 255 0 5
+pixbest 0 62 11 0 0 0 5
+pixbest 0 62 11 0 8 0 5
+pixbest 0 62 11 0 255 0 5
+pixbest 0 62 11 1 0 0 13
+pixbest 0 62 11 1 8 0 13
+pixbest 0 62 11 1 255 0 13
+pixbest 0 62 62 0 0 62 0
+pixbest 0 62 62 0 8 62 0
+pixbest 0 62 62 0 255 62 0
+pixbest 0 62 62 1 0 62 0
+pixbest 0 62 62 1 8 62 0
+pixbest 0 62 62 1 255 62 0
+pixbest 0 62 44 0 0 0 -2
+pixbest 0 62 44 0 8 0 -2
+pixbest 0 62 44 0 255 0 -2
+pixbest 0 62 44 1 0 0 -2
+pixbest 0 62 44 1 8 0 -2
+pixbest 0 62 44 1 255 0 -2
+pixbest 0 44 0 0 0 0 0
+pixbest 0 44 0 0 8 0 0
+pixbest 0 44 0 0 255 0 0
+pixbest 0 44 0 1 0 0 0
+pixbest 0 44 0 1 8 0 0
+pixbest 0 44 0 1 255 0 0
+pixbest 0 44 4 0 0 0 1
+pixbest 0 44 4 0 8 0 1
+pixbest 0 44 4 0 255 0 1
+pixbest 0 44 4 1 0 0 1
+pixbest 0 44 4 1 8 0 1
+pixbest 0 44 4 1 255 0 1
+pixbest 0 44 2 0 0 0 5
+pixbest 0 44 2 0 8 0 5
+pixbest 0 44 2 0 255 0 5
+pixbest 0 44 2 1 0 0 5
+pixbest 0 44 2 1 8 0 5
+pixbest 0 44 2 1 255 0 5
+pixbest 0 44 26 0 0 0 5
+pixbest 0 44 26 0 8 0 5
+pixbest 0 44 26 0 255 0 5
+pixbest 0 44 26 1 0 0 13
+pixbest 0 44 26 1 8 0 13
+pixbest 0 44 26 1 255 0 13
+pixbest 0 44 8 0 0 0 5
+pixbest 0 44 8 0 8 0 5
+pixbest 0 44 8 0 255 0 5
+pixbest 0 44 8 1 0 0 5
+pixbest 0 44 8 1 8 0 5
+pixbest 0 44 8 1 255 0 5
+pixbest 0 44 11 0 0 0 5
+pixbest 0 44 11 0 8 0 5
+pixbest 0 44 11 0 255 0 5
+pixbest 0 44 11 1 0 0 13
+pixbest 0 44 11 1 8 0 13
+pixbest 0 44 11 1 255 0 13
+pixbest 0 44 62 0 0 0 2
+pixbest 0 44 62 0 8 0 2
+pixbest 0 44 62 0 255 0 2
+pixbest 0 44 62 1 0 0 2
+pixbest 0 44 62 1 8 0 2
+pixbest 0 44 62 1 255 0 2
+pixbest 0 44 44 0 0 44 -1
+pixbest 0 44 44 0 8 44 -1
+pixbest 0 44 44 0 255 44 -1
+pixbest 0 44 44 1 0 44 -1
+pixbest 0 44 44 1 8 44 -1
+pixbest 0 44 44 1 255 44 -1
+pixbest 4 0 0 0 0 0 0
+pixbest 4 0 0 0 8 0 0
+pixbest 4 0 0 0 255 0 0
+pixbest 4 0 0 1 0 0 0
+pixbest 4 0 0 1 8 0 0
+pixbest 4 0 0 1 255 0 0
+pixbest 4 0 4 0 0 4 0
+pixbest 4 0 4 0 8 4 0
+pixbest 4 0 4 0 255 4 0
+pixbest 4 0 4 1 0 4 0
+pixbest 4 0 4 1 8 4 0
+pixbest 4 0 4 1 255 4 0
+pixbest 4 0 2 0 0 0 5
+pixbest 4 0 2 0 8 0 5
+pixbest 4 0 2 0 255 0 5
+pixbest 4 0 2 1 0 0 5
+pixbest 4 0 2 1 8 0 5
+pixbest 4 0 2 1 255 0 5
+pixbest 4 0 26 0 0 0 5
+pixbest 4 0 26 0 8 0 5
+pixbest 4 0 26 0 255 0 5
+pixbest 4 0 26 1 0 0 13
+pixbest 4 0 26 1 8 0 13
+pixbest 4 0 26 1 255 0 13
+pixbest 4 0 8 0 0 0 5
+pixbest 4 0 8 0 8 0 5
+pixbest 4 0 8 0 255 0 5
+pixbest 4 0 8 1 0 0 5
+pixbest 4 0 8 1 8 0 5
+pixbest 4 0 8 1 255 0 5
+pixbest 4 0 11 0 0 0 5
+pixbest 4 0 11 0 8 0 5
+pixbest 4 0 11 0 255 0 5
+pixbest 4 0 11 1 0 0 13
+pixbest 4 0 11 1 8 0 13
+pixbest 4 0 11 1 255 0 13
+pixbest 4 0 62 0 0 0 2
+pixbest 4 0 62 0 8 0 2
+pixbest 4 0 62 0 255 0 2
+pixbest 4 0 62 1 0 0 2
+pixbest 4 0 62 1 8 0 2
+pixbest 4 0 62 1 255 0 2
+pixbest 4 0 44 0 0 0 -2
+pixbest 4 0 44 0 8 0 -2
+pixbest 4 0 44 0 255 0 -2
+pixbest 4 0 44 1 0 0 -2
+pixbest 4 0 44 1 8 0 -2
+pixbest 4 0 44 1 255 0 -2
+pixbest 4 4 0 0 0 4 64
+pixbest 4 4 0 0 8 4 64
+pixbest 4 4 0 0 255 4 64
+pixbest 4 4 0 1 0 4 64
+pixbest 4 4 0 1 8 4 64
+pixbest 4 4 0 1 255 4 64
+pixbest 4 4 4 0 0 4 0
+pixbest 4 4 4 0 8 4 0
+pixbest 4 4 4 0 255 4 0
+pixbest 4 4 4 1 0 4 0
+pixbest 4 4 4 1 8 4 0
+pixbest 4 4 4 1 255 4 0
+pixbest 4 4 2 0 0 4 5
+pixbest 4 4 2 0 8 4 5
+pixbest 4 4 2 0 255 4 5
+pixbest 4 4 2 1 0 4 5
+pixbest 4 4 2 1 8 4 5
+pixbest 4 4 2 1 255 4 5
+pixbest 4 4 26 0 0 4 5
+pixbest 4 4 26 0 8 4 5
+pixbest 4 4 26 0 255 4 5
+pixbest 4 4 26 1 0 4 13
+pixbest 4 4 26 1 8 4 13
+pixbest 4 4 26 1 255 4 13
+pixbest 4 4 8 0 0 4 5
+pixbest 4 4 8 0 8 4 5
+pixbest 4 4 8 0 255 4 5
+pixbest 4 4 8 1 0 4 5
+pixbest 4 4 8 1 8 4 5
+pixbest 4 4 8 1 255 4 5
+pixbest 4 4 11 0 0 4 5
+pixbest 4 4 11 0 8 4 5
+pixbest 4 4 11 0 255 4 5
+pixbest 4 4 11 1 0 4 13
+pixbest 4 4 11 1 8 4 13
+pixbest 4 4 11 1 255 4 13
+pixbest 4 4 62 0 0 4 66
+pixbest 4 4 62 0 8 4 66
+pixbest 4 4 62 0 255 4 66
+pixbest 4 4 62 1 0 4 66
+pixbest 4 4 62 1 8 4 66
+pixbest 4 4 62 1 255 4 66
+pixbest 4 4 44 0 0 4 -2
+pixbest 4 4 44 0 8 4 -2
+pixbest 4 4 44 0 255 4 -2
+pixbest 4 4 44 1 0 4 -2
+pixbest 4 4 44 1 8 4 -2
+pixbest 4 4 44 1 255 4 -2
+pixbest 4 2 0 0 0 4 64
+pixbest 4 2 0 0 8 4 64
+pixbest 4 2 0 0 255 4 64
+pixbest 4 2 0 1 0 4 64
+pixbest 4 2 0 1 8 4 64
+pixbest 4 2 0 1 255 4 64
+pixbest 4 2 4 0 0 4 0
+pixbest 4 2 4 0 8 4 0
+pixbest 4 2 4 0 255 4 0
+pixbest 4 2 4 1 0 4 0
+pixbest 4 2 4 1 8 4 0
+pixbest 4 2 4 1 255 4 0
+pixbest 4 2 2 0 0 2 0
+pixbest 4 2 2 0 8 2 0
+pixbest 4 2 2 0 255 2 0
+pixbest 4 2 2 1 0 2 0
+pixbest 4 2 2 1 8 2 0
+pixbest 4 2 2 1 255 2 0
+pixbest 4 2 26 0 0 2 0
+pixbest 4 2 26 0 8 2 0
+pixbest 4 2 26 0 255 4 5
+pixbest 4 2 26 1 0 2 8
+pixbest 4 2 26 1 8 2 8
+pixbest 4 2 26 1 255 4 13
+pixbest 4 2 8 0 0 2 0
+pixbest 4 2 8 0 8 2 0
+pixbest 4 2 8 0 255 4 5
+pixbest 4 2 8 1 0 2 0
+pixbest 4 2 8 1 8 2 0
+pixbest 4 2 8 1 255 4 5
+pixbest 4 2 11 0 0 2 0
+pixbest 4 2 11 0 8 2 0
+pixbest 4 2 11 0 255 4 5
+pixbest 4 2 11 1 0 2 8
+pixbest 4 2 11 1 8 2 8
+pixbest 4 2 11 1 255 4 13
+pixbest 4 2 62 0 0 4 66
+pixbest 4 2 62 0 8 4 66
+pixbest 4 2 62 0 255 4 66
+pixbest 4 2 62 1 0 4 66
+pixbest 4 2 62 1 8 4 66
+pixbest 4 2 62 1 255 4 66
+pixbest 4 2 44 0 0 4 -2
+pixbest 4 2 44 0 8 4 -2
+pixbest 4 2 44 0 255 4 -2
+pixbest 4 2 44 1 0 4 -2
+pixbest 4 2 44 1 8 4 -2
+pixbest 4 2 44 1 255 4 -2
+pixbest 4 26 0 0 0 4 64
+pixbest 4 26 0 0 8 4 64
+pixbest 4 26 0 0 255 4 64
+pixbest 4 26 0 1 0 4 64
+pixbest 4 26 0 1 8 4 64
+pixbest 4 26 0 1 255 4 64
+pixbest 4 26 4 0 0 4 0
+pixbest 4 26 4 0 8 4 0
+pixbest 4 26 4 0 255 4 0
+pixbest 4 26 4 1 0 4 0
+pixbest 4 26 4 1 8 4 0
+pixbest 4 26 4 1 255 4 0
+pixbest 4 26 2 0 0 26 0
+pixbest 4 26 2 0 8 26 0
+pixbest 4 26 2 0 255 4 5
+pixbest 4 26 2 1 0 26 0
+pixbest 4 26 2 1 8 26 0
+pixbest 4 26 2 1 255 4 5
+pixbest 4 26 26 0 0 26 0
+pixbest 4 26 26 0 8 26 0
+pixbest 4 26 26 0 255 26 0
+pixbest 4 26 26 1 0 26 0
+pixbest 4 26 26 1 8 26 0
+pixbest 4 26 26 1 255 26 0
+pixbest 4 26 8 0 0 26 0
+pixbest 4 26 8 0 8 26 0
+pixbest 4 26 8 0 255 4 5
+pixbest 4 26 8 1 0 26 0
+pixbest 4 26 8 1 8 26 0
+pixbest 4 26 8 1 255 4 5
+pixbest 4 26 11 0 0 26 0
+pixbest 4 26 11 0 8 26 0
+pixbest 4 26 11 0 255 4 5
+pixbest 4 26 11 1 0 26 0
+pixbest 4 26 11 1 8 26 0
+pixbest 4 26 11 1 255 4 13
+pixbest 4 26 62 0 0 4 66
+pixbest 4 26 62 0 8 4 66
+pixbest 4 26 62 0 255 4 66
+pixbest 4 26 62 1 0 4 66
+pixbest 4 26 62 1 8 4 66
+pixbest 4 26 62 1 255 4 66
+pixbest 4 26 44 0 0 4 -2
+pixbest 4 26 44 0 8 4 -2
+pixbest 4 26 44 0 255 4 -2
+pixbest 4 26 44 1 0 4 -2
+pixbest 4 26 44 1 8 4 -2
+pixbest 4 26 44 1 255 4 -2
+pixbest 4 8 0 0 0 4 64
+pixbest 4 8 0 0 8 4 64
+pixbest 4 8 0 0 255 8 100
+pixbest 4 8 0 1 0 4 64
+pixbest 4 8 0 1 8 4 64
+pixbest 4 8 0 1 255 8 100
+pixbest 4 8 4 0 0 4 0
+pixbest 4 8 4 0 8 4 0
+pixbest 4 8 4 0 255 4 0
+pixbest 4 8 4 1 0 4 0
+pixbest 4 8 4 1 8 4 0
+pixbest 4 8 4 1 255 4 0
+pixbest 4 8 2 0 0 4 5
+pixbest 4 8 2 0 8 4 5
+pixbest 4 8 2 0 255 8 36
+pixbest 4 8 2 1 0 4 5
+pixbest 4 8 2 1 8 4 5
+pixbest 4 8 2 1 255 8 36
+pixbest 4 8 26 0 0 4 5
+pixbest 4 8 26 0 8 4 5
+pixbest 4 8 26 0 255 8 36
+pixbest 4 8 26 1 0 4 13
+pixbest 4 8 26 1 8 4 13
+pixbest 4 8 26 1 255 8 44
+pixbest 4 8 8 0 0 8 0
+pixbest 4 8 8 0 8 8 0
+pixbest 4 8 8 0 255 8 0
+pixbest 4 8 8 1 0 8 0
+pixbest 4 8 8 1 8 8 0
+pixbest 4 8 8 1 255 8 0
+pixbest 4 8 11 0 0 4 5
+pixbest 4 8 11 0 8 4 5
+pixbest 4 8 11 0 255 8 36
+pixbest 4 8 11 1 0 4 13
+pixbest 4 8 11 1 8 4 13
+pixbest 4 8 11 1 255 8 44
+pixbest 4 8 62 0 0 4 66
+pixbest 4 8 62 0 8 4 66
+pixbest 4 8 62 0 255 8 102
+pixbest 4 8 62 1 0 4 66
+pixbest 4 8 62 1 8 4 66
+pixbest 4 8 62 1 255 8 102
+pixbest 4 8 44 0 0 8 -2
+pixbest 4 8 44 0 8 8 -2
+pixbest 4 8 44 0 255 8 -2
+pixbest 4 8 44 1 0 8 -2
+pixbest 4 8 44 1 8 8 -2
+pixbest 4 8 44 1 255 8 -2
+pixbest 4 11 0 0 0 4 64
+pixbest 4 11 0 0 8 4 64
+pixbest 4 11 0 0 255 11 86
+pixbest 4 11 0 1 0 4 64
+pixbest 4 11 0 1 8 4 64
+pixbest 4 11 0 1 255 11 86
+pixbest 4 11 4 0 0 4 0
+pixbest 4 11 4 0 8 4 0
+pixbest 4 11 4 0 255 4 0
+pixbest 4 11 4 1 0 4 0
+pixbest 4 11 4 1 8 4 0
+pixbest 4 11 4 1 255 4 0
+pixbest 4 11 2 0 0 4 5
+pixbest 4 11 2 0 8 4 5
+pixbest 4 11 2 0 255 11 18
+pixbest 4 11 2 1 0 4 5
+pixbest 4 11 2 1 8 4 5
+pixbest 4 11 2 1 255 11 18
+pixbest 4 11 26 0 0 4 5
+pixbest 4 11 26 0 8 4 5
+pixbest 4 11 26 0 255 11 18
+pixbest 4 11 26 1 0 4 13
+pixbest 4 11 26 1 8 4 13
+pixbest 4 11 26 1 255 11 18
+pixbest 4 11 8 0 0 11 0
+pixbest 4 11 8 0 8 11 0
+pixbest 4 11 8 0 255 11 0
+pixbest 4 11 8 1 0 11 0
+pixbest 4 11 8 1 8 11 0
+pixbest 4 11 8 1 255 11 0
+pixbest 4 11 11 0 0 11 0
+pixbest 4 11 11 0 8 11 0
+pixbest 4 11 11 0 255 11 0
+pixbest 4 11 11 1 0 11 0
+pixbest 4 11 11 1 8 11 0
+pixbest 4 11 11 1 255 11 0
+pixbest 4 11 62 0 0 4 66
+pixbest 4 11 62 0 8 4 66
+pixbest 4 11 62 0 255 11 86
+pixbest 4 11 62 1 0 4 66
+pixbest 4 11 62 1 8 4 66
+pixbest 4 11 62 1 255 11 86
+pixbest 4 11 44 0 0 11 -2
+pixbest 4 11 44 0 8 11 -2
+pixbest 4 11 44 0 255 11 -2
+pixbest 4 11 44 1 0 11 -2
+pixbest 4 11 44 1 8 11 -2
+pixbest 4 11 44 1 255 11 -2
+pixbest 4 62 0 0 0 4 64
+pixbest 4 62 0 0 8 4 64
+pixbest 4 62 0 0 255 4 64
+pixbest 4 62 0 1 0 4 64
+pixbest 4 62 0 1 8 4 64
+pixbest 4 62 0 1 255 4 64
+pixbest 4 62 4 0 0 4 0
+pixbest 4 62 4 0 8 4 0
+pixbest 4 62 4 0 255 4 0
+pixbest 4 62 4 1 0 4 0
+pixbest 4 62 4 1 8 4 0
+pixbest 4 62 4 1 255 4 0
+pixbest 4 62 2 0 0 4 5
+pixbest 4 62 2 0 8 4 5
+pixbest 4 62 2 0 255 4 5
+pixbest 4 62 2 1 0 4 5
+pixbest 4 62 2 1 8 4 5
+pixbest 4 62 2 1 255 4 5
+pixbest 4 62 26 0 0 4 5
+pixbest 4 62 26 0 8 4 5
+pixbest 4 62 26 0 255 4 5
+pixbest 4 62 26 1 0 4 13
+pixbest 4 62 26 1 8 4 13
+pixbest 4 62 26 1 255 4 13
+pixbest 4 62 8 0 0 4 5
+pixbest 4 62 8 0 8 4 5
+pixbest 4 62 8 0 255 4 5
+pixbest 4 62 8 1 0 4 5
+pixbest 4 62 8 1 8 4 5
+pixbest 4 62 8 1 255 4 5
+pixbest 4 62 11 0 0 4 5
+pixbest 4 62 11 0 8 4 5
+pixbest 4 62 11 0 255 4 5
+pixbest 4 62 11 1 0 4 13
+pixbest 4 62 11 1 8 4 13
+pixbest 4 62 11 1 255 4 13
+pixbest 4 62 62 0 0 62 0
+pixbest 4 62 62 0 8 62 0
+pixbest 4 62 62 0 255 62 0
+pixbest 4 62 62 1 0 62 0
+pixbest 4 62 62 1 8 62 0
+pixbest 4 62 62 1 255 62 0
+pixbest 4 62 44 0 0 4 -2
+pixbest 4 62 44 0 8 4 -2
+pixbest 4 62 44 0 255 4 -2
+pixbest 4 62 44 1 0 4 -2
+pixbest 4 62 44 1 8 4 -2
+pixbest 4 62 44 1 255 4 -2
+pixbest 4 44 0 0 0 4 64
+pixbest 4 44 0 0 8 4 64
+pixbest 4 44 0 0 255 4 64
+pixbest 4 44 0 1 0 4 64
+pixbest 4 44 0 1 8 4 64
+pixbest 4 44 0 1 255 4 64
+pixbest 4 44 4 0 0 4 0
+pixbest 4 44 4 0 8 4 0
+pixbest 4 44 4 0 255 4 0
+pixbest 4 44 4 1 0 4 0
+pixbest 4 44 4 1 8 4 0
+pixbest 4 44 4 1 255 4 0
+pixbest 4 44 2 0 0 4 5
+pixbest 4 44 2 0 8 4 5
+pixbest 4 44 2 0 255 4 5
+pixbest 4 44 2 1 0 4 5
+pixbest 4 44 2 1 8 4 5
+pixbest 4 44 2 1 255 4 5
+pixbest 4 44 26 0 0 4 5
+pixbest 4 44 26 0 8 4 5
+pixbest 4 44 26 0 255 4 5
+pixbest 4 44 26 1 0 4 13
+pixbest 4 44 26 1 8 4 13
+pixbest 4 44 26 1 255 4 13
+pixbest 4 44 8 0 0 4 5
+pixbest 4 44 8 0 8 4 5
+pixbest 4 44 8 0 255 4 5
+pixbest 4 44 8 1 0 4 5
+pixbest 4 44 8 1 8 4 5
+pixbest 4 44 8 1 255 4 5
+pixbest 4 44 11 0 0 4 5
+pixbest 4 44 11 0 8 4 5
+pixbest 4 44 11 0 255 4 5
+pixbest 4 44 11 1 0 4 13
+pixbest 4 44 11 1 8 4 13
+pixbest 4 44 11 1 255 4 13
+pixbest 4 44 62 0 0 4 66
+pixbest 4 44 62 0 8 4 66
+pixbest 4 44 62 0 255 4 66
+pixbest 4 44 62 1 0 4 66
+pixbest 4 44 62 1 8 4 66
+pixbest 4 44 62 1 255 4 66
+pixbest 4 44 44 0 0 44 -1
+pixbest 4 44 44 0 8 44 -1
+pixbest 4 44 44 0 255 44 -1
+pixbest 4 44 44 1 0 44 -1
+pixbest 4 44 44 1 8 44 -1
+pixbest 4 44 44 1 255 44 -1
+pixbest 2 0 0 0 0 0 0
+pixbest 2 0 0 0 8 0 0
+pixbest 2 0 0 0 255 0 0
+pixbest 2 0 0 1 0 0 0
+pixbest 2 0 0 1 8 0 0
+pixbest 2 0 0 1 255 0 0
+pixbest 2 0 4 0 0 0 1
+pixbest 2 0 4 0 8 0 1
+pixbest 2 0 4 0 255 0 1
+pixbest 2 0 4 1 0 0 1
+pixbest 2 0 4 1 8 0 1
+pixbest 2 0 4 1 255 0 1
+pixbest 2 0 2 0 0 2 0
+pixbest 2 0 2 0 8 2 0
+pixbest 2 0 2 0 255 2 0
+pixbest 2 0 2 1 0 2 0
+pixbest 2 0 2 1 8 2 0
+pixbest 2 0 2 1 255 2 0
+pixbest 2 0 26 0 0 2 0
+pixbest 2 0 26 0 8 2 0
+pixbest 2 0 26 0 255 0 5
+pixbest 2 0 26 1 0 2 8
+pixbest 2 0 26 1 8 2 8
+pixbest 2 0 26 1 255 0 13
+pixbest 2 0 8 0 0 2 0
+pixbest 2 0 8 0 8 2 0
+pixbest 2 0 8 0 255 0 5
+pixbest 2 0 8 1 0 2 0
+pixbest 2 0 8 1 8 2 0
+pixbest 2 0 8 1 255 0 5
+pixbest 2 0 11 0 0 2 0
+pixbest 2 0 11 0 8 2 0
+pixbest 2 0 11 0 255 0 5
+pixbest 2 0 11 1 0 2 8
+pixbest 2 0 11 1 8 2 8
+pixbest 2 0 11 1 255 0 13
+pixbest 2 0 62 0 0 0 2
+pixbest 2 0 62 0 8 0 2
+pixbest 2 0 62 0 255 0 2
+pixbest 2 0 62 1 0 0 2
+pixbest 2 0 62 1 8 0 2
+pixbest 2 0 62 1 255 0 2
+pixbest 2 0 44 0 0 0 -2
+pixbest 2 0 44 0 8 0 -2
+pixbest 2 0 44 0 255 0 -2
+pixbest 2 0 44 1 0 0 -2
+pixbest 2 0 44 1 8 0 -2
+pixbest 2 0 44 1 255 0 -2
+pixbest 2 4 0 0 0 4 64
+pixbest 2 4 0 0 8 4 64
+pixbest 2 4 0 0 255 4 64
+pixbest 2 4 0 1 0 4 64
+pixbest 2 4 0 1 8 4 64
+pixbest 2 4 0 1 255 4 64
+pixbest 2 4 4 0 0 4 0
+pixbest 2 4 4 0 8 4 0
+pixbest 2 4 4 0 255 4 0
+pixbest 2 4 4 1 0 4 0
+pixbest 2 4 4 1 8 4 0
+pixbest 2 4 4 1 255 4 0
+pixbest 2 4 2 0 0 2 0
+pixbest 2 4 2 0 8 2 0
+pixbest 2 4 2 0 255 2 0
+pixbest 2 4 2 1 0 2 0
+pixbest 2 4 2 1 8 2 0
+pixbest 2 4 2 1 255 2 0
+pixbest 2 4 26 0 0 2 0
+pixbest 2 4 26 0 8 2 0
+pixbest 2 4 26 0 255 4 5
+pixbest 2 4 26 1 0 2 8
+pixbest 2 4 26 1 8 2 8
+pixbest 2 4 26 1 255 4 13
+pixbest 2 4 8 0 0 2 0
+pixbest 2 4 8 0 8 2 0
+pixbest 2 4 8 0 255 4 5
+pixbest 2 4 8 1 0 2 0
+pixbest 2 4 8 1 8 2 0
+pixbest 2 4 8 1 255 4 5
+pixbest 2 4 11 0 0 2 0
+pixbest 2 4 11 0 8 2 0
+pixbest 2 4 11 0 255 4 5
+pixbest 2 4 11 1 0 2 8
+pixbest 2 4 11 1 8 2 8
+pixbest 2 4 11 1 255 4 13
+pixbest 2 4 62 0 0 4 66
+pixbest 2 4 62 0 8 4 66
+pixbest 2 4 62 0 255 4 66
+pixbest 2 4 62 1 0 4 66
+pixbest 2 4 62 1 8 4 66
+pixbest 2 4 62 1 255 4 66
+pixbest 2 4 44 0 0 4 -2
+pixbest 2 4 44 0 8 4 -2
+pixbest 2 4 44 0 255 4 -2
+pixbest 2 4 44 1 0 4 -2
+pixbest 2 4 44 1 8 4 -2
+pixbest 2 4 44 1 255 4 -2
+pixbest 2 2 0 0 0 2 68
+pixbest 2 2 0 0 8 2 68
+pixbest 2 2 0 0 255 2 68
+pixbest 2 2 0 1 0 2 68
+pixbest 2 2 0 1 8 2 68
+pixbest 2 2 0 1 255 2 68
+pixbest 2 2 4 0 0 2 68
+pixbest 2 2 4 0 8 2 68
+pixbest 2 2 4 0 255 2 68
+pixbest 2 2 4 1 0 2 68
+pixbest 2 2 4 1 8 2 68
+pixbest 2 2 4 1 255 2 68
+pixbest 2 2 2 0 0 2 0
+pixbest 2 2 2 0 8 2 0
+pixbest 2 2 2 0 255 2 0
+pixbest 2 2 2 1 0 2 0
+pixbest 2 2 2 1 8 2 0
+pixbest 2 2 2 1 255 2 0
+pixbest 2 2 26 0 0 2 0
+pixbest 2 2 26 0 8 2 0
+pixbest 2 2 26 0 255 2 0
+pixbest 2 2 26 1 0 2 8
+pixbest 2 2 26 1 8 2 8
+pixbest 2 2 26 1 255 2 8
+pixbest 2 2 8 0 0 2 0
+pixbest 2 2 8 0 8 2 0
+pixbest 2 2 8 0 255 2 0
+pixbest 2 2 8 1 0 2 0
+pixbest 2 2 8 1 8 2 0
+pixbest 2 2 8 1 255 2 0
+pixbest 2 2 11 0 0 2 0
+pixbest 2 2 11 0 8 2 0
+pixbest 2 2 11 0 255 2 0
+pixbest 2 2 11 1 0 2 8
+pixbest 2 2 11 1 8 2 8
+pixbest 2 2 11 1 255 2 8
+pixbest 2 2 62 0 0 2 70
+pixbest 2 2 62 0 8 2 70
+pixbest 2 2 62 0 255 2 70
+pixbest 2 2 62 1 0 2 70
+pixbest 2 2 62 1 8 2 70
+pixbest 2 2 62 1 255 2 70
+pixbest 2 2 44 0 0 2 -2
+pixbest 2 2 44 0 8 2 -2
+pixbest 2 2 44 0 255 2 -2
+pixbest 2 2 44 1 0 2 -2
+pixbest 2 2 44 1 8 2 -2
+pixbest 2 2 44 1 255 2 -2
+pixbest 2 26 0 0 0 2 68
+pixbest 2 26 0 0 8 2 68
+pixbest 2 26 0 0 255 2 68
+pixbest 2 26 0 1 0 2 68
+pixbest 2 26 0 1 8 2 68
+pixbest 2 26 0 1 255 2 68
+pixbest 2 26 4 0 0 2 68
+pixbest 2 26 4 0 8 2 68
+pixbest 2 26 4 0 255 2 68
+pixbest 2 26 4 1 0 2 68
+pixbest 2 26 4 1 8 2 68
+pixbest 2 26 4 1 255 2 68
+pixbest 2 26 2 0 0 2 0
+pixbest 2 26 2 0 8 2 0
+pixbest 2 26 2 0 255 2 0
+pixbest 2 26 2 1 0 2 0
+pixbest 2 26 2 1 8 2 0
+pixbest 2 26 2 1 255 2 0
+pixbest 2 26 26 0 0 26 0
+pixbest 2 26 26 0 8 26 0
+pixbest 2 26 26 0 255 26 0
+pixbest 2 26 26 1 0 26 0
+pixbest 2 26 26 1 8 26 0
+pixbest 2 26 26 1 255 26 0
+pixbest 2 26 8 0 0 2 0
+pixbest 2 26 8 0 8 2 0
+pixbest 2 26 8 0 255 2 0
+pixbest 2 26 8 1 0 2 0
+pixbest 2 26 8 1 8 2 0
+pixbest 2 26 8 1 255 2 0
+pixbest 2 26 11 0 0 2 0
+pixbest 2 26 11 0 8 2 0
+pixbest 2 26 11 0 255 2 0
+pixbest 2 26 11 1 0 26 0
+pixbest 2 26 11 1 8 2 8
+pixbest 2 26 11 1 255 2 8
+pixbest 2 26 62 0 0 2 70
+pixbest 2 26 62 0 8 2 70
+pixbest 2 26 62 0 255 2 70
+pixbest 2 26 62 1 0 2 70
+pixbest 2 26 62 1 8 2 70
+pixbest 2 26 62 1 255 2 70
+pixbest 2 26 44 0 0 2 -2
+pixbest 2 26 44 0 8 2 -2
+pixbest 2 26 44 0 255 2 -2
+pixbest 2 26 44 1 0 2 -2
+pixbest 2 26 44 1 8 2 -2
+pixbest 2 26 44 1 255 2 -2
+pixbest 2 8 0 0 0 2 68
+pixbest 2 8 0 0 8 2 68
+pixbest 2 8 0 0 255 8 100
+pixbest 2 8 0 1 0 2 68
+pixbest 2 8 0 1 8 2 68
+pixbest 2 8 0 1 255 8 100
+pixbest 2 8 4 0 0 2 68
+pixbest 2 8 4 0 8 2 68
+pixbest 2 8 4 0 255 8 100
+pixbest 2 8 4 1 0 2 68
+pixbest 2 8 4 1 8 2 68
+pixbest 2 8 4 1 255 8 100
+pixbest 2 8 2 0 0 2 0
+pixbest 2 8 2 0 8 2 0
+pixbest 2 8 2 0 255 2 0
+pixbest 2 8 2 1 0 2 0
+pixbest 2 8 2 1 8 2 0
+pixbest 2 8 2 1 255 2 0
+pixbest 2 8 26 0 0 2 0
+pixbest 2 8 26 0 8 2 0
+pixbest 2 8 26 0 255 8 36
+pixbest 2 8 26 1 0 2 8
+pixbest 2 8 26 1 8 2 8
+pixbest 2 8 26 1 255 8 44
+pixbest 2 8 8 0 0 8 0
+pixbest 2 8 8 0 8 8 0
+pixbest 2 8 8 0 255 8 0
+pixbest 2 8 8 1 0 8 0
+pixbest 2 8 8 1 8 8 0
+pixbest 2 8 8 1 255 8 0
+pixbest 2 8 11 0 0 2 0
+pixbest 2 8 11 0 8 2 0
+pixbest 2 8 11 0 255 8 36
+pixbest 2 8 11 1 0 2 8
+pixbest 2 8 11 1 8 2 8
+pixbest 2 8 11 1 255 8 44
+pixbest 2 8 62 0 0 2 70
+pixbest 2 8 62 0 8 2 70
+pixbest 2 8 62 0 255 8 102
+pixbest 2 8 62 1 0 2 70
+pixbest 2 8 62 1 8 2 70
+pixbest 2 8 62 1 255 8 102
+pixbest 2 8 44 0 0 8 -2
+pixbest 2 8 44 0 8 8 -2
+pixbest 2 8 44 0 255 8 -2
+pixbest 2 8 44 1 0 8 -2
+pixbest 2 8 44 1 8 8 -2
+pixbest 2 8 44 1 255 8 -2
+pixbest 2 11 0 0 0 2 68
+pixbest 2 11 0 0 8 2 68
+pixbest 2 11 0 0 255 11 86
+pixbest 2 11 0 1 0 2 68
+pixbest 2 11 0 1 8 2 68
+pixbest 2 11 0 1 255 11 86
+pixbest 2 11 4 0 0 2 68
+pixbest 2 11 4 0 8 2 68
+pixbest 2 11 4 0 255 11 86
+pixbest 2 11 4 1 0 2 68
+pixbest 2 11 4 1 8 2 68
+pixbest 2 11 4 1 255 11 86
+pixbest 2 11 2 0 0 2 0
+pixbest 2 11 2 0 8 2 0
+pixbest 2 11 2 0 255 2 0
+pixbest 2 11 2 1 0 2 0
+pixbest 2 11 2 1 8 2 0
+pixbest 2 11 2 1 255 2 0
+pixbest 2 11 26 0 0 2 0
+pixbest 2 11 26 0 8 2 0
+pixbest 2 11 26 0 255 11 18
+pixbest 2 11 26 1 0 2 8
+pixbest 2 11 26 1 8 2 8
+pixbest 2 11 26 1 255 11 18
+pixbest 2 11 8 0 0 11 0
+pixbest 2 11 8 0 8 11 0
+pixbest 2 11 8 0 255 11 0
+pixbest 2 11 8 1 0 11 0
+pixbest 2 11 8 1 8 11 0
+pixbest 2 11 8 1 255 11 0
+pixbest 2 11 11 0 0 11 0
+pixbest 2 11 11 0 8 11 0
+pixbest 2 11 11 0 255 11 0
+pixbest 2 11 11 1 0 11 0
+pixbest 2 11 11 1 8 11 0
+pixbest 2 11 11 1 255 11 0
+pixbest 2 11 62 0 0 2 70
+pixbest 2 11 62 0 8 2 70
+pixbest 2 11 62 0 255 11 86
+pixbest 2 11 62 1 0 2 70
+pixbest 2 11 62 1 8 2 70
+pixbest 2 11 62 1 255 11 86
+pixbest 2 11 44 0 0 11 -2
+pixbest 2 11 44 0 8 11 -2
+pixbest 2 11 44 0 255 11 -2
+pixbest 2 11 44 1 0 11 -2
+pixbest 2 11 44 1 8 11 -2
+pixbest 2 11 44 1 255 11 -2
+pixbest 2 62 0 0 0 62 128
+pixbest 2 62 0 0 8 62 128
+pixbest 2 62 0 0 255 2 68
+pixbest 2 62 0 1 0 62 128
+pixbest 2 62 0 1 8 62 128
+pixbest 2 62 0 1 255 2 68
+pixbest 2 62 4 0 0 62 129
+pixbest 2 62 4 0 8 62 129
+pixbest 2 62 4 0 255 2 68
+pixbest 2 62 4 1 0 62 129
+pixbest 2 62 4 1 8 62 129
+pixbest 2 62 4 1 255 2 68
+pixbest 2 62 2 0 0 2 0
+pixbest 2 62 2 0 8 2 0
+pixbest 2 62 2 0 255 2 0
+pixbest 2 62 2 1 0 2 0
+pixbest 2 62 2 1 8 2 0
+pixbest 2 62 2 1 255 2 0
+pixbest 2 62 26 0 0 2 0
+pixbest 2 62 26 0 8 2 0
+pixbest 2 62 26 0 255 2 0
+pixbest 2 62 26 1 0 2 8
+pixbest 2 62 26 1 8 2 8
+pixbest 2 62 26 1 255 2 8
+pixbest 2 62 8 0 0 2 0
+pixbest 2 62 8 0 8 2 0
+pixbest 2 62 8 0 255 2 0
+pixbest 2 62 8 1 0 2 0
+pixbest 2 62 8 1 8 2 0
+pixbest 2 62 8 1 255 2 0
+pixbest 2 62 11 0 0 2 0
+pixbest 2 62 11 0 8 2 0
+pixbest 2 62 11 0 255 2 0
+pixbest 2 62 11 1 0 2 8
+pixbest 2 62 11 1 8 2 8
+pixbest 2 62 11 1 255 2 8
+pixbest 2 62 62 0 0 62 0
+pixbest 2 62 62 0 8 62 0
+pixbest 2 62 62 0 255 62 0
+pixbest 2 62 62 1 0 62 0
+pixbest 2 62 62 1 8 62 0
+pixbest 2 62 62 1 255 62 0
+pixbest 2 62 44 0 0 2 -2
+pixbest 2 62 44 0 8 2 -2
+pixbest 2 62 44 0 255 2 -2
+pixbest 2 62 44 1 0 2 -2
+pixbest 2 62 44 1 8 2 -2
+pixbest 2 62 44 1 255 2 -2
+pixbest 2 44 0 0 0 2 68
+pixbest 2 44 0 0 8 2 68
+pixbest 2 44 0 0 255 2 68
+pixbest 2 44 0 1 0 2 68
+pixbest 2 44 0 1 8 2 68
+pixbest 2 44 0 1 255 2 68
+pixbest 2 44 4 0 0 2 68
+pixbest 2 44 4 0 8 2 68
+pixbest 2 44 4 0 255 2 68
+pixbest 2 44 4 1 0 2 68
+pixbest 2 44 4 1 8 2 68
+pixbest 2 44 4 1 255 2 68
+pixbest 2 44 2 0 0 2 0
+pixbest 2 44 2 0 8 2 0
+pixbest 2 44 2 0 255 2 0
+pixbest 2 44 2 1 0 2 0
+pixbest 2 44 2 1 8 2 0
+pixbest 2 44 2 1 255 2 0
+pixbest 2 44 26 0 0 2 0
+pixbest 2 44 26 0 8 2 0
+pixbest 2 44 26 0 255 2 0
+pixbest 2 44 26 1 0 2 8
+pixbest 2 44 26 1 8 2 8
+pixbest 2 44 26 1 255 2 8
+pixbest 2 44 8 0 0 2 0
+pixbest 2 44 8 0 8 2 0
+pixbest 2 44 8 0 255 2 0
+pixbest 2 44 8 1 0 2 0
+pixbest 2 44 8 1 8 2 0
+pixbest 2 44 8 1 255 2 0
+pixbest 2 44 11 0 0 2 0
+pixbest 2 44 11 0 8 2 0
+pixbest 2 44 11 0 255 2 0
+pixbest 2 44 11 1 0 2 8
+pixbest 2 44 11 1 8 2 8
+pixbest 2 44 11 1 255 2 8
+pixbest 2 44 62 0 0 2 70
+pixbest 2 44 62 0 8 2 70
+pixbest 2 44 62 0 255 2 70
+pixbest 2 44 62 1 0 2 70
+pixbest 2 44 62 1 8 2 70
+pixbest 2 44 62 1 255 2 70
+pixbest 2 44 44 0 0 44 -1
+pixbest 2 44 44 0 8 44 -1
+pixbest 2 44 44 0 255 44 -1
+pixbest 2 44 44 1 0 44 -1
+pixbest 2 44 44 1 8 44 -1
+pixbest 2 44 44 1 255 44 -1
+pixbest 26 0 0 0 0 0 0
+pixbest 26 0 0 0 8 0 0
+pixbest 26 0 0 0 255 0 0
+pixbest 26 0 0 1 0 0 0
+pixbest 26 0 0 1 8 0 0
+pixbest 26 0 0 1 255 0 0
+pixbest 26 0 4 0 0 0 1
+pixbest 26 0 4 0 8 0 1
+pixbest 26 0 4 0 255 0 1
+pixbest 26 0 4 1 0 0 1
+pixbest 26 0 4 1 8 0 1
+pixbest 26 0 4 1 255 0 1
+pixbest 26 0 2 0 0 26 0
+pixbest 26 0 2 0 8 26 0
+pixbest 26 0 2 0 255 0 5
+pixbest 26 0 2 1 0 26 0
+pixbest 26 0 2 1 8 26 0
+pixbest 26 0 2 1 255 0 5
+pixbest 26 0 26 0 0 26 0
+pixbest 26 0 26 0 8 26 0
+pixbest 26 0 26 0 255 26 0
+pixbest 26 0 26 1 0 26 0
+pixbest 26 0 26 1 8 26 0
+pixbest 26 0 26 1 255 26 0
+pixbest 26 0 8 0 0 26 0
+pixbest 26 0 8 0 8 26 0
+pixbest 26 0 8 0 255 0 5
+pixbest 26 0 8 1 0 26 0
+pixbest 26 0 8 1 8 26 0
+pixbest 26 0 8 1 255 0 5
+pixbest 26 0 11 0 0 26 0
+pixbest 26 0 11 0 8 26 0
+pixbest 26 0 11 0 255 0 5
+pixbest 26 0 11 1 0 26 0
+pixbest 26 0 11 1 8 26 0
+pixbest 26 0 11 1 255 0 13
+pixbest 26 0 62 0 0 0 2
+pixbest 26 0 62 0 8 0 2
+pixbest 26 0 62 0 255 0 2
+pixbest 26 0 62 1 0 0 2
+pixbest 26 0 62 1 8 0 2
+pixbest 26 0 62 1 255 0 2
+pixbest 26 0 44 0 0 0 -2
+pixbest 26 0 44 0 8 0 -2
+pixbest 26 0 44 0 255 0 -2
+pixbest 26 0 44 1 0 0 -2
+pixbest 26 0 44 1 8 0 -2
+pixbest 26 0 44 1 255 0 -2
+pixbest 26 4 0 0 0 4 64
+pixbest 26 4 0 0 8 4 64
+pixbest 26 4 0 0 255 4 64
+pixbest 26 4 0 1 0 4 64
+pixbest 26 4 0 1 8 4 64
+pixbest 26 4 0 1 255 4 64
+pixbest 26 4 4 0 0 4 0
+pixbest 26 4 4 0 8 4 0
+pixbest 26 4 4 0 255 4 0
+pixbest 26 4 4 1 0 4 0
+pixbest 26 4 4 1 8 4 0
+pixbest 26 4 4 1 255 4 0
+pixbest 26 4 2 0 0 26 0
+pixbest 26 4 2 0 8 26 0
+pixbest 26 4 2 0 255 4 5
+pixbest 26 4 2 1 0 26 0
+pixbest 26 4 2 1 8 26 0
+pixbest 26 4 2 1 255 4 5
+pixbest 26 4 26 0 0 26 0
+pixbest 26 4 26 0 8 26 0
+pixbest 26 4 26 0 255 26 0
+pixbest 26 4 26 1 0 26 0
+pixbest 26 4 26 1 8 26 0
+pixbest 26 4 26 1 255 26 0
+pixbest 26 4 8 0 0 26 0
+pixbest 26 4 8 0 8 26 0
+pixbest 26 4 8 0 255 4 5
+pixbest 26 4 8 1 0 26 0
+pixbest 26 4 8 1 8 26 0
+pixbest 26 4 8 1 255 4 5
+pixbest 26 4 11 0 0 26 0
+pixbest 26 4 11 0 8 26 0
+pixbest 26 4 11 0 255 4 5
+pixbest 26 4 11 1 0 26 0
+pixbest 26 4 11 1 8 26 0
+pixbest 26 4 11 1 255 4 13
+pixbest 26 4 62 0 0 4 66
+pixbest 26 4 62 0 8 4 66
+pixbest 26 4 62 0 255 4 66
+pixbest 26 4 62 1 0 4 66
+pixbest 26 4 62 1 8 4 66
+pixbest 26 4 62 1 255 4 66
+pixbest 26 4 44 0 0 4 -2
+pixbest 26 4 44 0 8 4 -2
+pixbest 26 4 44 0 255 4 -2
+pixbest 26 4 44 1 0 4 -2
+pixbest 26 4 44 1 8 4 -2
+pixbest 26 4 44 1 255 4 -2
+pixbest 26 2 0 0 0 2 68
+pixbest 26 2 0 0 8 2 68
+pixbest 26 2 0 0 255 2 68
+pixbest 26 2 0 1 0 2 68
+pixbest 26 2 0 1 8 2 68
+pixbest 26 2 0 1 255 2 68
+pixbest 26 2 4 0 0 2 68
+pixbest 26 2 4 0 8 2 68
+pixbest 26 2 4 0 255 2 68
+pixbest 26 2 4 1 0 2 68
+pixbest 26 2 4 1 8 2 68
+pixbest 26 2 4 1 255 2 68
+pixbest 26 2 2 0 0 2 0
+pixbest 26 2 2 0 8 2 0
+pixbest 26 2 2 0 255 2 0
+pixbest 26 2 2 1 0 2 0
+pixbest 26 2 2 1 8 2 0
+pixbest 26 2 2 1 255 2 0
+pixbest 26 2 26 0 0 26 0
+pixbest 26 2 26 0 8 26 0
+pixbest 26 2 26 0 255 26 0
+pixbest 26 2 26 1 0 26 0
+pixbest 26 2 26 1 8 26 0
+pixbest 26 2 26 1 255 26 0
+pixbest 26 2 8 0 0 2 0
+pixbest 26 2 8 0 8 2 0
+pixbest 26 2 8 0 255 2 0
+pixbest 26 2 8 1 0 2 0
+pixbest 26 2 8 1 8 2 0
+pixbest 26 2 8 1 255 2 0
+pixbest 26 2 11 0 0 2 0
+pixbest 26 2 11 0 8 2 0
+pixbest 26 2 11 0 255 2 0
+pixbest 26 2 11 1 0 26 0
+pixbest 26 2 11 1 8 2 8
+pixbest 26 2 11 1 255 2 8
+pixbest 26 2 62 0 0 2 70
+pixbest 26 2 62 0 8 2 70
+pixbest 26 2 62 0 255 2 70
+pixbest 26 2 62 1 0 2 70
+pixbest 26 2 62 1 8 2 70
+pixbest 26 2 62 1 255 2 70
+pixbest 26 2 44 0 0 2 -2
+pixbest 26 2 44 0 8 2 -2
+pixbest 26 2 44 0 255 2 -2
+pixbest 26 2 44 1 0 2 -2
+pixbest 26 2 44 1 8 2 -2
+pixbest 26 2 44 1 255 2 -2
+pixbest 26 26 0 0 0 26 68
+pixbest 26 26 0 0 8 26 68
+pixbest 26 26 0 0 255 26 68
+pixbest 26 26 0 1 0 26 68
+pixbest 26 26 0 1 8 26 68
+pixbest 26 26 0 1 255 26 68
+pixbest 26 26 4 0 0 26 68
+pixbest 26 26 4 0 8 26 68
+pixbest 26 26 4 0 255 26 68
+pixbest 26 26 4 1 0 26 68
+pixbest 26 26 4 1 8 26 68
+pixbest 26 26 4 1 255 26 68
+pixbest 26 26 2 0 0 26 0
+pixbest 26 26 2 0 8 26 0
+pixbest 26 26 2 0 255 26 0
+pixbest 26 26 2 1 0 26 0
+pixbest 26 26 2 1 8 26 0
+pixbest 26 26 2 1 255 26 0
+pixbest 26 26 26 0 0 26 0
+pixbest 26 26 26 0 8 26 0
+pixbest 26 26 26 0 255 26 0
+pixbest 26 26 26 1 0 26 0
+pixbest 26 26 26 1 8 26 0
+pixbest 26 26 26 1 255 26 0
+pixbest 26 26 8 0 0 26 0
+pixbest 26 26 8 0 8 26 0
+pixbest 26 26 8 0 255 26 0
+pixbest 26 26 8 1 0 26 0
+pixbest 26 26 8 1 8 26 0
+pixbest 26 26 8 1 255 26 0
+pixbest 26 26 11 0 0 26 0
+pixbest 26 26 11 0 8 26 0
+pixbest 26 26 11 0 255 26 0
+pixbest 26 26 11 1 0 26 0
+pixbest 26 26 11 1 8 26 0
+pixbest 26 26 11 1 255 26 0
+pixbest 26 26 62 0 0 26 70
+pixbest 26 26 62 0 8 26 70
+pixbest 26 26 62 0 255 26 70
+pixbest 26 26 62 1 0 26 70
+pixbest 26 26 62 1 8 26 70
+pixbest 26 26 62 1 255 26 70
+pixbest 26 26 44 0 0 26 -2
+pixbest 26 26 44 0 8 26 -2
+pixbest 26 26 44 0 255 26 -2
+pixbest 26 26 44 1 0 26 -2
+pixbest 26 26 44 1 8 26 -2
+pixbest 26 26 44 1 255 26 -2
+pixbest 26 8 0 0 0 26 68
+pixbest 26 8 0 0 8 26 68
+pixbest 26 8 0 0 255 8 100
+pixbest 26 8 0 1 0 26 68
+pixbest 26 8 0 1 8 26 68
+pixbest 26 8 0 1 255 8 100
+pixbest 26 8 4 0 0 26 68
+pixbest 26 8 4 0 8 26 68
+pixbest 26 8 4 0 255 8 100
+pixbest 26 8 4 1 0 26 68
+pixbest 26 8 4 1 8 26 68
+pixbest 26 8 4 1 255 8 100
+pixbest 26 8 2 0 0 26 0
+pixbest 26 8 2 0 8 26 0
+pixbest 26 8 2 0 255 8 36
+pixbest 26 8 2 1 0 26 0
+pixbest 26 8 2 1 8 26 0
+pixbest 26 8 2 1 255 8 36
+pixbest 26 8 26 0 0 26 0
+pixbest 26 8 26 0 8 26 0
+pixbest 26 8 26 0 255 26 0
+pixbest 26 8 26 1 0 26 0
+pixbest 26 8 26 1 8 26 0
+pixbest 26 8 26 1 255 26 0
+pixbest 26 8 8 0 0 8 0
+pixbest 26 8 8 0 8 8 0
+pixbest 26 8 8 0 255 8 0
+pixbest 26 8 8 1 0 8 0
+pixbest 26 8 8 1 8 8 0
+pixbest 26 8 8 1 255 8 0
+pixbest 26 8 11 0 0 26 0
+pixbest 26 8 11 0 8 26 0
+pixbest 26 8 11 0 255 8 36
+pixbest 26 8 11 1 0 26 0
+pixbest 26 8 11 1 8 26 0
+pixbest 26 8 11 1 255 8 44
+pixbest 26 8 62 0 0 26 70
+pixbest 26 8 62 0 8 26 70
+pixbest 26 8 62 0 255 8 102
+pixbest 26 8 62 1 0 26 70
+pixbest 26 8 62 1 8 26 70
+pixbest 26 8 62 1 255 8 102
+pixbest 26 8 44 0 0 8 -2
+pixbest 26 8 44 0 8 8 -2
+pixbest 26 8 44 0 255 8 -2
+pixbest 26 8 44 1 0 8 -2
+pixbest 26 8 44 1 8 8 -2
+pixbest 26 8 44 1 255 8 -2
+pixbest 26 11 0 0 0 26 68
+pixbest 26 11 0 0 8 26 68
+pixbest 26 11 0 0 255 11 86
+pixbest 26 11 0 1 0 26 68
+pixbest 26 11 0 1 8 26 68
+pixbest 26 11 0 1 255 11 86
+pixbest 26 11 4 0 0 26 68
+pixbest 26 11 4 0 8 26 68
+pixbest 26 11 4 0 255 11 86
+pixbest 26 11 4 1 0 26 68
+pixbest 26 11 4 1 8 26 68
+pixbest 26 11 4 1 255 11 86
+pixbest 26 11 2 0 0 26 0
+pixbest 26 11 2 0 8 26 0
+pixbest 26 11 2 0 255 11 18
+pixbest 26 11 2 1 0 26 0
+pixbest 26 11 2 1 8 26 0
+pixbest 26 11 2 1 255 11 18
+pixbest 26 11 26 0 0 26 0
+pixbest 26 11 26 0 8 26 0
+pixbest 26 11 26 0 255 26 0
+pixbest 26 11 26 1 0 26 0
+pixbest 26 11 26 1 8 26 0
+pixbest 26 11 26 1 255 26 0
+pixbest 26 11 8 0 0 11 0
+pixbest 26 11 8 0 8 11 0
+pixbest 26 11 8 0 255 11 0
+pixbest 26 11 8 1 0 11 0
+pixbest 26 11 8 1 8 11 0
+pixbest 26 11 8 1 255 11 0
+pixbest 26 11 11 0 0 11 0
+pixbest 26 11 11 0 8 11 0
+pixbest 26 11 11 0 255 11 0
+pixbest 26 11 11 1 0 11 0
+pixbest 26 11 11 1 8 11 0
+pixbest 26 11 11 1 255 11 0
+pixbest 26 11 62 0 0 26 70
+pixbest 26 11 62 0 8 26 70
+pixbest 26 11 62 0 255 11 86
+pixbest 26 11 62 1 0 26 70
+pixbest 26 11 62 1 8 26 70
+pixbest 26 11 62 1 255 11 86
+pixbest 26 11 44 0 0 11 -2
+pixbest 26 11 44 0 8 11 -2
+pixbest 26 11 44 0 255 11 -2
+pixbest 26 11 44 1 0 11 -2
+pixbest 26 11 44 1 8 11 -2
+pixbest 26 11 44 1 255 11 -2
+pixbest 26 62 0 0 0 62 128
+pixbest 26 62 0 0 8 62 128
+pixbest 26 62 0 0 255 62 128
+pixbest 26 62 0 1 0 62 128
+pixbest 26 62 0 1 8 62 128
+pixbest 26 62 0 1 255 62 128
+pixbest 26 62 4 0 0 62 129
+pixbest 26 62 4 0 8 62 129
+pixbest 26 62 4 0 255 62 129
+pixbest 26 62 4 1 0 62 129
+pixbest 26 62 4 1 8 62 129
+pixbest 26 62 4 1 255 62 129
+pixbest 26 62 2 0 0 26 0
+pixbest 26 62 2 0 8 26 0
+pixbest 26 62 2 0 255 62 133
+pixbest 26 62 2 1 0 26 0
+pixbest 26 62 2 1 8 26 0
+pixbest 26 62 2 1 255 62 133
+pixbest 26 62 26 0 0 26 0
+pixbest 26 62 26 0 8 26 0
+pixbest 26 62 26 0 255 26 0
+pixbest 26 62 26 1 0 26 0
+pixbest 26 62 26 1 8 26 0
+pixbest 26 62 26 1 255 26 0
+pixbest 26 62 8 0 0 26 0
+pixbest 26 62 8 0 8 26 0
+pixbest 26 62 8 0 255 62 133
+pixbest 26 62 8 1 0 26 0
+pixbest 26 62 8 1 8 26 0
+pixbest 26 62 8 1 255 62 133
+pixbest 26 62 11 0 0 26 0
+pixbest 26 62 11 0 8 26 0
+pixbest 26 62 11 0 255 62 133
+pixbest 26 62 11 1 0 26 0
+pixbest 26 62 11 1 8 26 0
+pixbest 26 62 11 1 255 62 141
+pixbest 26 62 62 0 0 62 0
+pixbest 26 62 62 0 8 62 0
+pixbest 26 62 62 0 255 62 0
+pixbest 26 62 62 1 0 62 0
+pixbest 26 62 62 1 8 62 0
+pixbest 26 62 62 1 255 62 0
+pixbest 26 62 44 0 0 62 -2
+pixbest 26 62 44 0 8 62 -2
+pixbest 26 62 44 0 255 62 -2
+pixbest 26 62 44 1 0 62 -2
+pixbest 26 62 44 1 8 62 -2
+pixbest 26 62 44 1 255 62 -2
+pixbest 26 44 0 0 0 26 68
+pixbest 26 44 0 0 8 26 68
+pixbest 26 44 0 0 255 26 68
+pixbest 26 44 0 1 0 26 68
+pixbest 26 44 0 1 8 26 68
+pixbest 26 44 0 1 255 26 68
+pixbest 26 44 4 0 0 26 68
+pixbest 26 44 4 0 8 26 68
+pixbest 26 44 4 0 255 26 68
+pixbest 26 44 4 1 0 26 68
+pixbest 26 44 4 1 8 26 68
+pixbest 26 44 4 1 255 26 68
+pixbest 26 44 2 0 0 26 0
+pixbest 26 44 2 0 8 26 0
+pixbest 26 44 2 0 255 26 0
+pixbest 26 44 2 1 0 26 0
+pixbest 26 44 2 1 8 26 0
+pixbest 26 44 2 1 255 26 0
+pixbest 26 44 26 0 0 26 0
+pixbest 26 44 26 0 8 26 0
+pixbest 26 44 26 0 255 26 0
+pixbest 26 44 26 1 0 26 0
+pixbest 26 44 26 1 8 26 0
+pixbest 26 44 26 1 255 26 0
+pixbest 26 44 8 0 0 26 0
+pixbest 26 44 8 0 8 26 0
+pixbest 26 44 8 0 255 26 0
+pixbest 26 44 8 1 0 26 0
+pixbest 26 44 8 1 8 26 0
+pixbest 26 44 8 1 255 26 0
+pixbest 26 44 11 0 0 26 0
+pixbest 26 44 11 0 8 26 0
+pixbest 26 44 11 0 255 26 0
+pixbest 26 44 11 1 0 26 0
+pixbest 26 44 11 1 8 26 0
+pixbest 26 44 11 1 255 26 0
+pixbest 26 44 62 0 0 26 70
+pixbest 26 44 62 0 8 26 70
+pixbest 26 44 62 0 255 26 70
+pixbest 26 44 62 1 0 26 70
+pixbest 26 44 62 1 8 26 70
+pixbest 26 44 62 1 255 26 70
+pixbest 26 44 44 0 0 44 -1
+pixbest 26 44 44 0 8 44 -1
+pixbest 26 44 44 0 255 44 -1
+pixbest 26 44 44 1 0 44 -1
+pixbest 26 44 44 1 8 44 -1
+pixbest 26 44 44 1 255 44 -1
+pixbest 8 0 0 0 0 0 0
+pixbest 8 0 0 0 8 0 0
+pixbest 8 0 0 0 255 0 0
+pixbest 8 0 0 1 0 0 0
+pixbest 8 0 0 1 8 0 0
+pixbest 8 0 0 1 255 0 0
+pixbest 8 0 4 0 0 0 1
+pixbest 8 0 4 0 8 0 1
+pixbest 8 0 4 0 255 8 100
+pixbest 8 0 4 1 0 0 1
+pixbest 8 0 4 1 8 0 1
+pixbest 8 0 4 1 255 8 100
+pixbest 8 0 2 0 0 0 5
+pixbest 8 0 2 0 8 0 5
+pixbest 8 0 2 0 255 8 36
+pixbest 8 0 2 1 0 0 5
+pixbest 8 0 2 1 8 0 5
+pixbest 8 0 2 1 255 8 36
+pixbest 8 0 26 0 0 0 5
+pixbest 8 0 26 0 8 0 5
+pixbest 8 0 26 0 255 8 36
+pixbest 8 0 26 1 0 0 13
+pixbest 8 0 26 1 8 0 13
+pixbest 8 0 26 1 255 8 44
+pixbest 8 0 8 0 0 8 0
+pixbest 8 0 8 0 8 8 0
+pixbest 8 0 8 0 255 8 0
+pixbest 8 0 8 1 0 8 0
+pixbest 8 0 8 1 8 8 0
+pixbest 8 0 8 1 255 8 0
+pixbest 8 0 11 0 0 0 5
+pixbest 8 0 11 0 8 0 5
+pixbest 8 0 11 0 255 8 36
+pixbest 8 0 11 1 0 0 13
+pixbest 8 0 11 1 8 0 13
+pixbest 8 0 11 1 255 8 44
+pixbest 8 0 62 0 0 0 2
+pixbest 8 0 62 0 8 0 2
+pixbest 8 0 62 0 255 8 102
+pixbest 8 0 62 1 0 0 2
+pixbest 8 0 62 1 8 0 2
+pixbest 8 0 62 1 255 8 102
+pixbest 8 0 44 0 0 8 -2
+pixbest 8 0 44 0 8 8 -2
+pixbest 8 0 44 0 255 8 -2
+pixbest 8 0 44 1 0 8 -2
+pixbest 8 0 44 1 8 8 -2
+pixbest 8 0 44 1 255 8 -2
+pixbest 8 4 0 0 0 4 64
+pixbest 8 4 0 0 8 4 64
+pixbest 8 4 0 0 255 8 100
+pixbest 8 4 0 1 0 4 64
+pixbest 8 4 0 1 8 4 64
+pixbest 8 4 0 1 255 8 100
+pixbest 8 4 4 0 0 4 0
+pixbest 8 4 4 0 8 4 0
+pixbest 8 4 4 0 255 4 0
+pixbest 8 4 4 1 0 4 0
+pixbest 8 4 4 1 8 4 0
+pixbest 8 4 4 1 255 4 0
+pixbest 8 4 2 0 0 4 5
+pixbest 8 4 2 0 8 4 5
+pixbest 8 4 2 0 255 8 36
+pixbest 8 4 2 1 0 4 5
+pixbest 8 4 2 1 8 4 5
+pixbest 8 4 2 1 255 8 36
+pixbest 8 4 26 0 0 4 5
+pixbest 8 4 26 0 8 4 5
+pixbest 8 4 26 0 255 8 36
+pixbest 8 4 26 1 0 4 13
+pixbest 8 4 26 1 8 4 13
+pixbest 8 4 26 1 255 8 44
+pixbest 8 4 8 0 0 8 0
+pixbest 8 4 8 0 8 8 0
+pixbest 8 4 8 0 255 8 0
+pixbest 8 4 8 1 0 8 0
+pixbest 8 4 8 1 8 8 0
+pixbest 8 4 8 1 255 8 0
+pixbest 8 4 11 0 0 4 5
+pixbest 8 4 11 0 8 4 5
+pixbest 8 4 11 0 255 8 36
+pixbest 8 4 11 1 0 4 13
+pixbest 8 4 11 1 8 4 13
+pixbest 8 4 11 1 255 8 44
+pixbest 8 4 62 0 0 4 66
+pixbest 8 4 62 0 8 4 66
+pixbest 8 4 62 0 255 8 102
+pixbest 8 4 62 1 0 4 66
+pixbest 8 4 62 1 8 4 66
+pixbest 8 4 62 1 255 8 102
+pixbest 8 4 44 0 0 8 -2
+pixbest 8 4 44 0 8 8 -2
+pixbest 8 4 44 0 255 8 -2
+pixbest 8 4 44 1 0 8 -2
+pixbest 8 4 44 1 8 8 -2
+pixbest 8 4 44 1 255 8 -2
+pixbest 8 2 0 0 0 2 68
+pixbest 8 2 0 0 8 2 68
+pixbest 8 2 0 0 255 8 100
+pixbest 8 2 0 1 0 2 68
+pixbest 8 2 0 1 8 2 68
+pixbest 8 2 0 1 255 8 100
+pixbest 8 2 4 0 0 2 68
+pixbest 8 2 4 0 8 2 68
+pixbest 8 2 4 0 255 8 100
+pixbest 8 2 4 1 0 2 68
+pixbest 8 2 4 1 8 2 68
+pixbest 8 2 4 1 255 8 100
+pixbest 8 2 2 0 0 2 0
+pixbest 8 2 2 0 8 2 0
+pixbest 8 2 2 0 255 2 0
+pixbest 8 2 2 1 0 2 0
+pixbest 8 2 2 1 8 2 0
+pixbest 8 2 2 1 255 2 0
+pixbest 8 2 26 0 0 2 0
+pixbest 8 2 26 0 8 2 0
+pixbest 8 2 26 0 255 8 36
+pixbest 8 2 26 1 0 2 8
+pixbest 8 2 26 1 8 2 8
+pixbest 8 2 26 1 255 8 44
+pixbest 8 2 8 0 0 8 0
+pixbest 8 2 8 0 8 8 0
+pixbest 8 2 8 0 255 8 0
+pixbest 8 2 8 1 0 8 0
+pixbest 8 2 8 1 8 8 0
+pixbest 8 2 8 1 255 8 0
+pixbest 8 2 11 0 0 2 0
+pixbest 8 2 11 0 8 2 0
+pixbest 8 2 11 0 255 8 36
+pixbest 8 2 11 1 0 2 8
+pixbest 8 2 11 1 8 2 8
+pixbest 8 2 11 1 255 8 44
+pixbest 8 2 62 0 0 2 70
+pixbest 8 2 62 0 8 2 70
+pixbest 8 2 62 0 255 8 102
+pixbest 8 2 62 1 0 2 70
+pixbest 8 2 62 1 8 2 70
+pixbest 8 2 62 1 255 8 102
+pixbest 8 2 44 0 0 8 -2
+pixbest 8 2 44 0 8 8 -2
+pixbest 8 2 44 0 255 8 -2
+pixbest 8 2 44 1 0 8 -2
+pixbest 8 2 44 1 8 8 -2
+pixbest 8 2 44 1 255 8 -2
+pixbest 8 26 0 0 0 26 68
+pixbest 8 26 0 0 8 26 68
+pixbest 8 26 0 0 255 8 100
+pixbest 8 26 0 1 0 26 68
+pixbest 8 26 0 1 8 26 68
+pixbest 8 26 0 1 255 8 100
+pixbest 8 26 4 0 0 26 68
+pixbest 8 26 4 0 8 26 68
+pixbest 8 26 4 0 255 8 100
+pixbest 8 26 4 1 0 26 68
+pixbest 8 26 4 1 8 26 68
+pixbest 8 26 4 1 255 8 100
+pixbest 8 26 2 0 0 26 0
+pixbest 8 26 2 0 8 26 0
+pixbest 8 26 2 0 255 8 36
+pixbest 8 26 2 1 0 26 0
+pixbest 8 26 2 1 8 26 0
+pixbest 8 26 2 1 255 8 36
+pixbest 8 26 26 0 0 26 0
+pixbest 8 26 26 0 8 26 0
+pixbest 8 26 26 0 255 26 0
+pixbest 8 26 26 1 0 26 0
+pixbest 8 26 26 1 8 26 0
+pixbest 8 26 26 1 255 26 0
+pixbest 8 26 8 0 0 8 0
+pixbest 8 26 8 0 8 8 0
+pixbest 8 26 8 0 255 8 0
+pixbest 8 26 8 1 0 8 0
+pixbest 8 26 8 1 8 8 0
+pixbest 8 26 8 1 255 8 0
+pixbest 8 26 11 0 0 26 0
+pixbest 8 26 11 0 8 26 0
+pixbest 8 26 11 0 255 8 36
+pixbest 8 26 11 1 0 26 0
+pixbest 8 26 11 1 8 26 0
+pixbest 8 26 11 1 255 8 44
+pixbest 8 26 62 0 0 26 70
+pixbest 8 26 62 0 8 26 70
+pixbest 8 26 62 0 255 8 102
+pixbest 8 26 62 1 0 26 70
+pixbest 8 26 62 1 8 26 70
+pixbest 8 26 62 1 255 8 102
+pixbest 8 26 44 0 0 8 -2
+pixbest 8 26 44 0 8 8 -2
+pixbest 8 26 44 0 255 8 -2
+pixbest 8 26 44 1 0 8 -2
+pixbest 8 26 44 1 8 8 -2
+pixbest 8 26 44 1 255 8 -2
+pixbest 8 8 0 0 0 8 100
+pixbest 8 8 0 0 8 8 100
+pixbest 8 8 0 0 255 8 100
+pixbest 8 8 0 1 0 8 100
+pixbest 8 8 0 1 8 8 100
+pixbest 8 8 0 1 255 8 100
+pixbest 8 8 4 0 0 8 100
+pixbest 8 8 4 0 8 8 100
+pixbest 8 8 4 0 255 8 100
+pixbest 8 8 4 1 0 8 100
+pixbest 8 8 4 1 8 8 100
+pixbest 8 8 4 1 255 8 100
+pixbest 8 8 2 0 0 8 36
+pixbest 8 8 2 0 8 8 36
+pixbest 8 8 2 0 255 8 36
+pixbest 8 8 2 1 0 8 36
+pixbest 8 8 2 1 8 8 36
+pixbest 8 8 2 1 255 8 36
+pixbest 8 8 26 0 0 8 36
+pixbest 8 8 26 0 8 8 36
+pixbest 8 8 26 0 255 8 36
+pixbest 8 8 26 1 0 8 44
+pixbest 8 8 26 1 8 8 44
+pixbest 8 8 26 1 255 8 44
+pixbest 8 8 8 0 0 8 0
+pixbest 8 8 8 0 8 8 0
+pixbest 8 8 8 0 255 8 0
+pixbest 8 8 8 1 0 8 0
+pixbest 8 8 8 1 8 8 0
+pixbest 8 8 8 1 255 8 0
+pixbest 8 8 11 0 0 8 36
+pixbest 8 8 11 0 8 8 36
+pixbest 8 8 11 0 255 8 36
+pixbest 8 8 11 1 0 8 44
+pixbest 8 8 11 1 8 8 44
+pixbest 8 8 11 1 255 8 44
+pixbest 8 8 62 0 0 8 102
+pixbest 8 8 62 0 8 8 102
+pixbest 8 8 62 0 255 8 102
+pixbest 8 8 62 1 0 8 102
+pixbest 8 8 62 1 8 8 102
+pixbest 8 8 62 1 255 8 102
+pixbest 8 8 44 0 0 8 -2
+pixbest 8 8 44 0 8 8 -2
+pixbest 8 8 44 0 255 8 -2
+pixbest 8 8 44 1 0 8 -2
+pixbest 8 8 44 1 8 8 -2
+pixbest 8 8 44 1 255 8 -2
+pixbest 8 11 0 0 0 11 86
+pixbest 8 11 0 0 8 11 86
+pixbest 8 11 0 0 255 8 100
+pixbest 8 11 0 1 0 11 86
+pixbest 8 11 0 1 8 11 86
+pixbest 8 11 0 1 255 8 100
+pixbest 8 11 4 0 0 11 86
+pixbest 8 11 4 0 8 11 86
+pixbest 8 11 4 0 255 8 100
+pixbest 8 11 4 1 0 11 86
+pixbest 8 11 4 1 8 11 86
+pixbest 8 11 4 1 255 8 100
+pixbest 8 11 2 0 0 11 18
+pixbest 8 11 2 0 8 11 18
+pixbest 8 11 2 0 255 8 36
+pixbest 8 11 2 1 0 11 18
+pixbest 8 11 2 1 8 11 18
+pixbest 8 11 2 1 255 8 36
+pixbest 8 11 26 0 0 8 36
+pixbest 8 11 26 0 8 8 36
+pixbest 8 11 26 0 255 8 36
+pixbest 8 11 26 1 0 11 18
+pixbest 8 11 26 1 8 8 44
+pixbest 8 11 26 1 255 8 44
+pixbest 8 11 8 0 0 8 0
+pixbest 8 11 8 0 8 8 0
+pixbest 8 11 8 0 255 8 0
+pixbest 8 11 8 1 0 8 0
+pixbest 8 11 8 1 8 8 0
+pixbest 8 11 8 1 255 8 0
+pixbest 8 11 11 0 0 11 0
+pixbest 8 11 11 0 8 11 0
+pixbest 8 11 11 0 255 11 0
+pixbest 8 11 11 1 0 11 0
+pixbest 8 11 11 1 8 11 0
+pixbest 8 11 11 1 255 11 0
+pixbest 8 11 62 0 0 11 86
+pixbest 8 11 62 0 8 11 86
+pixbest 8 11 62 0 255 8 102
+pixbest 8 11 62 1 0 11 86
+pixbest 8 11 62 1 8 11 86
+pixbest 8 11 62 1 255 8 102
+pixbest 8 11 44 0 0 8 -2
+pixbest 8 11 44 0 8 8 -2
+pixbest 8 11 44 0 255 8 -2
+pixbest 8 11 44 1 0 8 -2
+pixbest 8 11 44 1 8 8 -2
+pixbest 8 11 44 1 255 8 -2
+pixbest 8 62 0 0 0 62 128
+pixbest 8 62 0 0 8 62 128
+pixbest 8 62 0 0 255 8 100
+pixbest 8 62 0 1 0 62 128
+pixbest 8 62 0 1 8 62 128
+pixbest 8 62 0 1 255 8 100
+pixbest 8 62 4 0 0 62 129
+pixbest 8 62 4 0 8 62 129
+pixbest 8 62 4 0 255 8 100
+pixbest 8 62 4 1 0 62 129
+pixbest 8 62 4 1 8 62 129
+pixbest 8 62 4 1 255 8 100
+pixbest 8 62 2 0 0 62 133
+pixbest 8 62 2 0 8 62 133
+pixbest 8 62 2 0 255 8 36
+pixbest 8 62 2 1 0 62 133
+pixbest 8 62 2 1 8 62 133
+pixbest 8 62 2 1 255 8 36
+pixbest 8 62 26 0 0 62 133
+pixbest 8 62 26 0 8 62 133
+pixbest 8 62 26 0 255 8 36
+pixbest 8 62 26 1 0 62 141
+pixbest 8 62 26 1 8 62 141
+pixbest 8 62 26 1 255 8 44
+pixbest 8 62 8 0 0 8 0
+pixbest 8 62 8 0 8 8 0
+pixbest 8 62 8 0 255 8 0
+pixbest 8 62 8 1 0 8 0
+pixbest 8 62 8 1 8 8 0
+pixbest 8 62 8 1 255 8 0
+pixbest 8 62 11 0 0 62 133
+pixbest 8 62 11 0 8 62 133
+pixbest 8 62 11 0 255 8 36
+pixbest 8 62 11 1 0 62 141
+pixbest 8 62 11 1 8 62 141
+pixbest 8 62 11 1 255 8 44
+pixbest 8 62 62 0 0 62 0
+pixbest 8 62 62 0 8 62 0
+pixbest 8 62 62 0 255 62 0
+pixbest 8 62 62 1 0 62 0
+pixbest 8 62 62 1 8 62 0
+pixbest 8 62 62 1 255 62 0
+pixbest 8 62 44 0 0 8 -2
+pixbest 8 62 44 0 8 8 -2
+pixbest 8 62 44 0 255 8 -2
+pixbest 8 62 44 1 0 8 -2
+pixbest 8 62 44 1 8 8 -2
+pixbest 8 62 44 1 255 8 -2
+pixbest 8 44 0 0 0 8 100
+pixbest 8 44 0 0 8 8 100
+pixbest 8 44 0 0 255 8 100
+pixbest 8 44 0 1 0 8 100
+pixbest 8 44 0 1 8 8 100
+pixbest 8 44 0 1 255 8 100
+pixbest 8 44 4 0 0 8 100
+pixbest 8 44 4 0 8 8 100
+pixbest 8 44 4 0 255 8 100
+pixbest 8 44 4 1 0 8 100
+pixbest 8 44 4 1 8 8 100
+pixbest 8 44 4 1 255 8 100
+pixbest 8 44 2 0 0 8 36
+pixbest 8 44 2 0 8 8 36
+pixbest 8 44 2 0 255 8 36
+pixbest 8 44 2 1 0 8 36
+pixbest 8 44 2 1 8 8 36
+pixbest 8 44 2 1 255 8 36
+pixbest 8 44 26 0 0 8 36
+pixbest 8 44 26 0 8 8 36
+pixbest 8 44 26 0 255 8 36
+pixbest 8 44 26 1 0 8 44
+pixbest 8 44 26 1 8 8 44
+pixbest 8 44 26 1 255 8 44
+pixbest 8 44 8 0 0 8 0
+pixbest 8 44 8 0 8 8 0
+pixbest 8 44 8 0 255 8 0
+pixbest 8 44 8 1 0 8 0
+pixbest 8 44 8 1 8 8 0
+pixbest 8 44 8 1 255 8 0
+pixbest 8 44 11 0 0 8 36
+pixbest 8 44 11 0 8 8 36
+pixbest 8 44 11 0 255 8 36
+pixbest 8 44 11 1 0 8 44
+pixbest 8 44 11 1 8 8 44
+pixbest 8 44 11 1 255 8 44
+pixbest 8 44 62 0 0 8 102
+pixbest 8 44 62 0 8 8 102
+pixbest 8 44 62 0 255 8 102
+pixbest 8 44 62 1 0 8 102
+pixbest 8 44 62 1 8 8 102
+pixbest 8 44 62 1 255 8 102
+pixbest 8 44 44 0 0 44 -1
+pixbest 8 44 44 0 8 44 -1
+pixbest 8 44 44 0 255 44 -1
+pixbest 8 44 44 1 0 44 -1
+pixbest 8 44 44 1 8 44 -1
+pixbest 8 44 44 1 255 44 -1
+pixbest 11 0 0 0 0 0 0
+pixbest 11 0 0 0 8 0 0
+pixbest 11 0 0 0 255 0 0
+pixbest 11 0 0 1 0 0 0
+pixbest 11 0 0 1 8 0 0
+pixbest 11 0 0 1 255 0 0
+pixbest 11 0 4 0 0 0 1
+pixbest 11 0 4 0 8 0 1
+pixbest 11 0 4 0 255 11 86
+pixbest 11 0 4 1 0 0 1
+pixbest 11 0 4 1 8 0 1
+pixbest 11 0 4 1 255 11 86
+pixbest 11 0 2 0 0 0 5
+pixbest 11 0 2 0 8 0 5
+pixbest 11 0 2 0 255 11 18
+pixbest 11 0 2 1 0 0 5
+pixbest 11 0 2 1 8 0 5
+pixbest 11 0 2 1 255 11 18
+pixbest 11 0 26 0 0 0 5
+pixbest 11 0 26 0 8 0 5
+pixbest 11 0 26 0 255 11 18
+pixbest 11 0 26 1 0 0 13
+pixbest 11 0 26 1 8 0 13
+pixbest 11 0 26 1 255 11 18
+pixbest 11 0 8 0 0 11 0
+pixbest 11 0 8 0 8 11 0
+pixbest 11 0 8 0 255 11 0
+pixbest 11 0 8 1 0 11 0
+pixbest 11 0 8 1 8 11 0
+pixbest 11 0 8 1 255 11 0
+pixbest 11 0 11 0 0 11 0
+pixbest 11 0 11 0 8 11 0
+pixbest 11 0 11 0 255 11 0
+pixbest 11 0 11 1 0 11 0
+pixbest 11 0 11 1 8 11 0
+pixbest 11 0 11 1 255 11 0
+pixbest 11 0 62 0 0 0 2
+pixbest 11 0 62 0 8 0 2
+pixbest 11 0 62 0 255 11 86
+pixbest 11 0 62 1 0 0 2
+pixbest 11 0 62 1 8 0 2
+pixbest 11 0 62 1 255 11 86
+pixbest 11 0 44 0 0 11 -2
+pixbest 11 0 44 0 8 11 -2
+pixbest 11 0 44 0 255 11 -2
+pixbest 11 0 44 1 0 11 -2
+pixbest 11 0 44 1 8 11 -2
+pixbest 11 0 44 1 255 11 -2
+pixbest 11 4 0 0 0 4 64
+pixbest 11 4 0 0 8 4 64
+pixbest 11 4 0 0 255 11 86
+pixbest 11 4 0 1 0 4 64
+pixbest 11 4 0 1 8 4 64
+pixbest 11 4 0 1 255 11 86
+pixbest 11 4 4 0 0 4 0
+pixbest 11 4 4 0 8 4 0
+pixbest 11 4 4 0 255 4 0
+pixbest 11 4 4 1 0 4 0
+pixbest 11 4 4 1 8 4 0
+pixbest 11 4 4 1 255 4 0
+pixbest 11 4 2 0 0 4 5
+pixbest 11 4 2 0 8 4 5
+pixbest 11 4 2 0 255 11 18
+pixbest 11 4 2 1 0 4 5
+pixbest 11 4 2 1 8 4 5
+pixbest 11 4 2 1 255 11 18
+pixbest 11 4 26 0 0 4 5
+pixbest 11 4 26 0 8 4 5
+pixbest 11 4 26 0 255 11 18
+pixbest 11 4 26 1 0 4 13
+pixbest 11 4 26 1 8 4 13
+pixbest 11 4 26 1 255 11 18
+pixbest 11 4 8 0 0 11 0
+pixbest 11 4 8 0 8 11 0
+pixbest 11 4 8 0 255 11 0
+pixbest 11 4 8 1 0 11 0
+pixbest 11 4 8 1 8 11 0
+pixbest 11 4 8 1 255 11 0
+pixbest 11 4 11 0 0 11 0
+pixbest 11 4 11 0 8 11 0
+pixbest 11 4 11 0 255 11 0
+pixbest 11 4 11 1 0 11 0
+pixbest 11 4 11 1 8 11 0
+pixbest 11 4 11 1 255 11 0
+pixbest 11 4 62 0 0 4 66
+pixbest 11 4 62 0 8 4 66
+pixbest 11 4 62 0 255 11 86
+pixbest 11 4 62 1 0 4 66
+pixbest 11 4 62 1 8 4 66
+pixbest 11 4 62 1 255 11 86
+pixbest 11 4 44 0 0 11 -2
+pixbest 11 4 44 0 8 11 -2
+pixbest 11 4 44 0 255 11 -2
+pixbest 11 4 44 1 0 11 -2
+pixbest 11 4 44 1 8 11 -2
+pixbest 11 4 44 1 255 11 -2
+pixbest 11 2 0 0 0 2 68
+pixbest 11 2 0 0 8 2 68
+pixbest 11 2 0 0 255 11 86
+pixbest 11 2 0 1 0 2 68
+pixbest 11 2 0 1 8 2 68
+pixbest 11 2 0 1 255 11 86
+pixbest 11 2 4 0 0 2 68
+pixbest 11 2 4 0 8 2 68
+pixbest 11 2 4 0 255 11 86
+pixbest 11 2 4 1 0 2 68
+pixbest 11 2 4 1 8 2 68
+pixbest 11 2 4 1 255 11 86
+pixbest 11 2 2 0 0 2 0
+pixbest 11 2 2 0 8 2 0
+pixbest 11 2 2 0 255 2 0
+pixbest 11 2 2 1 0 2 0
+pixbest 11 2 2 1 8 2 0
+pixbest 11 2 2 1 255 2 0
+pixbest 11 2 26 0 0 2 0
+pixbest 11 2 26 0 8 2 0
+pixbest 11 2 26 0 255 11 18
+pixbest 11 2 26 1 0 2 8
+pixbest 11 2 26 1 8 2 8
+pixbest 11 2 26 1 255 11 18
+pixbest 11 2 8 0 0 11 0
+pixbest 11 2 8 0 8 11 0
+pixbest 11 2 8 0 255 11 0
+pixbest 11 2 8 1 0 11 0
+pixbest 11 2 8 1 8 11 0
+pixbest 11 2 8 1 255 11 0
+pixbest 11 2 11 0 0 11 0
+pixbest 11 2 11 0 8 11 0
+pixbest 11 2 11 0 255 11 0
+pixbest 11 2 11 1 0 11 0
+pixbest 11 2 11 1 8 11 0
+pixbest 11 2 11 1 255 11 0
+pixbest 11 2 62 0 0 2 70
+pixbest 11 2 62 0 8 2 70
+pixbest 11 2 62 0 255 11 86
+pixbest 11 2 62 1 0 2 70
+pixbest 11 2 62 1 8 2 70
+pixbest 11 2 62 1 255 11 86
+pixbest 11 2 44 0 0 11 -2
+pixbest 11 2 44 0 8 11 -2
+pixbest 11 2 44 0 255 11 -2
+pixbest 11 2 44 1 0 11 -2
+pixbest 11 2 44 1 8 11 -2
+pixbest 11 2 44 1 255 11 -2
+pixbest 11 26 0 0 0 26 68
+pixbest 11 26 0 0 8 26 68
+pixbest 11 26 0 0 255 11 86
+pixbest 11 26 0 1 0 26 68
+pixbest 11 26 0 1 8 26 68
+pixbest 11 26 0 1 255 11 86
+pixbest 11 26 4 0 0 26 68
+pixbest 11 26 4 0 8 26 68
+pixbest 11 26 4 0 255 11 86
+pixbest 11 26 4 1 0 26 68
+pixbest 11 26 4 1 8 26 68
+pixbest 11 26 4 1 255 11 86
+pixbest 11 26 2 0 0 26 0
+pixbest 11 26 2 0 8 26 0
+pixbest 11 26 2 0 255 11 18
+pixbest 11 26 2 1 0 26 0
+pixbest 11 26 2 1 8 26 0
+pixbest 11 26 2 1 255 11 18
+pixbest 11 26 26 0 0 26 0
+pixbest 11 26 26 0 8 26 0
+pixbest 11 26 26 0 255 26 0
+pixbest 11 26 26 1 0 26 0
+pixbest 11 26 26 1 8 26 0
+pixbest 11 26 26 1 255 26 0
+pixbest 11 26 8 0 0 11 0
+pixbest 11 26 8 0 8 11 0
+pixbest 11 26 8 0 255 11 0
+pixbest 11 26 8 1 0 11 0
+pixbest 11 26 8 1 8 11 0
+pixbest 11 26 8 1 255 11 0
+pixbest 11 26 11 0 0 11 0
+pixbest 11 26 11 0 8 11 0
+pixbest 11 26 11 0 255 11 0
+pixbest 11 26 11 1 0 11 0
+pixbest 11 26 11 1 8 11 0
+pixbest 11 26 11 1 255 11 0
+pixbest 11 26 62 0 0 26 70
+pixbest 11 26 62 0 8 26 70
+pixbest 11 26 62 0 255 11 86
+pixbest 11 26 62 1 0 26 70
+pixbest 11 26 62 1 8 26 70
+pixbest 11 26 62 1 255 11 86
+pixbest 11 26 44 0 0 11 -2
+pixbest 11 26 44 0 8 11 -2
+pixbest 11 26 44 0 255 11 -2
+pixbest 11 26 44 1 0 11 -2
+pixbest 11 26 44 1 8 11 -2
+pixbest 11 26 44 1 255 11 -2
+pixbest 11 8 0 0 0 11 86
+pixbest 11 8 0 0 8 11 86
+pixbest 11 8 0 0 255 11 86
+pixbest 11 8 0 1 0 11 86
+pixbest 11 8 0 1 8 11 86
+pixbest 11 8 0 1 255 11 86
+pixbest 11 8 4 0 0 11 86
+pixbest 11 8 4 0 8 11 86
+pixbest 11 8 4 0 255 11 86
+pixbest 11 8 4 1 0 11 86
+pixbest 11 8 4 1 8 11 86
+pixbest 11 8 4 1 255 11 86
+pixbest 11 8 2 0 0 11 18
+pixbest 11 8 2 0 8 11 18
+pixbest 11 8 2 0 255 11 18
+pixbest 11 8 2 1 0 11 18
+pixbest 11 8 2 1 8 11 18
+pixbest 11 8 2 1 255 11 18
+pixbest 11 8 26 0 0 8 36
+pixbest 11 8 26 0 8 8 36
+pixbest 11 8 26 0 255 11 18
+pixbest 11 8 26 1 0 11 18
+pixbest 11 8 26 1 8 8 44
+pixbest 11 8 26 1 255 11 18
+pixbest 11 8 8 0 0 8 0
+pixbest 11 8 8 0 8 8 0
+pixbest 11 8 8 0 255 8 0
+pixbest 11 8 8 1 0 8 0
+pixbest 11 8 8 1 8 8 0
+pixbest 11 8 8 1 255 8 0
+pixbest 11 8 11 0 0 11 0
+pixbest 11 8 11 0 8 11 0
+pixbest 11 8 11 0 255 11 0
+pixbest 11 8 11 1 0 11 0
+pixbest 11 8 11 1 8 11 0
+pixbest 11 8 11 1 255 11 0
+pixbest 11 8 62 0 0 11 86
+pixbest 11 8 62 0 8 11 86
+pixbest 11 8 62 0 255 11 86
+pixbest 11 8 62 1 0 11 86
+pixbest 11 8 62 1 8 11 86
+pixbest 11 8 62 1 255 11 86
+pixbest 11 8 44 0 0 11 -2
+pixbest 11 8 44 0 8 11 -2
+pixbest 11 8 44 0 255 11 -2
+pixbest 11 8 44 1 0 11 -2
+pixbest 11 8 44 1 8 11 -2
+pixbest 11 8 44 1 255 11 -2
+pixbest 11 11 0 0 0 11 86
+pixbest 11 11 0 0 8 11 86
+pixbest 11 11 0 0 255 11 86
+pixbest 11 11 0 1 0 11 86
+pixbest 11 11 0 1 8 11 86
+pixbest 11 11 0 1 255 11 86
+pixbest 11 11 4 0 0 11 86
+pixbest 11 11 4 0 8 11 86
+pixbest 11 11 4 0 255 11 86
+pixbest 11 11 4 1 0 11 86
+pixbest 11 11 4 1 8 11 86
+pixbest 11 11 4 1 255 11 86
+pixbest 11 11 2 0 0 11 18
+pixbest 11 11 2 0 8 11 18
+pixbest 11 11 2 0 255 11 18
+pixbest 11 11 2 1 0 11 18
+pixbest 11 11 2 1 8 11 18
+pixbest 11 11 2 1 255 11 18
+pixbest 11 11 26 0 0 11 18
+pixbest 11 11 26 0 8 11 18
+pixbest 11 11 26 0 255 11 18
+pixbest 11 11 26 1 0 11 18
+pixbest 11 11 26 1 8 11 18
+pixbest 11 11 26 1 255 11 18
+pixbest 11 11 8 0 0 11 0
+pixbest 11 11 8 0 8 11 0
+pixbest 11 11 8 0 255 11 0
+pixbest 11 11 8 1 0 11 0
+pixbest 11 11 8 1 8 11 0
+pixbest 11 11 8 1 255 11 0
+pixbest 11 11 11 0 0 11 0
+pixbest 11 11 11 0 8 11 0
+pixbest 11 11 11 0 255 11 0
+pixbest 11 11 11 1 0 11 0
+pixbest 11 11 11 1 8 11 0
+pixbest 11 11 11 1 255 11 0
+pixbest 11 11 62 0 0 11 86
+pixbest 11 11 62 0 8 11 86
+pixbest 11 11 62 0 255 11 86
+pixbest 11 11 62 1 0 11 86
+pixbest 11 11 62 1 8 11 86
+pixbest 11 11 62 1 255 11 86
+pixbest 11 11 44 0 0 11 -2
+pixbest 11 11 44 0 8 11 -2
+pixbest 11 11 44 0 255 11 -2
+pixbest 11 11 44 1 0 11 -2
+pixbest 11 11 44 1 8 11 -2
+pixbest 11 11 44 1 255 11 -2
+pixbest 11 62 0 0 0 62 128
+pixbest 11 62 0 0 8 62 128
+pixbest 11 62 0 0 255 11 86
+pixbest 11 62 0 1 0 62 128
+pixbest 11 62 0 1 8 62 128
+pixbest 11 62 0 1 255 11 86
+pixbest 11 62 4 0 0 62 129
+pixbest 11 62 4 0 8 62 129
+pixbest 11 62 4 0 255 11 86
+pixbest 11 62 4 1 0 62 129
+pixbest 11 62 4 1 8 62 129
+pixbest 11 62 4 1 255 11 86
+pixbest 11 62 2 0 0 62 133
+pixbest 11 62 2 0 8 62 133
+pixbest 11 62 2 0 255 11 18
+pixbest 11 62 2 1 0 62 133
+pixbest 11 62 2 1 8 62 133
+pixbest 11 62 2 1 255 11 18
+pixbest 11 62 26 0 0 62 133
+pixbest 11 62 26 0 8 62 133
+pixbest 11 62 26 0 255 11 18
+pixbest 11 62 26 1 0 62 141
+pixbest 11 62 26 1 8 62 141
+pixbest 11 62 26 1 255 11 18
+pixbest 11 62 8 0 0 11 0
+pixbest 11 62 8 0 8 11 0
+pixbest 11 62 8 0 255 11 0
+pixbest 11 62 8 1 0 11 0
+pixbest 11 62 8 1 8 11 0
+pixbest 11 62 8 1 255 11 0
+pixbest 11 62 11 0 0 11 0
+pixbest 11 62 11 0 8 11 0
+pixbest 11 62 11 0 255 11 0
+pixbest 11 62 11 1 0 11 0
+pixbest 11 62 11 1 8 11 0
+pixbest 11 62 11 1 255 11 0
+pixbest 11 62 62 0 0 62 0
+pixbest 11 62 62 0 8 62 0
+pixbest 11 62 62 0 255 62 0
+pixbest 11 62 62 1 0 62 0
+pixbest 11 62 62 1 8 62 0
+pixbest 11 62 62 1 255 62 0
+pixbest 11 62 44 0 0 11 -2
+pixbest 11 62 44 0 8 11 -2
+pixbest 11 62 44 0 255 11 -2
+pixbest 11 62 44 1 0 11 -2
+pixbest 11 62 44 1 8 11 -2
+pixbest 11 62 44 1 255 11 -2
+pixbest 11 44 0 0 0 11 86
+pixbest 11 44 0 0 8 11 86
+pixbest 11 44 0 0 255 11 86
+pixbest 11 44 0 1 0 11 86
+pixbest 11 44 0 1 8 11 86
+pixbest 11 44 0 1 255 11 86
+pixbest 11 44 4 0 0 11 86
+pixbest 11 44 4 0 8 11 86
+pixbest 11 44 4 0 255 11 86
+pixbest 11 44 4 1 0 11 86
+pixbest 11 44 4 1 8 11 86
+pixbest 11 44 4 1 255 11 86
+pixbest 11 44 2 0 0 11 18
+pixbest 11 44 2 0 8 11 18
+pixbest 11 44 2 0 255 11 18
+pixbest 11 44 2 1 0 11 18
+pixbest 11 44 2 1 8 11 18
+pixbest 11 44 2 1 255 11 18
+pixbest 11 44 26 0 0 11 18
+pixbest 11 44 26 0 8 11 18
+pixbest 11 44 26 0 255 11 18
+pixbest 11 44 26 1 0 11 18
+pixbest 11 44 26 1 8 11 18
+pixbest 11 44 26 1 255 11 18
+pixbest 11 44 8 0 0 11 0
+pixbest 11 44 8 0 8 11 0
+pixbest 11 44 8 0 255 11 0
+pixbest 11 44 8 1 0 11 0
+pixbest 11 44 8 1 8 11 0
+pixbest 11 44 8 1 255 11 0
+pixbest 11 44 11 0 0 11 0
+pixbest 11 44 11 0 8 11 0
+pixbest 11 44 11 0 255 11 0
+pixbest 11 44 11 1 0 11 0
+pixbest 11 44 11 1 8 11 0
+pixbest 11 44 11 1 255 11 0
+pixbest 11 44 62 0 0 11 86
+pixbest 11 44 62 0 8 11 86
+pixbest 11 44 62 0 255 11 86
+pixbest 11 44 62 1 0 11 86
+pixbest 11 44 62 1 8 11 86
+pixbest 11 44 62 1 255 11 86
+pixbest 11 44 44 0 0 44 -1
+pixbest 11 44 44 0 8 44 -1
+pixbest 11 44 44 0 255 44 -1
+pixbest 11 44 44 1 0 44 -1
+pixbest 11 44 44 1 8 44 -1
+pixbest 11 44 44 1 255 44 -1
+pixbest 62 0 0 0 0 0 0
+pixbest 62 0 0 0 8 0 0
+pixbest 62 0 0 0 255 0 0
+pixbest 62 0 0 1 0 0 0
+pixbest 62 0 0 1 8 0 0
+pixbest 62 0 0 1 255 0 0
+pixbest 62 0 4 0 0 0 1
+pixbest 62 0 4 0 8 0 1
+pixbest 62 0 4 0 255 0 1
+pixbest 62 0 4 1 0 0 1
+pixbest 62 0 4 1 8 0 1
+pixbest 62 0 4 1 255 0 1
+pixbest 62 0 2 0 0 0 5
+pixbest 62 0 2 0 8 0 5
+pixbest 62 0 2 0 255 0 5
+pixbest 62 0 2 1 0 0 5
+pixbest 62 0 2 1 8 0 5
+pixbest 62 0 2 1 255 0 5
+pixbest 62 0 26 0 0 0 5
+pixbest 62 0 26 0 8 0 5
+pixbest 62 0 26 0 255 0 5
+pixbest 62 0 26 1 0 0 13
+pixbest 62 0 26 1 8 0 13
+pixbest 62 0 26 1 255 0 13
+pixbest 62 0 8 0 0 0 5
+pixbest 62 0 8 0 8 0 5
+pixbest 62 0 8 0 255 0 5
+pixbest 62 0 8 1 0 0 5
+pixbest 62 0 8 1 8 0 5
+pixbest 62 0 8 1 255 0 5
+pixbest 62 0 11 0 0 0 5
+pixbest 62 0 11 0 8 0 5
+pixbest 62 0 11 0 255 0 5
+pixbest 62 0 11 1 0 0 13
+pixbest 62 0 11 1 8 0 13
+pixbest 62 0 11 1 255 0 13
+pixbest 62 0 62 0 0 62 0
+pixbest 62 0 62 0 8 62 0
+pixbest 62 0 62 0 255 62 0
+pixbest 62 0 62 1 0 62 0
+pixbest 62 0 62 1 8 62 0
+pixbest 62 0 62 1 255 62 0
+pixbest 62 0 44 0 0 0 -2
+pixbest 62 0 44 0 8 0 -2
+pixbest 62 0 44 0 255 0 -2
+pixbest 62 0 44 1 0 0 -2
+pixbest 62 0 44 1 8 0 -2
+pixbest 62 0 44 1 255 0 -2
+pixbest 62 4 0 0 0 4 64
+pixbest 62 4 0 0 8 4 64
+pixbest 62 4 0 0 255 4 64
+pixbest 62 4 0 1 0 4 64
+pixbest 62 4 0 1 8 4 64
+pixbest 62 4 0 1 255 4 64
+pixbest 62 4 4 0 0 4 0
+pixbest 62 4 4 0 8 4 0
+pixbest 62 4 4 0 255 4 0
+pixbest 62 4 4 1 0 4 0
+pixbest 62 4 4 1 8 4 0
+pixbest 62 4 4 1 255 4 0
+pixbest 62 4 2 0 0 4 5
+pixbest 62 4 2 0 8 4 5
+pixbest 62 4 2 0 255 4 5
+pixbest 62 4 2 1 0 4 5
+pixbest 62 4 2 1 8 4 5
+pixbest 62 4 2 1 255 4 5
+pixbest 62 4 26 0 0 4 5
+pixbest 62 4 26 0 8 4 5
+pixbest 62 4 26 0 255 4 5
+pixbest 62 4 26 1 0 4 13
+pixbest 62 4 26 1 8 4 13
+pixbest 62 4 26 1 255 4 13
+pixbest 62 4 8 0 0 4 5
+pixbest 62 4 8 0 8 4 5
+pixbest 62 4 8 0 255 4 5
+pixbest 62 4 8 1 0 4 5
+pixbest 62 4 8 1 8 4 5
+pixbest 62 4 8 1 255 4 5
+pixbest 62 4 11 0 0 4 5
+pixbest 62 4 11 0 8 4 5
+pixbest 62 4 11 0 255 4 5
+pixbest 62 4 11 1 0 4 13
+pixbest 62 4 11 1 8 4 13
+pixbest 62 4 11 1 255 4 13
+pixbest 62 4 62 0 0 62 0
+pixbest 62 4 62 0 8 62 0
+pixbest 62 4 62 0 255 62 0
+pixbest 62 4 62 1 0 62 0
+pixbest 62 4 62 1 8 62 0
+pixbest 62 4 62 1 255 62 0
+pixbest 62 4 44 0 0 4 -2
+pixbest 62 4 44 0 8 4 -2
+pixbest 62 4 44 0 255 4 -2
+pixbest 62 4 44 1 0 4 -2
+pixbest 62 4 44 1 8 4 -2
+pixbest 62 4 44 1 255 4 -2
+pixbest 62 2 0 0 0 62 128
+pixbest 62 2 0 0 8 62 128
+pixbest 62 2 0 0 255 62 128
+pixbest 62 2 0 1 0 62 128
+pixbest 62 2 0 1 8 62 128
+pixbest 62 2 0 1 255 62 128
+pixbest 62 2 4 0 0 62 129
+pixbest 62 2 4 0 8 62 129
+pixbest 62 2 4 0 255 62 129
+pixbest 62 2 4 1 0 62 129
+pixbest 62 2 4 1 8 62 129
+pixbest 62 2 4 1 255 62 129
+pixbest 62 2 2 0 0 2 0
+pixbest 62 2 2 0 8 2 0
+pixbest 62 2 2 0 255 2 0
+pixbest 62 2 2 1 0 2 0
+pixbest 62 2 2 1 8 2 0
+pixbest 62 2 2 1 255 2 0
+pixbest 62 2 26 0 0 2 0
+pixbest 62 2 26 0 8 2 0
+pixbest 62 2 26 0 255 62 133
+pixbest 62 2 26 1 0 2 8
+pixbest 62 2 26 1 8 2 8
+pixbest 62 2 26 1 255 62 141
+pixbest 62 2 8 0 0 2 0
+pixbest 62 2 8 0 8 2 0
+pixbest 62 2 8 0 255 62 133
+pixbest 62 2 8 1 0 2 0
+pixbest 62 2 8 1 8 2 0
+pixbest 62 2 8 1 255 62 133
+pixbest 62 2 11 0 0 2 0
+pixbest 62 2 11 0 8 2 0
+pixbest 62 2 11 0 255 62 133
+pixbest 62 2 11 1 0 2 8
+pixbest 62 2 11 1 8 2 8
+pixbest 62 2 11 1 255 62 141
+pixbest 62 2 62 0 0 62 0
+pixbest 62 2 62 0 8 62 0
+pixbest 62 2 62 0 255 62 0
+pixbest 62 2 62 1 0 62 0
+pixbest 62 2 62 1 8 62 0
+pixbest 62 2 62 1 255 62 0
+pixbest 62 2 44 0 0 62 -2
+pixbest 62 2 44 0 8 62 -2
+pixbest 62 2 44 0 255 62 -2
+pixbest 62 2 44 1 0 62 -2
+pixbest 62 2 44 1 8 62 -2
+pixbest 62 2 44 1 255 62 -2
+pixbest 62 26 0 0 0 62 128
+pixbest 62 26 0 0 8 62 128
+pixbest 62 26 0 0 255 62 128
+pixbest 62 26 0 1 0 62 128
+pixbest 62 26 0 1 8 62 128
+pixbest 62 26 0 1 255 62 128
+pixbest 62 26 4 0 0 62 129
+pixbest 62 26 4 0 8 62 129
+pixbest 62 26 4 0 255 62 129
+pixbest 62 26 4 1 0 62 129
+pixbest 62 26 4 1 8 62 129
+pixbest 62 26 4 1 255 62 129
+pixbest 62 26 2 0 0 26 0
+pixbest 62 26 2 0 8 26 0
+pixbest 62 26 2 0 255 62 133
+pixbest 62 26 2 1 0 26 0
+pixbest 62 26 2 1 8 26 0
+pixbest 62 26 2 1 255 62 133
+pixbest 62 26 26 0 0 26 0
+pixbest 62 26 26 0 8 26 0
+pixbest 62 26 26 0 255 26 0
+pixbest 62 26 26 1 0 26 0
+pixbest 62 26 26 1 8 26 0
+pixbest 62 26 26 1 255 26 0
+pixbest 62 26 8 0 0 26 0
+pixbest 62 26 8 0 8 26 0
+pixbest 62 26 8 0 255 62 133
+pixbest 62 26 8 1 0 26 0
+pixbest 62 26 8 1 8 26 0
+pixbest 62 26 8 1 255 62 133
+pixbest 62 26 11 0 0 26 0
+pixbest 62 26 11 0 8 26 0
+pixbest 62 26 11 0 255 62 133
+pixbest 62 26 11 1 0 26 0
+pixbest 62 26 11 1 8 26 0
+pixbest 62 26 11 1 255 62 141
+pixbest 62 26 62 0 0 62 0
+pixbest 62 26 62 0 8 62 0
+pixbest 62 26 62 0 255 62 0
+pixbest 62 26 62 1 0 62 0
+pixbest 62 26 62 1 8 62 0
+pixbest 62 26 62 1 255 62 0
+pixbest 62 26 44 0 0 62 -2
+pixbest 62 26 44 0 8 62 -2
+pixbest 62 26 44 0 255 62 -2
+pixbest 62 26 44 1 0 62 -2
+pixbest 62 26 44 1 8 62 -2
+pixbest 62 26 44 1 255 62 -2
+pixbest 62 8 0 0 0 62 128
+pixbest 62 8 0 0 8 62 128
+pixbest 62 8 0 0 255 8 100
+pixbest 62 8 0 1 0 62 128
+pixbest 62 8 0 1 8 62 128
+pixbest 62 8 0 1 255 8 100
+pixbest 62 8 4 0 0 62 129
+pixbest 62 8 4 0 8 62 129
+pixbest 62 8 4 0 255 8 100
+pixbest 62 8 4 1 0 62 129
+pixbest 62 8 4 1 8 62 129
+pixbest 62 8 4 1 255 8 100
+pixbest 62 8 2 0 0 62 133
+pixbest 62 8 2 0 8 62 133
+pixbest 62 8 2 0 255 8 36
+pixbest 62 8 2 1 0 62 133
+pixbest 62 8 2 1 8 62 133
+pixbest 62 8 2 1 255 8 36
+pixbest 62 8 26 0 0 62 133
+pixbest 62 8 26 0 8 62 133
+pixbest 62 8 26 0 255 8 36
+pixbest 62 8 26 1 0 62 141
+pixbest 62 8 26 1 8 62 141
+pixbest 62 8 26 1 255 8 44
+pixbest 62 8 8 0 0 8 0
+pixbest 62 8 8 0 8 8 0
+pixbest 62 8 8 0 255 8 0
+pixbest 62 8 8 1 0 8 0
+pixbest 62 8 8 1 8 8 0
+pixbest 62 8 8 1 255 8 0
+pixbest 62 8 11 0 0 62 133
+pixbest 62 8 11 0 8 62 133
+pixbest 62 8 11 0 255 8 36
+pixbest 62 8 11 1 0 62 141
+pixbest 62 8 11 1 8 62 141
+pixbest 62 8 11 1 255 8 44
+pixbest 62 8 62 0 0 62 0
+pixbest 62 8 62 0 8 62 0
+pixbest 62 8 62 0 255 62 0
+pixbest 62 8 62 1 0 62 0
+pixbest 62 8 62 1 8 62 0
+pixbest 62 8 62 1 255 62 0
+pixbest 62 8 44 0 0 8 -2
+pixbest 62 8 44 0 8 8 -2
+pixbest 62 8 44 0 255 8 -2
+pixbest 62 8 44 1 0 8 -2
+pixbest 62 8 44 1 8 8 -2
+pixbest 62 8 44 1 255 8 -2
+pixbest 62 11 0 0 0 62 128
+pixbest 62 11 0 0 8 62 128
+pixbest 62 11 0 0 255 11 86
+pixbest 62 11 0 1 0 62 128
+pixbest 62 11 0 1 8 62 128
+pixbest 62 11 0 1 255 11 86
+pixbest 62 11 4 0 0 62 129
+pixbest 62 11 4 0 8 62 129
+pixbest 62 11 4 0 255 11 86
+pixbest 62 11 4 1 0 62 129
+pixbest 62 11 4 1 8 62 129
+pixbest 62 11 4 1 255 11 86
+pixbest 62 11 2 0 0 62 133
+pixbest 62 11 2 0 8 62 133
+pixbest 62 11 2 0 255 11 18
+pixbest 62 11 2 1 0 62 133
+pixbest 62 11 2 1 8 62 133
+pixbest 62 11 2 1 255 11 18
+pixbest 62 11 26 0 0 62 133
+pixbest 62 11 26 0 8 62 133
+pixbest 62 11 26 0 255 11 18
+pixbest 62 11 26 1 0 62 141
+pixbest 62 11 26 1 8 62 141
+pixbest 62 11 26 1 255 11 18
+pixbest 62 11 8 0 0 11 0
+pixbest 62 11 8 0 8 11 0
+pixbest 62 11 8 0 255 11 0
+pixbest 62 11 8 1 0 11 0
+pixbest 62 11 8 1 8 11 0
+pixbest 62 11 8 1 255 11 0
+pixbest 62 11 11 0 0 11 0
+pixbest 62 11 11 0 8 11 0
+pixbest 62 11 11 0 255 11 0
+pixbest 62 11 11 1 0 11 0
+pixbest 62 11 11 1 8 11 0
+pixbest 62 11 11 1 255 11 0
+pixbest 62 11 62 0 0 62 0
+pixbest 62 11 62 0 8 62 0
+pixbest 62 11 62 0 255 62 0
+pixbest 62 11 62 1 0 62 0
+pixbest 62 11 62 1 8 62 0
+pixbest 62 11 62 1 255 62 0
+pixbest 62 11 44 0 0 11 -2
+pixbest 62 11 44 0 8 11 -2
+pixbest 62 11 44 0 255 11 -2
+pixbest 62 11 44 1 0 11 -2
+pixbest 62 11 44 1 8 11 -2
+pixbest 62 11 44 1 255 11 -2
+pixbest 62 62 0 0 0 62 128
+pixbest 62 62 0 0 8 62 128
+pixbest 62 62 0 0 255 62 128
+pixbest 62 62 0 1 0 62 128
+pixbest 62 62 0 1 8 62 128
+pixbest 62 62 0 1 255 62 128
+pixbest 62 62 4 0 0 62 129
+pixbest 62 62 4 0 8 62 129
+pixbest 62 62 4 0 255 62 129
+pixbest 62 62 4 1 0 62 129
+pixbest 62 62 4 1 8 62 129
+pixbest 62 62 4 1 255 62 129
+pixbest 62 62 2 0 0 62 133
+pixbest 62 62 2 0 8 62 133
+pixbest 62 62 2 0 255 62 133
+pixbest 62 62 2 1 0 62 133
+pixbest 62 62 2 1 8 62 133
+pixbest 62 62 2 1 255 62 133
+pixbest 62 62 26 0 0 62 133
+pixbest 62 62 26 0 8 62 133
+pixbest 62 62 26 0 255 62 133
+pixbest 62 62 26 1 0 62 141
+pixbest 62 62 26 1 8 62 141
+pixbest 62 62 26 1 255 62 141
+pixbest 62 62 8 0 0 62 133
+pixbest 62 62 8 0 8 62 133
+pixbest 62 62 8 0 255 62 133
+pixbest 62 62 8 1 0 62 133
+pixbest 62 62 8 1 8 62 133
+pixbest 62 62 8 1 255 62 133
+pixbest 62 62 11 0 0 62 133
+pixbest 62 62 11 0 8 62 133
+pixbest 62 62 11 0 255 62 133
+pixbest 62 62 11 1 0 62 141
+pixbest 62 62 11 1 8 62 141
+pixbest 62 62 11 1 255 62 141
+pixbest 62 62 62 0 0 62 0
+pixbest 62 62 62 0 8 62 0
+pixbest 62 62 62 0 255 62 0
+pixbest 62 62 62 1 0 62 0
+pixbest 62 62 62 1 8 62 0
+pixbest 62 62 62 1 255 62 0
+pixbest 62 62 44 0 0 62 -2
+pixbest 62 62 44 0 8 62 -2
+pixbest 62 62 44 0 255 62 -2
+pixbest 62 62 44 1 0 62 -2
+pixbest 62 62 44 1 8 62 -2
+pixbest 62 62 44 1 255 62 -2
+pixbest 62 44 0 0 0 62 128
+pixbest 62 44 0 0 8 62 128
+pixbest 62 44 0 0 255 62 128
+pixbest 62 44 0 1 0 62 128
+pixbest 62 44 0 1 8 62 128
+pixbest 62 44 0 1 255 62 128
+pixbest 62 44 4 0 0 62 129
+pixbest 62 44 4 0 8 62 129
+pixbest 62 44 4 0 255 62 129
+pixbest 62 44 4 1 0 62 129
+pixbest 62 44 4 1 8 62 129
+pixbest 62 44 4 1 255 62 129
+pixbest 62 44 2 0 0 62 133
+pixbest 62 44 2 0 8 62 133
+pixbest 62 44 2 0 255 62 133
+pixbest 62 44 2 1 0 62 133
+pixbest 62 44 2 1 8 62 133
+pixbest 62 44 2 1 255 62 133
+pixbest 62 44 26 0 0 62 133
+pixbest 62 44 26 0 8 62 133
+pixbest 62 44 26 0 255 62 133
+pixbest 62 44 26 1 0 62 141
+pixbest 62 44 26 1 8 62 141
+pixbest 62 44 26 1 255 62 141
+pixbest 62 44 8 0 0 62 133
+pixbest 62 44 8 0 8 62 133
+pixbest 62 44 8 0 255 62 133
+pixbest 62 44 8 1 0 62 133
+pixbest 62 44 8 1 8 62 133
+pixbest 62 44 8 1 255 62 133
+pixbest 62 44 11 0 0 62 133
+pixbest 62 44 11 0 8 62 133
+pixbest 62 44 11 0 255 62 133
+pixbest 62 44 11 1 0 62 141
+pixbest 62 44 11 1 8 62 141
+pixbest 62 44 11 1 255 62 141
+pixbest 62 44 62 0 0 62 0
+pixbest 62 44 62 0 8 62 0
+pixbest 62 44 62 0 255 62 0
+pixbest 62 44 62 1 0 62 0
+pixbest 62 44 62 1 8 62 0
+pixbest 62 44 62 1 255 62 0
+pixbest 62 44 44 0 0 44 -1
+pixbest 62 44 44 0 8 44 -1
+pixbest 62 44 44 0 255 44 -1
+pixbest 62 44 44 1 0 44 -1
+pixbest 62 44 44 1 8 44 -1
+pixbest 62 44 44 1 255 44 -1
+pixbest 44 0 0 0 0 0 0
+pixbest 44 0 0 0 8 0 0
+pixbest 44 0 0 0 255 0 0
+pixbest 44 0 0 1 0 0 0
+pixbest 44 0 0 1 8 0 0
+pixbest 44 0 0 1 255 0 0
+pixbest 44 0 4 0 0 0 1
+pixbest 44 0 4 0 8 0 1
+pixbest 44 0 4 0 255 0 1
+pixbest 44 0 4 1 0 0 1
+pixbest 44 0 4 1 8 0 1
+pixbest 44 0 4 1 255 0 1
+pixbest 44 0 2 0 0 0 5
+pixbest 44 0 2 0 8 0 5
+pixbest 44 0 2 0 255 0 5
+pixbest 44 0 2 1 0 0 5
+pixbest 44 0 2 1 8 0 5
+pixbest 44 0 2 1 255 0 5
+pixbest 44 0 26 0 0 0 5
+pixbest 44 0 26 0 8 0 5
+pixbest 44 0 26 0 255 0 5
+pixbest 44 0 26 1 0 0 13
+pixbest 44 0 26 1 8 0 13
+pixbest 44 0 26 1 255 0 13
+pixbest 44 0 8 0 0 0 5
+pixbest 44 0 8 0 8 0 5
+pixbest 44 0 8 0 255 0 5
+pixbest 44 0 8 1 0 0 5
+pixbest 44 0 8 1 8 0 5
+pixbest 44 0 8 1 255 0 5
+pixbest 44 0 11 0 0 0 5
+pixbest 44 0 11 0 8 0 5
+pixbest 44 0 11 0 255 0 5
+pixbest 44 0 11 1 0 0 13
+pixbest 44 0 11 1 8 0 13
+pixbest 44 0 11 1 255 0 13
+pixbest 44 0 62 0 0 0 2
+pixbest 44 0 62 0 8 0 2
+pixbest 44 0 62 0 255 0 2
+pixbest 44 0 62 1 0 0 2
+pixbest 44 0 62 1 8 0 2
+pixbest 44 0 62 1 255 0 2
+pixbest 44 0 44 0 0 44 -1
+pixbest 44 0 44 0 8 44 -1
+pixbest 44 0 44 0 255 44 -1
+pixbest 44 0 44 1 0 44 -1
+pixbest 44 0 44 1 8 44 -1
+pixbest 44 0 44 1 255 44 -1
+pixbest 44 4 0 0 0 4 64
+pixbest 44 4 0 0 8 4 64
+pixbest 44 4 0 0 255 4 64
+pixbest 44 4 0 1 0 4 64
+pixbest 44 4 0 1 8 4 64
+pixbest 44 4 0 1 255 4 64
+pixbest 44 4 4 0 0 4 0
+pixbest 44 4 4 0 8 4 0
+pixbest 44 4 4 0 255 4 0
+pixbest 44 4 4 1 0 4 0
+pixbest 44 4 4 1 8 4 0
+pixbest 44 4 4 1 255 4 0
+pixbest 44 4 2 0 0 4 5
+pixbest 44 4 2 0 8 4 5
+pixbest 44 4 2 0 255 4 5
+pixbest 44 4 2 1 0 4 5
+pixbest 44 4 2 1 8 4 5
+pixbest 44 4 2 1 255 4 5
+pixbest 44 4 26 0 0 4 5
+pixbest 44 4 26 0 8 4 5
+pixbest 44 4 26 0 255 4 5
+pixbest 44 4 26 1 0 4 13
+pixbest 44 4 26 1 8 4 13
+pixbest 44 4 26 1 255 4 13
+pixbest 44 4 8 0 0 4 5
+pixbest 44 4 8 0 8 4 5
+pixbest 44 4 8 0 255 4 5
+pixbest 44 4 8 1 0 4 5
+pixbest 44 4 8 1 8 4 5
+pixbest 44 4 8 1 255 4 5
+pixbest 44 4 11 0 0 4 5
+pixbest 44 4 11 0 8 4 5
+pixbest 44 4 11 0 255 4 5
+pixbest 44 4 11 1 0 4 13
+pixbest 44 4 11 1 8 4 13
+pixbest 44 4 11 1 255 4 13
+pixbest 44 4 62 0 0 4 66
+pixbest 44 4 62 0 8 4 66
+pixbest 44 4 62 0 255 4 66
+pixbest 44 4 62 1 0 4 66
+pixbest 44 4 62 1 8 4 66
+pixbest 44 4 62 1 255 4 66
+pixbest 44 4 44 0 0 44 -1
+pixbest 44 4 44 0 8 44 -1
+pixbest 44 4 44 0 255 44 -1
+pixbest 44 4 44 1 0 44 -1
+pixbest 44 4 44 1 8 44 -1
+pixbest 44 4 44 1 255 44 -1
+pixbest 44 2 0 0 0 2 68
+pixbest 44 2 0 0 8 2 68
+pixbest 44 2 0 0 255 2 68
+pixbest 44 2 0 1 0 2 68
+pixbest 44 2 0 1 8 2 68
+pixbest 44 2 0 1 255 2 68
+pixbest 44 2 4 0 0 2 68
+pixbest 44 2 4 0 8 2 68
+pixbest 44 2 4 0 255 2 68
+pixbest 44 2 4 1 0 2 68
+pixbest 44 2 4 1 8 2 68
+pixbest 44 2 4 1 255 2 68
+pixbest 44 2 2 0 0 2 0
+pixbest 44 2 2 0 8 2 0
+pixbest 44 2 2 0 255 2 0
+pixbest 44 2 2 1 0 2 0
+pixbest 44 2 2 1 8 2 0
+pixbest 44 2 2 1 255 2 0
+pixbest 44 2 26 0 0 2 0
+pixbest 44 2 26 0 8 2 0
+pixbest 44 2 26 0 255 2 0
+pixbest 44 2 26 1 0 2 8
+pixbest 44 2 26 1 8 2 8
+pixbest 44 2 26 1 255 2 8
+pixbest 44 2 8 0 0 2 0
+pixbest 44 2 8 0 8 2 0
+pixbest 44 2 8 0 255 2 0
+pixbest 44 2 8 1 0 2 0
+pixbest 44 2 8 1 8 2 0
+pixbest 44 2 8 1 255 2 0
+pixbest 44 2 11 0 0 2 0
+pixbest 44 2 11 0 8 2 0
+pixbest 44 2 11 0 255 2 0
+pixbest 44 2 11 1 0 2 8
+pixbest 44 2 11 1 8 2 8
+pixbest 44 2 11 1 255 2 8
+pixbest 44 2 62 0 0 2 70
+pixbest 44 2 62 0 8 2 70
+pixbest 44 2 62 0 255 2 70
+pixbest 44 2 62 1 0 2 70
+pixbest 44 2 62 1 8 2 70
+pixbest 44 2 62 1 255 2 70
+pixbest 44 2 44 0 0 44 -1
+pixbest 44 2 44 0 8 44 -1
+pixbest 44 2 44 0 255 44 -1
+pixbest 44 2 44 1 0 44 -1
+pixbest 44 2 44 1 8 44 -1
+pixbest 44 2 44 1 255 44 -1
+pixbest 44 26 0 0 0 26 68
+pixbest 44 26 0 0 8 26 68
+pixbest 44 26 0 0 255 26 68
+pixbest 44 26 0 1 0 26 68
+pixbest 44 26 0 1 8 26 68
+pixbest 44 26 0 1 255 26 68
+pixbest 44 26 4 0 0 26 68
+pixbest 44 26 4 0 8 26 68
+pixbest 44 26 4 0 255 26 68
+pixbest 44 26 4 1 0 26 68
+pixbest 44 26 4 1 8 26 68
+pixbest 44 26 4 1 255 26 68
+pixbest 44 26 2 0 0 26 0
+pixbest 44 26 2 0 8 26 0
+pixbest 44 26 2 0 255 26 0
+pixbest 44 26 2 1 0 26 0
+pixbest 44 26 2 1 8 26 0
+pixbest 44 26 2 1 255 26 0
+pixbest 44 26 26 0 0 26 0
+pixbest 44 26 26 0 8 26 0
+pixbest 44 26 26 0 255 26 0
+pixbest 44 26 26 1 0 26 0
+pixbest 44 26 26 1 8 26 0
+pixbest 44 26 26 1 255 26 0
+pixbest 44 26 8 0 0 26 0
+pixbest 44 26 8 0 8 26 0
+pixbest 44 26 8 0 255 26 0
+pixbest 44 26 8 1 0 26 0
+pixbest 44 26 8 1 8 26 0
+pixbest 44 26 8 1 255 26 0
+pixbest 44 26 11 0 0 26 0
+pixbest 44 26 11 0 8 26 0
+pixbest 44 26 11 0 255 26 0
+pixbest 44 26 11 1 0 26 0
+pixbest 44 26 11 1 8 26 0
+pixbest 44 26 11 1 255 26 0
+pixbest 44 26 62 0 0 26 70
+pixbest 44 26 62 0 8 26 70
+pixbest 44 26 62 0 255 26 70
+pixbest 44 26 62 1 0 26 70
+pixbest 44 26 62 1 8 26 70
+pixbest 44 26 62 1 255 26 70
+pixbest 44 26 44 0 0 44 -1
+pixbest 44 26 44 0 8 44 -1
+pixbest 44 26 44 0 255 44 -1
+pixbest 44 26 44 1 0 44 -1
+pixbest 44 26 44 1 8 44 -1
+pixbest 44 26 44 1 255 44 -1
+pixbest 44 8 0 0 0 8 100
+pixbest 44 8 0 0 8 8 100
+pixbest 44 8 0 0 255 8 100
+pixbest 44 8 0 1 0 8 100
+pixbest 44 8 0 1 8 8 100
+pixbest 44 8 0 1 255 8 100
+pixbest 44 8 4 0 0 8 100
+pixbest 44 8 4 0 8 8 100
+pixbest 44 8 4 0 255 8 100
+pixbest 44 8 4 1 0 8 100
+pixbest 44 8 4 1 8 8 100
+pixbest 44 8 4 1 255 8 100
+pixbest 44 8 2 0 0 8 36
+pixbest 44 8 2 0 8 8 36
+pixbest 44 8 2 0 255 8 36
+pixbest 44 8 2 1 0 8 36
+pixbest 44 8 2 1 8 8 36
+pixbest 44 8 2 1 255 8 36
+pixbest 44 8 26 0 0 8 36
+pixbest 44 8 26 0 8 8 36
+pixbest 44 8 26 0 255 8 36
+pixbest 44 8 26 1 0 8 44
+pixbest 44 8 26 1 8 8 44
+pixbest 44 8 26 1 255 8 44
+pixbest 44 8 8 0 0 8 0
+pixbest 44 8 8 0 8 8 0
+pixbest 44 8 8 0 255 8 0
+pixbest 44 8 8 1 0 8 0
+pixbest 44 8 8 1 8 8 0
+pixbest 44 8 8 1 255 8 0
+pixbest 44 8 11 0 0 8 36
+pixbest 44 8 11 0 8 8 36
+pixbest 44 8 11 0 255 8 36
+pixbest 44 8 11 1 0 8 44
+pixbest 44 8 11 1 8 8 44
+pixbest 44 8 11 1 255 8 44
+pixbest 44 8 62 0 0 8 102
+pixbest 44 8 62 0 8 8 102
+pixbest 44 8 62 0 255 8 102
+pixbest 44 8 62 1 0 8 102
+pixbest 44 8 62 1 8 8 102
+pixbest 44 8 62 1 255 8 102
+pixbest 44 8 44 0 0 44 -1
+pixbest 44 8 44 0 8 44 -1
+pixbest 44 8 44 0 255 44 -1
+pixbest 44 8 44 1 0 44 -1
+pixbest 44 8 44 1 8 44 -1
+pixbest 44 8 44 1 255 44 -1
+pixbest 44 11 0 0 0 11 86
+pixbest 44 11 0 0 8 11 86
+pixbest 44 11 0 0 255 11 86
+pixbest 44 11 0 1 0 11 86
+pixbest 44 11 0 1 8 11 86
+pixbest 44 11 0 1 255 11 86
+pixbest 44 11 4 0 0 11 86
+pixbest 44 11 4 0 8 11 86
+pixbest 44 11 4 0 255 11 86
+pixbest 44 11 4 1 0 11 86
+pixbest 44 11 4 1 8 11 86
+pixbest 44 11 4 1 255 11 86
+pixbest 44 11 2 0 0 11 18
+pixbest 44 11 2 0 8 11 18
+pixbest 44 11 2 0 255 11 18
+pixbest 44 11 2 1 0 11 18
+pixbest 44 11 2 1 8 11 18
+pixbest 44 11 2 1 255 11 18
+pixbest 44 11 26 0 0 11 18
+pixbest 44 11 26 0 8 11 18
+pixbest 44 11 26 0 255 11 18
+pixbest 44 11 26 1 0 11 18
+pixbest 44 11 26 1 8 11 18
+pixbest 44 11 26 1 255 11 18
+pixbest 44 11 8 0 0 11 0
+pixbest 44 11 8 0 8 11 0
+pixbest 44 11 8 0 255 11 0
+pixbest 44 11 8 1 0 11 0
+pixbest 44 11 8 1 8 11 0
+pixbest 44 11 8 1 255 11 0
+pixbest 44 11 11 0 0 11 0
+pixbest 44 11 11 0 8 11 0
+pixbest 44 11 11 0 255 11 0
+pixbest 44 11 11 1 0 11 0
+pixbest 44 11 11 1 8 11 0
+pixbest 44 11 11 1 255 11 0
+pixbest 44 11 62 0 0 11 86
+pixbest 44 11 62 0 8 11 86
+pixbest 44 11 62 0 255 11 86
+pixbest 44 11 62 1 0 11 86
+pixbest 44 11 62 1 8 11 86
+pixbest 44 11 62 1 255 11 86
+pixbest 44 11 44 0 0 44 -1
+pixbest 44 11 44 0 8 44 -1
+pixbest 44 11 44 0 255 44 -1
+pixbest 44 11 44 1 0 44 -1
+pixbest 44 11 44 1 8 44 -1
+pixbest 44 11 44 1 255 44 -1
+pixbest 44 62 0 0 0 62 128
+pixbest 44 62 0 0 8 62 128
+pixbest 44 62 0 0 255 62 128
+pixbest 44 62 0 1 0 62 128
+pixbest 44 62 0 1 8 62 128
+pixbest 44 62 0 1 255 62 128
+pixbest 44 62 4 0 0 62 129
+pixbest 44 62 4 0 8 62 129
+pixbest 44 62 4 0 255 62 129
+pixbest 44 62 4 1 0 62 129
+pixbest 44 62 4 1 8 62 129
+pixbest 44 62 4 1 255 62 129
+pixbest 44 62 2 0 0 62 133
+pixbest 44 62 2 0 8 62 133
+pixbest 44 62 2 0 255 62 133
+pixbest 44 62 2 1 0 62 133
+pixbest 44 62 2 1 8 62 133
+pixbest 44 62 2 1 255 62 133
+pixbest 44 62 26 0 0 62 133
+pixbest 44 62 26 0 8 62 133
+pixbest 44 62 26 0 255 62 133
+pixbest 44 62 26 1 0 62 141
+pixbest 44 62 26 1 8 62 141
+pixbest 44 62 26 1 255 62 141
+pixbest 44 62 8 0 0 62 133
+pixbest 44 62 8 0 8 62 133
+pixbest 44 62 8 0 255 62 133
+pixbest 44 62 8 1 0 62 133
+pixbest 44 62 8 1 8 62 133
+pixbest 44 62 8 1 255 62 133
+pixbest 44 62 11 0 0 62 133
+pixbest 44 62 11 0 8 62 133
+pixbest 44 62 11 0 255 62 133
+pixbest 44 62 11 1 0 62 141
+pixbest 44 62 11 1 8 62 141
+pixbest 44 62 11 1 255 62 141
+pixbest 44 62 62 0 0 62 0
+pixbest 44 62 62 0 8 62 0
+pixbest 44 62 62 0 255 62 0
+pixbest 44 62 62 1 0 62 0
+pixbest 44 62 62 1 8 62 0
+pixbest 44 62 62 1 255 62 0
+pixbest 44 62 44 0 0 44 -1
+pixbest 44 62 44 0 8 44 -1
+pixbest 44 62 44 0 255 44 -1
+pixbest 44 62 44 1 0 44 -1
+pixbest 44 62 44 1 8 44 -1
+pixbest 44 62 44 1 255 44 -1
+pixbest 44 44 0 0 0 44 -2
+pixbest 44 44 0 0 8 44 -2
+pixbest 44 44 0 0 255 44 -2
+pixbest 44 44 0 1 0 44 -2
+pixbest 44 44 0 1 8 44 -2
+pixbest 44 44 0 1 255 44 -2
+pixbest 44 44 4 0 0 44 -2
+pixbest 44 44 4 0 8 44 -2
+pixbest 44 44 4 0 255 44 -2
+pixbest 44 44 4 1 0 44 -2
+pixbest 44 44 4 1 8 44 -2
+pixbest 44 44 4 1 255 44 -2
+pixbest 44 44 2 0 0 44 -2
+pixbest 44 44 2 0 8 44 -2
+pixbest 44 44 2 0 255 44 -2
+pixbest 44 44 2 1 0 44 -2
+pixbest 44 44 2 1 8 44 -2
+pixbest 44 44 2 1 255 44 -2
+pixbest 44 44 26 0 0 44 -2
+pixbest 44 44 26 0 8 44 -2
+pixbest 44 44 26 0 255 44 -2
+pixbest 44 44 26 1 0 44 -2
+pixbest 44 44 26 1 8 44 -2
+pixbest 44 44 26 1 255 44 -2
+pixbest 44 44 8 0 0 44 -2
+pixbest 44 44 8 0 8 44 -2
+pixbest 44 44 8 0 255 44 -2
+pixbest 44 44 8 1 0 44 -2
+pixbest 44 44 8 1 8 44 -2
+pixbest 44 44 8 1 255 44 -2
+pixbest 44 44 11 0 0 44 -2
+pixbest 44 44 11 0 8 44 -2
+pixbest 44 44 11 0 255 44 -2
+pixbest 44 44 11 1 0 44 -2
+pixbest 44 44 11 1 8 44 -2
+pixbest 44 44 11 1 255 44 -2
+pixbest 44 44 62 0 0 44 -2
+pixbest 44 44 62 0 8 44 -2
+pixbest 44 44 62 0 255 44 -2
+pixbest 44 44 62 1 0 44 -2
+pixbest 44 44 62 1 8 44 -2
+pixbest 44 44 62 1 255 44 -2
+pixbest 44 44 44 0 0 44 -1
+pixbest 44 44 44 0 8 44 -1
+pixbest 44 44 44 0 255 44 -1
+pixbest 44 44 44 1 0 44 -1
+pixbest 44 44 44 1 8 44 -1
+pixbest 44 44 44 1 255 44 -1
+pixbestnull -1 2 2 0 2
+pixbestnull 2 -1 2 1 2
+pixbestnull -1 -1 8 0 -1
+pixbestnull 2 8 26 1 2

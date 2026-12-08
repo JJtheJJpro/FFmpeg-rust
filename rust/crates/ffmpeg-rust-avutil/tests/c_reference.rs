@@ -3302,6 +3302,52 @@ fn pixdesc_color_and_image_line_match_the_compiled_original() {
     }
 }
 
+#[test]
+fn pixdesc_loss_and_best_pix_fmt_match_the_compiled_original() {
+    for fields in cases("pixloss") {
+        let dst: i32 = fields[0].parse().unwrap();
+        let src: i32 = fields[1].parse().unwrap();
+        let has_alpha: i32 = fields[2].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_get_pix_fmt_loss(dst, src, has_alpha),
+            fields[3].parse::<i32>().unwrap(),
+            "loss from {src} to {dst} with alpha {has_alpha}"
+        );
+    }
+
+    for fields in cases("pixbest") {
+        let dst1: i32 = fields[0].parse().unwrap();
+        let dst2: i32 = fields[1].parse().unwrap();
+        let src: i32 = fields[2].parse().unwrap();
+        let has_alpha: i32 = fields[3].parse().unwrap();
+        let initial_loss: i32 = fields[4].parse().unwrap();
+        let mut loss = initial_loss;
+        let best = pixdesc::av_find_best_pix_fmt_of_2(dst1, dst2, src, has_alpha, Some(&mut loss));
+        assert_eq!(
+            best,
+            fields[5].parse::<i32>().unwrap(),
+            "best of {dst1} and {dst2} for {src}"
+        );
+        assert_eq!(
+            loss,
+            fields[6].parse::<i32>().unwrap(),
+            "loss of best of {dst1} and {dst2} for {src}"
+        );
+    }
+
+    for fields in cases("pixbestnull") {
+        let dst1: i32 = fields[0].parse().unwrap();
+        let dst2: i32 = fields[1].parse().unwrap();
+        let src: i32 = fields[2].parse().unwrap();
+        let has_alpha: i32 = fields[3].parse().unwrap();
+        assert_eq!(
+            pixdesc::av_find_best_pix_fmt_of_2(dst1, dst2, src, has_alpha, None),
+            fields[4].parse::<i32>().unwrap(),
+            "best of {dst1} and {dst2} for {src} without a loss pointer"
+        );
+    }
+}
+
 fn layout_order(code: i32) -> channel_layout::AVChannelOrder {
     match code {
         0 => channel_layout::AVChannelOrder::Unspec,

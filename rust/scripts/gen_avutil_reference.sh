@@ -4574,6 +4574,59 @@ static void image_and_color_records(void)
                av_chroma_location_pos_to_enum(positions[i][0], positions[i][1]));
 }
 
+/* libavutil/pixdesc.c: the loss flags and the two-format chooser. */
+static void pixfmt_loss_records(void)
+{
+    static const int formats[] = {
+        AV_PIX_FMT_YUV420P,     AV_PIX_FMT_YUV422P,    AV_PIX_FMT_YUV444P,
+        AV_PIX_FMT_YUVJ420P,    AV_PIX_FMT_RGB24,      AV_PIX_FMT_RGBA,
+        AV_PIX_FMT_GRAY8,       AV_PIX_FMT_GRAY16LE,   AV_PIX_FMT_PAL8,
+        AV_PIX_FMT_YUV420P10LE, AV_PIX_FMT_RGB48LE,    AV_PIX_FMT_XYZ12LE,
+        AV_PIX_FMT_GBRP,        AV_PIX_FMT_YUVA420P,   AV_PIX_FMT_VAAPI,
+        AV_PIX_FMT_YUV444P16BE, AV_PIX_FMT_RGBAF32LE, AV_PIX_FMT_MONOWHITE,
+        AV_PIX_FMT_NONE,        AV_PIX_FMT_NB,
+    };
+
+    for (unsigned d = 0; d < sizeof(formats) / sizeof(*formats); d++)
+        for (unsigned s = 0; s < sizeof(formats) / sizeof(*formats); s++)
+            for (int alpha = 0; alpha <= 1; alpha++)
+                printf("pixloss %d %d %d %d\n", formats[d], formats[s],
+                       alpha,
+                       av_get_pix_fmt_loss(formats[d], formats[s], alpha));
+
+    static const int best_formats[] = {
+        AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV422P, AV_PIX_FMT_RGB24,
+        AV_PIX_FMT_RGBA, AV_PIX_FMT_GRAY8, AV_PIX_FMT_PAL8,
+        AV_PIX_FMT_YUV420P10LE, AV_PIX_FMT_VAAPI,
+    };
+    static const int masks[] = { 0, FF_LOSS_ALPHA, 0xFF };
+    for (unsigned d1 = 0; d1 < sizeof(best_formats) / sizeof(*best_formats); d1++)
+        for (unsigned d2 = 0; d2 < sizeof(best_formats) / sizeof(*best_formats); d2++)
+            for (unsigned s = 0; s < sizeof(best_formats) / sizeof(*best_formats); s++)
+                for (int alpha = 0; alpha <= 1; alpha++)
+                    for (unsigned m = 0; m < sizeof(masks) / sizeof(*masks); m++) {
+                        int loss = masks[m];
+                        int best = av_find_best_pix_fmt_of_2(
+                            best_formats[d1], best_formats[d2],
+                            best_formats[s], alpha, &loss);
+                        printf("pixbest %d %d %d %d %d %d %d\n",
+                               best_formats[d1], best_formats[d2],
+                               best_formats[s], alpha, masks[m], best, loss);
+                    }
+
+    static const struct { int dst1, dst2, src, alpha; } nulls[] = {
+        { AV_PIX_FMT_NONE, AV_PIX_FMT_RGB24, AV_PIX_FMT_RGB24, 0 },
+        { AV_PIX_FMT_RGB24, AV_PIX_FMT_NONE, AV_PIX_FMT_RGB24, 1 },
+        { AV_PIX_FMT_NONE, AV_PIX_FMT_NONE, AV_PIX_FMT_GRAY8, 0 },
+        { AV_PIX_FMT_RGB24, AV_PIX_FMT_GRAY8, AV_PIX_FMT_RGBA, 1 },
+    };
+    for (unsigned i = 0; i < sizeof(nulls) / sizeof(*nulls); i++)
+        printf("pixbestnull %d %d %d %d %d\n", nulls[i].dst1,
+               nulls[i].dst2, nulls[i].src, nulls[i].alpha,
+               av_find_best_pix_fmt_of_2(nulls[i].dst1, nulls[i].dst2,
+                                         nulls[i].src, nulls[i].alpha, NULL));
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -4692,6 +4745,7 @@ int main(void)
     samplefmt_records();
     pixdesc_records();
     image_and_color_records();
+    pixfmt_loss_records();
 
     return 0;
 }

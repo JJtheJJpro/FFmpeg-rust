@@ -20,7 +20,7 @@ exactly and appended the new families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 5,389 records.
+file now holds 9,265 records.
 
 ## Host toolchain
 

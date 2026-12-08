@@ -2,9 +2,9 @@
 //!
 //! Rust counterpart of `libavutil/pixdesc.c` and `libavutil/pixdesc.h`.
 //! The catalog contains every descriptor of the original `AV_PIX_FMT_NB`
-//! array, in enum order; the lookup, iterator, derived-bit, image-line and
-//! color metadata helpers follow the original. The loss/score functions are
-//! not ported yet.
+//! array, in enum order; the lookup, iterator, derived-bit, image-line,
+//! color metadata and loss/score helpers follow the original. The
+//! `av_get_pix_fmt_string` formatter is not ported yet.
 
 use crate::avstring::{av_match_name, cstr};
 use crate::error::{AVERROR_EINVAL, AVERROR_ENOSYS};
@@ -30,6 +30,30 @@ pub const AV_PIX_FMT_FLAG_BAYER: i32 = 1 << 8;
 pub const AV_PIX_FMT_FLAG_FLOAT: i32 = 1 << 9;
 /// `AV_PIX_FMT_FLAG_XYZ`: the format is XYZ.
 pub const AV_PIX_FMT_FLAG_XYZ: i32 = 1 << 10;
+
+/// `FF_LOSS_RESOLUTION`: loss due to resolution change.
+pub const FF_LOSS_RESOLUTION: i32 = 0x0001;
+/// `FF_LOSS_DEPTH`: loss due to color depth change.
+pub const FF_LOSS_DEPTH: i32 = 0x0002;
+/// `FF_LOSS_COLORSPACE`: loss due to color space conversion.
+pub const FF_LOSS_COLORSPACE: i32 = 0x0004;
+/// `FF_LOSS_ALPHA`: loss of alpha bits.
+pub const FF_LOSS_ALPHA: i32 = 0x0008;
+/// `FF_LOSS_COLORQUANT`: loss due to color quantization.
+pub const FF_LOSS_COLORQUANT: i32 = 0x0010;
+/// `FF_LOSS_CHROMA`: loss of chroma, for example RGB to gray.
+pub const FF_LOSS_CHROMA: i32 = 0x0020;
+/// `FF_LOSS_EXCESS_RESOLUTION`: loss due to unneeded extra resolution.
+pub const FF_LOSS_EXCESS_RESOLUTION: i32 = 0x0040;
+/// `FF_LOSS_EXCESS_DEPTH`: loss due to unneeded extra color depth.
+pub const FF_LOSS_EXCESS_DEPTH: i32 = 0x0080;
+
+const FF_COLOR_NA: i32 = -1;
+const FF_COLOR_RGB: i32 = 0;
+const FF_COLOR_GRAY: i32 = 1;
+const FF_COLOR_YUV: i32 = 2;
+const FF_COLOR_YUV_JPEG: i32 = 3;
+const FF_COLOR_XYZ: i32 = 4;
 
 /// One component's position inside a pixel (`AVComponentDescriptor`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4360,6 +4384,262 @@ pub fn av_pix_fmt_swap_endianness(pix_fmt: i32) -> i32 {
     get_pix_fmt_internal(&copied[..length])
 }
 
+fn pixdesc_has_alpha(desc: &AVPixFmtDescriptor) -> bool {
+    desc.flags & AV_PIX_FMT_FLAG_ALPHA != 0
+}
+
+fn get_color_type(desc: &AVPixFmtDescriptor) -> i32 {
+    if desc.flags & AV_PIX_FMT_FLAG_PAL != 0 {
+        return FF_COLOR_RGB;
+    }
+    if desc.nb_components == 1 || desc.nb_components == 2 {
+        return FF_COLOR_GRAY;
+    }
+    if desc.name.starts_with("yuvj") {
+        return FF_COLOR_YUV_JPEG;
+    }
+    if desc.flags & AV_PIX_FMT_FLAG_RGB != 0 {
+        return FF_COLOR_RGB;
+    }
+    if desc.flags & AV_PIX_FMT_FLAG_XYZ != 0 {
+        return FF_COLOR_XYZ;
+    }
+    if desc.nb_components == 0 {
+        return FF_COLOR_NA;
+    }
+    FF_COLOR_YUV
+}
+
+/// The score and loss calculation behind [`av_get_pix_fmt_loss`] and
+/// [`av_find_best_pix_fmt_of_2`].
+///
+/// Negative returns are the original's literal error codes: `-1` for the same
+/// hardware format, `-2` for a hardware conversion, `-3` for a descriptor with
+/// no components and `-4` for an unknown format.
+fn get_pix_fmt_score(dst_pix_fmt: i32, src_pix_fmt: i32, loss: &mut i32, consider: u32) -> i32 {
+    let Some(src_desc) = av_pix_fmt_desc_get(src_pix_fmt) else {
+        return -4;
+    };
+    let Some(dst_desc) = av_pix_fmt_desc_get(dst_pix_fmt) else {
+        return -4;
+    };
+
+    if src_desc.flags & AV_PIX_FMT_FLAG_HWACCEL != 0
+        || dst_desc.flags & AV_PIX_FMT_FLAG_HWACCEL != 0
+    {
+        return if dst_pix_fmt == src_pix_fmt { -1 } else { -2 };
+    }
+
+    *loss = 0;
+    if dst_pix_fmt == src_pix_fmt {
+        return i32::MAX;
+    }
+    if src_desc.nb_components == 0 || dst_desc.nb_components == 0 {
+        return -3;
+    }
+
+    let src_color = get_color_type(src_desc);
+    let dst_color = get_color_type(dst_desc);
+    let nb_components = if dst_pix_fmt == AV_PIX_FMT_PAL8 {
+        i32::from(src_desc.nb_components.min(4))
+    } else {
+        i32::from(src_desc.nb_components.min(dst_desc.nb_components))
+    };
+    let mut score = i32::MAX - 1;
+
+    for component in 0..nb_components as usize {
+        let depth_minus1 = if dst_pix_fmt == AV_PIX_FMT_PAL8 {
+            7 / nb_components
+        } else {
+            dst_desc.comp[component].depth - 1
+        };
+        let depth_delta = src_desc.comp[component].depth - 1 - depth_minus1;
+        if depth_delta > 0 && consider & FF_LOSS_DEPTH as u32 != 0 {
+            *loss |= FF_LOSS_DEPTH;
+            score -= 65536 >> depth_minus1;
+        } else if depth_delta < 0 && consider & FF_LOSS_EXCESS_DEPTH as u32 != 0 {
+            *loss |= FF_LOSS_EXCESS_DEPTH;
+            score += depth_delta;
+        }
+    }
+
+    if consider & FF_LOSS_RESOLUTION as u32 != 0 {
+        if dst_desc.log2_chroma_w > src_desc.log2_chroma_w {
+            *loss |= FF_LOSS_RESOLUTION;
+            score -= 256 << dst_desc.log2_chroma_w;
+        }
+        if dst_desc.log2_chroma_h > src_desc.log2_chroma_h {
+            *loss |= FF_LOSS_RESOLUTION;
+            score -= 256 << dst_desc.log2_chroma_h;
+        }
+        // Don't favor 422 over 420 if downsampling is needed, because 420 has
+        // much better support on the decoder side.
+        if dst_desc.log2_chroma_w == 1
+            && src_desc.log2_chroma_w == 0
+            && dst_desc.log2_chroma_h == 1
+            && src_desc.log2_chroma_h == 0
+        {
+            score += 512;
+        }
+    }
+
+    if consider & FF_LOSS_EXCESS_RESOLUTION as u32 != 0 {
+        if dst_desc.log2_chroma_w < src_desc.log2_chroma_w {
+            *loss |= FF_LOSS_EXCESS_RESOLUTION;
+            score -= 1 << (src_desc.log2_chroma_w - dst_desc.log2_chroma_w);
+        }
+        if dst_desc.log2_chroma_h < src_desc.log2_chroma_h {
+            *loss |= FF_LOSS_EXCESS_RESOLUTION;
+            score -= 1 << (src_desc.log2_chroma_h - dst_desc.log2_chroma_h);
+        }
+        // Don't favour 411 over 420, because 420 has much better support on
+        // the decoder side.
+        if dst_desc.log2_chroma_w == 1
+            && src_desc.log2_chroma_w == 2
+            && dst_desc.log2_chroma_h == 1
+            && src_desc.log2_chroma_h == 2
+        {
+            score += 4;
+        }
+    }
+
+    if consider & FF_LOSS_COLORSPACE as u32 != 0 {
+        match dst_color {
+            FF_COLOR_RGB => {
+                if src_color != FF_COLOR_RGB && src_color != FF_COLOR_GRAY {
+                    *loss |= FF_LOSS_COLORSPACE;
+                }
+            }
+            FF_COLOR_GRAY => {
+                if src_color != FF_COLOR_GRAY {
+                    *loss |= FF_LOSS_COLORSPACE;
+                }
+            }
+            FF_COLOR_YUV => {
+                if src_color != FF_COLOR_YUV {
+                    *loss |= FF_LOSS_COLORSPACE;
+                }
+            }
+            FF_COLOR_YUV_JPEG => {
+                if src_color != FF_COLOR_YUV_JPEG
+                    && src_color != FF_COLOR_YUV
+                    && src_color != FF_COLOR_GRAY
+                {
+                    *loss |= FF_LOSS_COLORSPACE;
+                }
+            }
+            _ => {
+                if src_color != dst_color {
+                    *loss |= FF_LOSS_COLORSPACE;
+                }
+            }
+        }
+    }
+    if *loss & FF_LOSS_COLORSPACE != 0 {
+        let depth = (dst_desc.comp[0].depth - 1).min(src_desc.comp[0].depth - 1);
+        score -= (nb_components * 65536) >> depth;
+    }
+
+    if dst_color == FF_COLOR_GRAY
+        && src_color != FF_COLOR_GRAY
+        && consider & FF_LOSS_CHROMA as u32 != 0
+    {
+        *loss |= FF_LOSS_CHROMA;
+        score -= 2 * 65536;
+    }
+    if !pixdesc_has_alpha(dst_desc)
+        && pixdesc_has_alpha(src_desc)
+        && consider & FF_LOSS_ALPHA as u32 != 0
+    {
+        *loss |= FF_LOSS_ALPHA;
+        score -= 65536;
+    }
+    if dst_pix_fmt == AV_PIX_FMT_PAL8
+        && consider & FF_LOSS_COLORQUANT as u32 != 0
+        && (src_pix_fmt != AV_PIX_FMT_PAL8
+            && (src_color != FF_COLOR_GRAY
+                || (pixdesc_has_alpha(src_desc) && consider & FF_LOSS_ALPHA as u32 != 0)))
+    {
+        *loss |= FF_LOSS_COLORQUANT;
+        score -= 65536;
+    }
+
+    score
+}
+
+/// `av_get_pix_fmt_loss()`: the losses that occur when converting from
+/// `src_pix_fmt` to `dst_pix_fmt`.
+#[must_use]
+pub fn av_get_pix_fmt_loss(dst_pix_fmt: i32, src_pix_fmt: i32, has_alpha: i32) -> i32 {
+    let mut loss = 0;
+    let consider = if has_alpha != 0 {
+        u32::MAX
+    } else {
+        !(FF_LOSS_ALPHA as u32)
+    };
+    let score = get_pix_fmt_score(dst_pix_fmt, src_pix_fmt, &mut loss, consider);
+    if score < 0 { score } else { loss }
+}
+
+/// `av_find_best_pix_fmt_of_2()`: choose the better of two destination
+/// formats for `src_pix_fmt`.
+///
+/// When `loss` is provided, its incoming value is the loss mask the original
+/// uses during scoring and its outgoing value is the loss of the chosen
+/// format.
+#[must_use]
+pub fn av_find_best_pix_fmt_of_2(
+    dst_pix_fmt1: i32,
+    dst_pix_fmt2: i32,
+    src_pix_fmt: i32,
+    has_alpha: i32,
+    loss: Option<&mut i32>,
+) -> i32 {
+    let mut loss = loss;
+    let dst_pix_fmt = match (
+        av_pix_fmt_desc_get(dst_pix_fmt1),
+        av_pix_fmt_desc_get(dst_pix_fmt2),
+    ) {
+        (None, _) => dst_pix_fmt2,
+        (_, None) => dst_pix_fmt1,
+        (Some(desc1), Some(desc2)) => {
+            let mut loss_mask = loss.as_deref().map_or(!0, |value| !*value);
+            if has_alpha == 0 {
+                loss_mask &= !FF_LOSS_ALPHA;
+            }
+            let mut loss1 = 0;
+            let mut loss2 = 0;
+            let score1 = get_pix_fmt_score(dst_pix_fmt1, src_pix_fmt, &mut loss1, loss_mask as u32);
+            let score2 = get_pix_fmt_score(dst_pix_fmt2, src_pix_fmt, &mut loss2, loss_mask as u32);
+
+            if score1 == score2 {
+                let padded1 = av_get_padded_bits_per_pixel(desc1);
+                let padded2 = av_get_padded_bits_per_pixel(desc2);
+                if padded2 != padded1 {
+                    if padded2 < padded1 {
+                        dst_pix_fmt2
+                    } else {
+                        dst_pix_fmt1
+                    }
+                } else if desc2.nb_components < desc1.nb_components {
+                    dst_pix_fmt2
+                } else {
+                    dst_pix_fmt1
+                }
+            } else if score1 < score2 {
+                dst_pix_fmt2
+            } else {
+                dst_pix_fmt1
+            }
+        }
+    };
+
+    if let Some(loss) = loss.as_mut() {
+        **loss = av_get_pix_fmt_loss(dst_pix_fmt, src_pix_fmt, has_alpha);
+    }
+    dst_pix_fmt
+}
+
 /// An element type accepted by [`av_read_image_line2`] and
 /// [`av_write_image_line2`].
 ///
@@ -4560,14 +4840,14 @@ pub fn av_read_image_line2<T: ImageLineElement>(
         } else {
             4
         };
+        let big_endian = desc.flags & AV_PIX_FMT_FLAG_BE != 0;
         let mut byte_index = i64::from(x) * i64::from(comp.step) + i64::from(comp.offset);
-        if is_8bit && desc.flags & AV_PIX_FMT_FLAG_BE != 0 {
+        if is_8bit && big_endian {
             byte_index += 1;
         }
         for out in dst.iter_mut().take(count) {
             let index = usize::try_from(byte_index).map_err(|_| AVERROR_EINVAL)?;
-            let raw =
-                read_image_line_element(row, index, width, desc.flags & AV_PIX_FMT_FLAG_BE != 0)?;
+            let raw = read_image_line_element(row, index, width, big_endian)?;
             let mut value = (raw >> shift) & mask;
             if read_pal_component {
                 value = image_line_palette(data, value, c)?;
@@ -5273,6 +5553,89 @@ mod tests {
         );
         assert_eq!(av_alpha_mode_name(AVALPHA_MODE_NB), None);
         assert_eq!(av_alpha_mode_from_name(b""), Err(AVERROR_EINVAL));
+    }
+
+    #[test]
+    fn loss_flags_cover_depth_resolution_colorspace_and_alpha() {
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV420P, 0),
+            0
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_GRAY8, AV_PIX_FMT_GRAY16LE, 0),
+            FF_LOSS_DEPTH
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_GRAY16LE, AV_PIX_FMT_GRAY8, 0),
+            FF_LOSS_EXCESS_DEPTH
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV422P, 0),
+            FF_LOSS_RESOLUTION
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_YUV444P, AV_PIX_FMT_YUV420P, 0),
+            FF_LOSS_EXCESS_RESOLUTION
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_GRAY8, AV_PIX_FMT_RGB24, 1),
+            FF_LOSS_COLORSPACE | FF_LOSS_CHROMA
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_RGB24, AV_PIX_FMT_RGBA, 1),
+            FF_LOSS_ALPHA
+        );
+        assert_eq!(av_get_pix_fmt_loss(AV_PIX_FMT_RGB24, AV_PIX_FMT_RGBA, 0), 0);
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_PAL8, AV_PIX_FMT_RGB24, 0),
+            FF_LOSS_DEPTH | FF_LOSS_COLORQUANT
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_VAAPI, AV_PIX_FMT_YUV420P, 0),
+            -2
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_VAAPI, AV_PIX_FMT_VAAPI, 0),
+            -1
+        );
+        assert_eq!(
+            av_get_pix_fmt_loss(AV_PIX_FMT_NONE, AV_PIX_FMT_YUV420P, 0),
+            -4
+        );
+    }
+
+    #[test]
+    fn best_pix_fmt_selection_uses_scores_and_accepts_a_loss_mask() {
+        assert_eq!(
+            av_find_best_pix_fmt_of_2(
+                AV_PIX_FMT_RGB24,
+                AV_PIX_FMT_GRAY8,
+                AV_PIX_FMT_RGB24,
+                1,
+                None,
+            ),
+            AV_PIX_FMT_RGB24
+        );
+        let mut loss = 0;
+        assert_eq!(
+            av_find_best_pix_fmt_of_2(
+                AV_PIX_FMT_GRAY8,
+                AV_PIX_FMT_RGB24,
+                AV_PIX_FMT_RGB24,
+                0,
+                Some(&mut loss),
+            ),
+            AV_PIX_FMT_RGB24
+        );
+        assert_eq!(loss, 0);
+        assert_eq!(
+            av_find_best_pix_fmt_of_2(AV_PIX_FMT_NONE, AV_PIX_FMT_RGB24, AV_PIX_FMT_RGB24, 0, None,),
+            AV_PIX_FMT_RGB24
+        );
+        assert_eq!(
+            av_find_best_pix_fmt_of_2(AV_PIX_FMT_RGB24, AV_PIX_FMT_NONE, AV_PIX_FMT_RGB24, 0, None,),
+            AV_PIX_FMT_RGB24
+        );
     }
 
     fn image_line_storage() -> Vec<Vec<u8>> {
