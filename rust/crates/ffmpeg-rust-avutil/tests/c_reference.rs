@@ -14,8 +14,8 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, avstring, base64, bprint, buffer, channel_layout, common, crc, dict, error, eval,
-    frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational, samplefmt,
-    side_data,
+    fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational,
+    samplefmt, side_data,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6330,6 +6330,273 @@ fn buffer_default_pool_matches_the_compiled_original() {
         );
         buffer::av_buffer_pool_uninit(pool);
     }
+}
+
+fn fifo_state(fifo: &fifo::Fifo, label: &str) -> i32 {
+    let record = cases("fifostate")
+        .into_iter()
+        .find(|fields| fields[0] == label)
+        .unwrap_or_else(|| panic!("no fifostate record for {label}"));
+    let ret: i32 = record[1].parse().unwrap();
+    assert_eq!(fifo.can_read(), record[2].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[3].parse::<usize>().unwrap());
+    let mut bytes = vec![0u8; fifo.can_read() * fifo.elem_size()];
+    fifo::av_fifo_peek(fifo, &mut bytes, 0).unwrap();
+    assert_eq!(hex_encode(&bytes), record.get(4).copied().unwrap_or(""));
+    ret
+}
+
+fn fifo_ret(result: Result<(), i32>) -> i32 {
+    result.err().unwrap_or(0)
+}
+
+fn fifo_case(kind: &'static str, label: &str) -> Vec<&'static str> {
+    cases(kind)
+        .into_iter()
+        .find(|fields| fields[0] == label)
+        .unwrap_or_else(|| panic!("no {kind} record for {label}"))
+}
+
+#[test]
+fn fifo_matches_the_compiled_original() {
+    for fields in cases("fifocreate") {
+        let elem_size: usize = fields[1].parse().unwrap();
+        let elems: usize = fields[2].parse().unwrap();
+        let flags: u32 = fields[3].parse().unwrap();
+        let expected_ok = fields[4] == "1";
+        let created = fifo::av_fifo_alloc2(elems, elem_size, flags);
+        assert_eq!(created.is_ok(), expected_ok, "fifocreate {}", fields[0]);
+        if let Ok(fifo) = created {
+            assert_eq!(
+                fifo.can_read(),
+                fields[5].parse::<usize>().unwrap(),
+                "fifocreate {} can_read",
+                fields[0]
+            );
+            assert_eq!(
+                fifo.can_write(),
+                fields[6].parse::<usize>().unwrap(),
+                "fifocreate {} can_write",
+                fields[0]
+            );
+            assert_eq!(
+                fifo.elem_size(),
+                fields[7].parse::<usize>().unwrap(),
+                "fifocreate {} elem_size",
+                fields[0]
+            );
+        }
+    }
+
+    let input: Vec<u8> = (0..64).map(|index| (index * 7 + 3) as u8).collect();
+    let mut fifo = fifo::av_fifo_alloc2(4, 2, 0).unwrap();
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[..6])),
+        fifo_state(&fifo, "write3")
+    );
+
+    let record = fifo_case("fifopeek", "peek2");
+    let mut peek = [0u8; 4];
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_peek(&fifo, &mut peek, 1)),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(hex_encode(&peek), record[4]);
+    assert_eq!(fifo.can_read(), record[5].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[6].parse::<usize>().unwrap());
+
+    let mut out = [0u8; 2];
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_read(&mut fifo, &mut out)),
+        fifo_state(&fifo, "read1")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[6..10])),
+        fifo_state(&fifo, "write2wrap")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[10..12])),
+        fifo_state(&fifo, "writefull")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_grow2(&mut fifo, 2)),
+        fifo_state(&fifo, "grow2")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[10..14])),
+        fifo_state(&fifo, "writeaftergrow")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_drain2(&mut fifo, 3)),
+        fifo_state(&fifo, "drain3")
+    );
+    let mut all = [0u8; 16];
+    let bytes = fifo.can_read() * fifo.elem_size();
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_read(&mut fifo, &mut all[..bytes])),
+        fifo_state(&fifo, "readall")
+    );
+    fifo::av_fifo_reset2(&mut fifo);
+    assert_eq!(0, fifo_state(&fifo, "reset"));
+    assert_eq!(cases("fifofreep")[0][0], "1");
+    let mut freed = Some(fifo);
+    fifo::av_fifo_freep2(&mut freed);
+    assert!(freed.is_none());
+
+    let mut fifo = fifo::av_fifo_alloc2(1, 3, fifo::AV_FIFO_FLAG_AUTO_GROW).unwrap();
+    fifo::av_fifo_auto_grow_limit(&mut fifo, 4);
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[..6])),
+        fifo_state(&fifo, "autogrow2")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[6..12])),
+        fifo_state(&fifo, "autofill")
+    );
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut fifo, &input[12..15])),
+        fifo_state(&fifo, "autofull")
+    );
+    fifo::av_fifo_reset2(&mut fifo);
+    assert_eq!(0, fifo_state(&fifo, "autoreset"));
+
+    let mut limited = fifo::av_fifo_alloc2(1, 3, fifo::AV_FIFO_FLAG_AUTO_GROW).unwrap();
+    fifo::av_fifo_auto_grow_limit(&mut limited, 2);
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut limited, &input[..9])),
+        fifo_state(&limited, "autolimit")
+    );
+
+    let mut empty = fifo::av_fifo_alloc2(0, 2, 0).unwrap();
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_write(&mut empty, &input[..2])),
+        fifo_state(&empty, "zerowrite")
+    );
+
+    let mut invalid = fifo::av_fifo_alloc2(2, 2, 0).unwrap();
+    let record = fifo_case("fifoinvalid", "emptyread");
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_read(&mut invalid, &mut out)),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(invalid.can_read(), record[2].parse::<usize>().unwrap());
+    assert_eq!(invalid.can_write(), record[3].parse::<usize>().unwrap());
+    fifo::av_fifo_write(&mut invalid, &input[..2]).unwrap();
+    let record = fifo_case("fifoinvalid", "peekoffset");
+    assert_eq!(
+        fifo_ret(fifo::av_fifo_peek(&invalid, &mut out, 2)),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(invalid.can_read(), record[2].parse::<usize>().unwrap());
+    assert_eq!(invalid.can_write(), record[3].parse::<usize>().unwrap());
+
+    let mut fifo = fifo::av_fifo_alloc2(4, 2, 0).unwrap();
+    let mut next = 1u8;
+    let mut calls = 0;
+    let written = fifo::av_fifo_write_from_cb(&mut fifo, 4, |buf| {
+        calls += 1;
+        let bytes = buf.len().min(4);
+        for byte in &mut buf[..bytes] {
+            *byte = next;
+            next = next.wrapping_add(1);
+        }
+        Ok(bytes)
+    });
+    let record = fifo_case("fifocbwrite", "ok");
+    assert_eq!(
+        written.as_ref().err().copied().unwrap_or(0),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(written.unwrap(), record[2].parse::<usize>().unwrap());
+    assert_eq!(calls, record[3].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_read(), record[4].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[5].parse::<usize>().unwrap());
+    assert_eq!(0, fifo_state(&fifo, "cbwrite"));
+
+    let mut consumed = Vec::new();
+    calls = 0;
+    let read = fifo::av_fifo_read_to_cb(&mut fifo, 3, |buf| {
+        calls += 1;
+        consumed.extend_from_slice(&buf[..2]);
+        Ok(2)
+    });
+    let record = fifo_case("fifocbread", "ok");
+    assert_eq!(
+        read.as_ref().err().copied().unwrap_or(0),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(read.unwrap(), record[2].parse::<usize>().unwrap());
+    assert_eq!(calls, record[3].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_read(), record[4].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[5].parse::<usize>().unwrap());
+    assert_eq!(fnv1a(&consumed), hash_field(record[6]));
+    assert_eq!(0, fifo_state(&fifo, "cbread"));
+
+    let mut peeked = Vec::new();
+    calls = 0;
+    let read = fifo::av_fifo_peek_to_cb(&fifo, 1, 0, |buf| {
+        calls += 1;
+        peeked.extend_from_slice(buf);
+        Ok(2)
+    });
+    let record = fifo_case("fifocbpeek", "ok");
+    assert_eq!(
+        read.as_ref().err().copied().unwrap_or(0),
+        record[1].parse::<i32>().unwrap()
+    );
+    assert_eq!(read.unwrap(), record[2].parse::<usize>().unwrap());
+    assert_eq!(calls, record[3].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_read(), record[4].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[5].parse::<usize>().unwrap());
+    assert_eq!(fnv1a(&peeked), hash_field(record[6]));
+    assert_eq!(0, fifo_state(&fifo, "cbpeek"));
+
+    let mut fifo = fifo::av_fifo_alloc2(4, 2, 0).unwrap();
+    let mut next = 1u8;
+    let mut calls = 0;
+    let written = fifo::av_fifo_write_from_cb(&mut fifo, 4, |buf| {
+        if calls == 1 {
+            return Err(error::AVERROR_EIO);
+        }
+        calls += 1;
+        for byte in &mut buf[..4] {
+            *byte = next;
+            next = next.wrapping_add(1);
+        }
+        Ok(4)
+    });
+    let record = fifo_case("fifocbwrite", "err");
+    assert_eq!(written.err(), Some(record[1].parse().unwrap()));
+    assert_eq!(calls, record[3].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_read(), record[4].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[5].parse::<usize>().unwrap());
+    assert_eq!(
+        fifo_state(&fifo, "cbwriteerr"),
+        record[1].parse::<i32>().unwrap()
+    );
+
+    let mut fifo = fifo::av_fifo_alloc2(4, 2, 0).unwrap();
+    fifo::av_fifo_write(&mut fifo, &input[..8]).unwrap();
+    let mut consumed = Vec::new();
+    let mut calls = 0;
+    let read = fifo::av_fifo_read_to_cb(&mut fifo, 4, |buf| {
+        if calls == 1 {
+            return Err(error::AVERROR_EIO);
+        }
+        calls += 1;
+        consumed.extend_from_slice(&buf[..2]);
+        Ok(2)
+    });
+    let record = fifo_case("fifocbread", "err");
+    assert_eq!(read.err(), Some(record[1].parse().unwrap()));
+    assert_eq!(calls, record[3].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_read(), record[4].parse::<usize>().unwrap());
+    assert_eq!(fifo.can_write(), record[5].parse::<usize>().unwrap());
+    assert_eq!(fnv1a(&consumed), hash_field(record[6]));
+    assert_eq!(
+        fifo_state(&fifo, "cbreaderr"),
+        record[1].parse::<i32>().unwrap()
+    );
 }
 
 fn channel_layout(mask: u64) -> AVChannelLayout {

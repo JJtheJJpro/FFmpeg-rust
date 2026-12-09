@@ -298,8 +298,8 @@ pub fn av_frame_side_data_name(type_: i32) -> Option<&'static str> {
 
 /// One `AVFrameSideData` entry.
 ///
-/// The bytes are a range in `buf`; [`Self::offset`] is kept so a cloned entry
-/// can point at a sub-range of the original buffer, as the C data pointer can.
+/// The buffer holds the complete side-data payload. APIs that accept a
+/// sub-range are not exposed, so no separate data pointer or size is needed.
 #[derive(Clone)]
 pub struct FrameSideData {
     /// `AVFrameSideData.type`.
@@ -307,32 +307,26 @@ pub struct FrameSideData {
     /// `AVFrameSideData.metadata`.
     pub metadata: AVDictionary,
     buf: BufferRef,
-    offset: usize,
-    size: usize,
 }
 
 impl FrameSideData {
-    pub(crate) fn new(type_: i32, buf: BufferRef, offset: usize, size: usize) -> Self {
+    pub(crate) fn new(type_: i32, buf: BufferRef) -> Self {
         Self {
             type_,
             metadata: AVDictionary::default(),
             buf,
-            offset,
-            size,
         }
     }
 
     /// The side-data bytes, the original's `data`/`size` pair.
     #[must_use]
     pub fn data(&self) -> &[u8] {
-        &self.buf.data()[self.offset..self.offset + self.size]
+        self.buf.data()
     }
 
     /// The side-data bytes mutably.
     pub fn data_mut(&mut self) -> Result<&mut [u8], i32> {
-        let data = self.buf.data_mut()?;
-        data.get_mut(self.offset..self.offset + self.size)
-            .ok_or(AVERROR_EINVAL)
+        self.buf.data_mut()
     }
 
     /// The buffer that owns the bytes.
@@ -344,7 +338,7 @@ impl FrameSideData {
     /// The byte size, the original's `size`.
     #[must_use]
     pub fn size(&self) -> usize {
-        self.size
+        self.buf.size()
     }
 }
 
@@ -419,8 +413,6 @@ fn add_entry(
     sd: &mut Vec<FrameSideData>,
     type_: i32,
     buf: BufferRef,
-    offset: usize,
-    size: usize,
     flags: i32,
 ) -> Result<&mut FrameSideData, i32> {
     if flags & AV_FRAME_SIDE_DATA_FLAG_UNIQUE != 0 {
@@ -433,12 +425,10 @@ fn add_entry(
             return Err(AVERROR_EINVAL);
         }
         sd[index].buf = buf;
-        sd[index].offset = offset;
-        sd[index].size = size;
         sd[index].metadata = AVDictionary::default();
         return Ok(&mut sd[index]);
     }
-    append(sd, FrameSideData::new(type_, buf, offset, size))
+    append(sd, FrameSideData::new(type_, buf))
 }
 
 /// `ff_frame_side_data_add_from_buf()`: add `buf` as side data of `type`.
@@ -447,8 +437,7 @@ pub fn ff_frame_side_data_add_from_buf(
     type_: i32,
     buf: BufferRef,
 ) -> Result<&mut FrameSideData, i32> {
-    let size = buf.size();
-    append(sd, FrameSideData::new(type_, buf, 0, size))
+    append(sd, FrameSideData::new(type_, buf))
 }
 
 /// `av_frame_side_data_new()`: allocate `size` bytes and add them as side data.
@@ -459,7 +448,7 @@ pub fn av_frame_side_data_new(
     flags: i32,
 ) -> Result<&mut FrameSideData, i32> {
     let buf = av_buffer_alloc(size)?;
-    add_entry(sd, type_, buf, 0, size, flags)
+    add_entry(sd, type_, buf, flags)
 }
 
 /// `av_frame_side_data_add()`: add an existing buffer as side data.
@@ -474,8 +463,7 @@ pub fn av_frame_side_data_add<'a>(
 ) -> Result<&'a mut FrameSideData, i32> {
     let source = pbuf.as_ref().ok_or(AVERROR_EINVAL)?;
     let buf = av_buffer_ref(source);
-    let size = buf.size();
-    let entry = add_entry(sd, type_, buf, 0, size, flags)?;
+    let entry = add_entry(sd, type_, buf, flags)?;
     if flags & AV_FRAME_SIDE_DATA_FLAG_NEW_REF == 0 {
         *pbuf = None;
     }
@@ -499,12 +487,10 @@ pub fn av_frame_side_data_clone(
             return Err(AVERROR_EEXIST);
         }
         sd[index].buf = buf;
-        sd[index].offset = src.offset;
-        sd[index].size = src.size;
         sd[index].metadata = src.metadata.clone();
         return Ok(());
     }
-    let mut entry = FrameSideData::new(src.type_, buf, src.offset, src.size);
+    let mut entry = FrameSideData::new(src.type_, buf);
     entry.metadata = src.metadata.clone();
     append(sd, entry)?;
     Ok(())
@@ -516,7 +502,7 @@ mod tests {
     use crate::buffer::av_buffer_create;
 
     fn entry(type_: i32, byte: u8) -> FrameSideData {
-        FrameSideData::new(type_, av_buffer_create(vec![byte; 4], 0, None, None), 0, 4)
+        FrameSideData::new(type_, av_buffer_create(vec![byte; 4], 0, None, None))
     }
 
     #[test]

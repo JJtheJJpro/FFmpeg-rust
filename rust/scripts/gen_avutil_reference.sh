@@ -53,6 +53,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
 #include "libavutil/error.h"
+#include "libavutil/fifo.h"
 #include "libavutil/frame.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/imgutils_internal.h"
@@ -4875,6 +4876,216 @@ static void buffer_records(void)
     }
 }
 
+/* libavutil/fifo.c: fixed-size-element FIFOs. */
+typedef struct FifoCallbackState {
+    int next;
+    int max;
+    int fail_after;
+    int calls;
+    int elem_size;
+    uint64_t hash;
+} FifoCallbackState;
+
+static int fifo_fill_cb(void *opaque, void *buf, size_t *nb_elems)
+{
+    FifoCallbackState *state = opaque;
+    size_t count;
+
+    if (state->calls == state->fail_after)
+        return AVERROR(EIO);
+    count = FFMIN(*nb_elems, (size_t)state->max);
+    for (size_t i = 0; i < count * state->elem_size; i++)
+        ((uint8_t *)buf)[i] = state->next++;
+    *nb_elems = count;
+    state->calls++;
+    return 0;
+}
+
+static int fifo_sink_cb(void *opaque, void *buf, size_t *nb_elems)
+{
+    FifoCallbackState *state = opaque;
+    size_t count;
+
+    if (state->calls == state->fail_after)
+        return AVERROR(EIO);
+    count = FFMIN(*nb_elems, (size_t)state->max);
+    for (size_t i = 0; i < count * state->elem_size; i++) {
+        state->hash ^= ((const uint8_t *)buf)[i];
+        state->hash *= 1099511628211ULL;
+    }
+    *nb_elems = count;
+    state->calls++;
+    return 0;
+}
+
+static void fifo_snapshot(const char *label, int ret, AVFifo *fifo)
+{
+    uint8_t out[128];
+    size_t can_read = av_fifo_can_read(fifo);
+    size_t bytes = can_read * av_fifo_elem_size(fifo);
+    int peek_ret = av_fifo_peek(fifo, out, can_read, 0);
+
+    printf("fifostate %s %d %zu %zu", label, ret, can_read,
+           av_fifo_can_write(fifo));
+    if (peek_ret < 0)
+        printf(" n");
+    else if (bytes) {
+        printf(" ");
+        print_hex(out, (int)bytes);
+    }
+    printf("\n");
+}
+
+static AVFifo *fifo_create(const char *tag, size_t elems, size_t elem_size,
+                           unsigned flags)
+{
+    AVFifo *fifo = av_fifo_alloc2(elems, elem_size, flags);
+
+    printf("fifocreate %s %zu %zu %u %d", tag, elem_size, elems, flags,
+           fifo != NULL);
+    if (fifo)
+        printf(" %zu %zu %zu", av_fifo_can_read(fifo),
+               av_fifo_can_write(fifo), av_fifo_elem_size(fifo));
+    else
+        printf(" -1 -1 -1");
+    printf("\n");
+    return fifo;
+}
+
+static void fifo_records(void)
+{
+    uint8_t input[64];
+    uint8_t out[128];
+
+    for (size_t i = 0; i < sizeof(input); i++)
+        input[i] = (uint8_t)(i * 7 + 3);
+
+    {
+        AVFifo *fifo = fifo_create("basic", 4, 2, 0);
+        int ret = av_fifo_write(fifo, input, 3);
+        fifo_snapshot("write3", ret, fifo);
+
+        ret = av_fifo_peek(fifo, out, 2, 1);
+        printf("fifopeek peek2 %d 1 2 ", ret);
+        if (ret >= 0)
+            print_hex(out, 4);
+        printf(" %zu %zu\n", av_fifo_can_read(fifo), av_fifo_can_write(fifo));
+
+        ret = av_fifo_read(fifo, out, 1);
+        fifo_snapshot("read1", ret, fifo);
+        ret = av_fifo_write(fifo, input + 6, 2);
+        fifo_snapshot("write2wrap", ret, fifo);
+        ret = av_fifo_write(fifo, input + 10, 1);
+        fifo_snapshot("writefull", ret, fifo);
+        ret = av_fifo_grow2(fifo, 2);
+        fifo_snapshot("grow2", ret, fifo);
+        ret = av_fifo_write(fifo, input + 10, 2);
+        fifo_snapshot("writeaftergrow", ret, fifo);
+        av_fifo_drain2(fifo, 3);
+        fifo_snapshot("drain3", 0, fifo);
+        ret = av_fifo_read(fifo, out, av_fifo_can_read(fifo));
+        fifo_snapshot("readall", ret, fifo);
+        av_fifo_reset2(fifo);
+        fifo_snapshot("reset", 0, fifo);
+        av_fifo_freep2(&fifo);
+        printf("fifofreep %d\n", fifo == NULL);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("auto", 1, 3, AV_FIFO_FLAG_AUTO_GROW);
+        av_fifo_auto_grow_limit(fifo, 4);
+        int ret = av_fifo_write(fifo, input, 2);
+        fifo_snapshot("autogrow2", ret, fifo);
+        ret = av_fifo_write(fifo, input + 6, 2);
+        fifo_snapshot("autofill", ret, fifo);
+        ret = av_fifo_write(fifo, input + 12, 1);
+        fifo_snapshot("autofull", ret, fifo);
+        av_fifo_reset2(fifo);
+        fifo_snapshot("autoreset", 0, fifo);
+        av_fifo_freep2(&fifo);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("limit", 1, 3, AV_FIFO_FLAG_AUTO_GROW);
+        av_fifo_auto_grow_limit(fifo, 2);
+        int ret = av_fifo_write(fifo, input, 3);
+        fifo_snapshot("autolimit", ret, fifo);
+        av_fifo_freep2(&fifo);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("zero", 0, 2, 0);
+        int ret = av_fifo_write(fifo, input, 1);
+        fifo_snapshot("zerowrite", ret, fifo);
+        av_fifo_freep2(&fifo);
+    }
+
+    fifo_create("zeroelem", 4, 0, 0);
+
+    {
+        AVFifo *fifo = fifo_create("invalid", 2, 2, 0);
+        int ret = av_fifo_read(fifo, out, 1);
+        printf("fifoinvalid emptyread %d %zu %zu\n", ret,
+               av_fifo_can_read(fifo), av_fifo_can_write(fifo));
+        av_fifo_write(fifo, input, 1);
+        ret = av_fifo_peek(fifo, out, 1, 2);
+        printf("fifoinvalid peekoffset %d %zu %zu\n", ret,
+               av_fifo_can_read(fifo), av_fifo_can_write(fifo));
+        av_fifo_freep2(&fifo);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("cbwrite", 4, 2, 0);
+        FifoCallbackState state = { 1, 2, 100, 0, 2, 1469598103934665603ULL };
+        size_t count = 4;
+        int ret = av_fifo_write_from_cb(fifo, fifo_fill_cb, &state, &count);
+        printf("fifocbwrite ok %d %zu %d %zu %zu\n", ret, count,
+               state.calls, av_fifo_can_read(fifo), av_fifo_can_write(fifo));
+        fifo_snapshot("cbwrite", ret, fifo);
+
+        FifoCallbackState sink = { 0, 1, 100, 0, 2, 1469598103934665603ULL };
+        count = 3;
+        ret = av_fifo_read_to_cb(fifo, fifo_sink_cb, &sink, &count);
+        printf("fifocbread ok %d %zu %d %zu %zu %016" PRIx64 "\n", ret,
+               count, sink.calls, av_fifo_can_read(fifo),
+               av_fifo_can_write(fifo), sink.hash);
+        fifo_snapshot("cbread", ret, fifo);
+
+        FifoCallbackState peek = { 0, 1, 100, 0, 2, 1469598103934665603ULL };
+        count = 1;
+        ret = av_fifo_peek_to_cb(fifo, fifo_sink_cb, &peek, &count, 0);
+        printf("fifocbpeek ok %d %zu %d %zu %zu %016" PRIx64 "\n", ret,
+               count, peek.calls, av_fifo_can_read(fifo),
+               av_fifo_can_write(fifo), peek.hash);
+        fifo_snapshot("cbpeek", ret, fifo);
+        av_fifo_freep2(&fifo);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("cbwriteerr", 4, 2, 0);
+        FifoCallbackState state = { 1, 2, 1, 0, 2, 1469598103934665603ULL };
+        size_t count = 4;
+        int ret = av_fifo_write_from_cb(fifo, fifo_fill_cb, &state, &count);
+        printf("fifocbwrite err %d %zu %d %zu %zu\n", ret, count,
+               state.calls, av_fifo_can_read(fifo), av_fifo_can_write(fifo));
+        fifo_snapshot("cbwriteerr", ret, fifo);
+        av_fifo_freep2(&fifo);
+    }
+
+    {
+        AVFifo *fifo = fifo_create("cbreaderr", 4, 2, 0);
+        av_fifo_write(fifo, input, 4);
+        FifoCallbackState sink = { 0, 1, 1, 0, 2, 1469598103934665603ULL };
+        size_t count = 4;
+        int ret = av_fifo_read_to_cb(fifo, fifo_sink_cb, &sink, &count);
+        printf("fifocbread err %d %zu %d %zu %zu %016" PRIx64 "\n", ret,
+               count, sink.calls, av_fifo_can_read(fifo),
+               av_fifo_can_write(fifo), sink.hash);
+        fifo_snapshot("cbreaderr", ret, fifo);
+        av_fifo_freep2(&fifo);
+    }
+}
+
 /* libavutil/frame.c and libavutil/side_data.c: frames and side-data arrays. */
 static uint64_t frame_plane0_hash(const AVFrame *frame)
 {
@@ -5624,6 +5835,7 @@ int main(void)
     pixfmt_loss_records();
     pixfmt_string_records();
     buffer_records();
+    fifo_records();
     frame_records();
     imgutils_records();
 

@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `frame`, `imgutils`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data` | Ported, 200 unit tests and 77 compiled-C reference tests passing, 52 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `avstring`, `base64`, `bprint`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data` | Ported, 205 unit tests and 78 compiled-C reference tests passing, 54 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 15,080 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 15,118 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -32,6 +32,7 @@ scripts here, run locally and in review.
 | `libavutil/{avstring.c,avstring.h}` | String prefixes, searches, copies, tokenizing, path helpers, escaping and UTF-8 decoding with the recorded DOS path rules; `verified` (`av_sscanf` stays with the unported `avsscanf.c`) |
 | `libavutil/{bprint.c,bprint.h}` | Progressive buffers with the original truncation, count-only and automatic modes, escaping, and CRT-backed `strftime` on Windows; `verified` |
 | `libavutil/{buffer.c,buffer.h,buffer_internal.h}` | Reference-counted buffers with read-only flags, copy-on-write sharing, reallocatable in-place growth, reference queries and opaque values, plus fixed-size pools with custom allocators, reuse and deferred `pool_free`; `verified` (`BufferRef` is an `Arc`; dropping it replaces `av_buffer_unref`, and `Vec` ownership replaces the C free callback and `av_buffer_default_free`) |
+| `libavutil/{fifo.c,fifo.h}` | Fixed-size-element FIFOs with wrap-around storage, byte-slice reads and writes, peek/drain/reset, exact auto-grow limits, and write/read callbacks with partial counts; `verified` (invalid lengths and drains return `AVERROR(EINVAL)`; dropping a `Fifo` replaces `av_fifo_freep2`) |
 | `libavutil/{frame.c,frame.h,frame_internal.h,side_data.c,side_data.h}` | Frame defaults, audio/video buffer allocation, ref/move/clone/replace, writable copy-on-write handling, plane and buffer lookup, cropping, side-data arrays with the 39 descriptors, and `ff_frame_get_video_buffer` with a Rust allocator closure; `verified` (hardware paths that need unported `hwcontext` return `AVERROR(ENOSYS)`; `private_ref` is an `Arc`; non-refcounted planes are owned `Vec`s) |
 | `libavutil/{dict.c,dict.h}` | Key/value dictionaries with case and suffix matching, overwrite/append/multikey/dedup, deletion order, parsing, copying and escaped serialization; `verified` |
 | `libavutil/{eval.c,eval.h}` | The expression parser and evaluator with the original precedence, built-ins, ten variables, SFC64 randomness, taylor/root and `av_strtod` postfixes; `verified` (`print()` has no log sink) |
@@ -41,7 +42,7 @@ scripts here, run locally and in review.
 | `libavutil/{pixdesc.c,pixdesc.h,pixfmt.h}` | The full 270-format pixel descriptor catalog with name lookup, iteration, fixed-width format strings and derived-bit helpers; image-line read/write for 8/16/32-bit and packed bitstream layouts; color range/primaries/transfer/space/chroma/alpha names, reverse lookups and chroma positions; the loss flags, `av_get_pix_fmt_loss` and `av_find_best_pix_fmt_of_2`; the pixel-format and color enum constants; `verified` |
 | `libavutil/{samplefmt.c,samplefmt.h}` | The sample-format catalog, metadata queries, format strings, buffer sizing, and the fill/allocation/copy/silence helpers with owned plane buffers; `verified` |
 | `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
-| Everything else in the manifest | `not_started` (4,803 rows) |
+| Everything else in the manifest | `not_started` (4,801 rows) |
 
 ## Check the workspace
 

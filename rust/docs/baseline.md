@@ -15,13 +15,13 @@ serialization records, then with 51 range-query and one custom-callback
 `av_opt_show2` record, then with 83 array-option records plus one array
 `av_opt_show2` and two array serialization records, then with 12 AVClass
 wrapper and default-by-name records, then with 21 sample-format fill,
-allocation, copy and silence records, and now with 74 frame and side-data
-records. Each rebuild matched the previous records exactly and appended the new
-families. The 2026-12-07 sync
+allocation, copy and silence records, then with 74 frame and side-data records,
+and now with 38 FIFO records. Each rebuild matched the previous records exactly
+and appended the new families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 15,080 records.
+file now holds 15,118 records.
 
 ## Host toolchain
 
@@ -112,8 +112,9 @@ array defaults and escaped splitting, array get/set/insert/replace/remove
 operations with their conversions, range and size errors, defaults checks,
 show2, serialization, copy and free, the complete 270-entry pixel-descriptor
 catalog with every name and alias lookup and the derived per-format helpers,
-and the sample-format constants, metadata, format strings and buffer sizes. The Rust
-port recomputes every record in
+the sample-format constants, metadata, format strings and buffer sizes, and FIFO
+creation, wrapping, growth, auto-grow limits, callbacks and error paths. The
+Rust port recomputes every record in
 `crates/ffmpeg-rust-avutil/tests/c_reference.rs` and requires an exact match; LLS
 coefficients, variances and Bessel results are compared as raw `f64` bit
 patterns, and the CPU record is only compared on the CPU it was recorded from.
@@ -130,7 +131,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 283 libavutil tests: 200 unit tests, 77 records replayed from
+`cargo test` runs 289 libavutil tests: 205 unit tests, 78 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

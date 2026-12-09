@@ -9315,6 +9315,44 @@ bufpooluninit 0 1
 bufpoolfreed 0
 bufpoolfreed 1
 bufpooldefault 1 1 1
+fifocreate basic 2 4 0 1 0 4 2
+fifostate write3 0 3 1 030a11181f26
+fifopeek peek2 0 1 2 11181f26 3 1
+fifostate read1 0 2 2 11181f26
+fifostate write2wrap 0 4 0 11181f262d343b42
+fifostate writefull -28 4 0 11181f262d343b42
+fifostate grow2 0 4 2 11181f262d343b42
+fifostate writeaftergrow 0 6 0 11181f262d343b424950575e
+fifostate drain3 0 3 3 3b424950575e
+fifostate readall 0 0 6
+fifostate reset 0 0 6
+fifofreep 1
+fifocreate auto 3 1 1 1 0 1 3
+fifostate autogrow2 0 2 2 030a11181f26
+fifostate autofill 0 4 0 030a11181f262d343b424950
+fifostate autofull -28 4 0 030a11181f262d343b424950
+fifostate autoreset 0 0 4
+fifocreate limit 3 1 1 1 0 1 3
+fifostate autolimit -28 0 1
+fifocreate zero 2 0 0 1 0 0 2
+fifostate zerowrite -28 0 0
+fifocreate zeroelem 0 4 0 0 -1 -1 -1
+fifocreate invalid 2 2 0 1 0 2 2
+fifoinvalid emptyread -22 0 2
+fifoinvalid peekoffset -22 1 1
+fifocreate cbwrite 2 4 0 1 0 4 2
+fifocbwrite ok 0 4 2 4 0
+fifostate cbwrite 0 4 0 0102030405060708
+fifocbread ok 0 3 3 1 3 28f427ecca796714
+fifostate cbread 0 1 3 0708
+fifocbpeek ok 0 1 1 1 3 9a6c7100c54b8e8c
+fifostate cbpeek 0 1 3 0708
+fifocreate cbwriteerr 2 4 0 1 0 4 2
+fifocbwrite err -5 2 1 2 2
+fifostate cbwriteerr -5 2 2 01020304
+fifocreate cbreaderr 2 4 0 1 0 4 2
+fifocbread err -5 1 1 3 1 9a5eeb00c540207e
+fifostate cbreaderr -5 3 1 11181f262d34
 framesddesc -1 0 0 -
 framesddesc 0 1 4 415650616e5363616e
 framesddesc 1 1 0 41545343204135332050617274203420436c6f7365642043617074696f6e73

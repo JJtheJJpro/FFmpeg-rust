@@ -574,14 +574,12 @@ impl Frame {
         if self.buf[0].is_none() {
             return false;
         }
-        let mut writable = true;
-        for buffer in self.buf.iter().flatten() {
-            writable &= av_buffer_is_writable(buffer);
-        }
-        for buffer in self.extended_buf.iter().flatten() {
-            writable &= av_buffer_is_writable(buffer);
-        }
-        writable
+        self.buf.iter().flatten().all(av_buffer_is_writable)
+            && self
+                .extended_buf
+                .iter()
+                .flatten()
+                .all(av_buffer_is_writable)
     }
 
     /// `av_frame_make_writable()`: copy the frame if any buffer is shared.
@@ -713,11 +711,9 @@ fn frame_copy_props_inner(dst: &mut Frame, src: &Frame, force_copy: bool) -> Res
         let mut entry = if force_copy {
             let mut buf = av_buffer_alloc(source.size())?;
             buf.data_mut()?.copy_from_slice(source.data());
-            FrameSideData::new(source.type_, buf, 0, source.size())
+            FrameSideData::new(source.type_, buf)
         } else {
-            let buffer = av_buffer_ref(source.buffer());
-            let size = buffer.size();
-            FrameSideData::new(source.type_, buffer, 0, size)
+            FrameSideData::new(source.type_, av_buffer_ref(source.buffer()))
         };
         av_dict_copy(&mut entry.metadata, &source.metadata, 0);
         if dst.side_data.try_reserve(1).is_err() {

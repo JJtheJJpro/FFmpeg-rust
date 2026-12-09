@@ -18,6 +18,7 @@ pub mod crc;
 pub mod dict;
 pub mod error;
 pub mod eval;
+pub mod fifo;
 pub mod frame;
 pub mod imgutils;
 pub mod intmath;

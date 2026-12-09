@@ -125,6 +125,9 @@ pub const AVERROR_EIO: i32 = averror(errno::EIO);
 /// `AVERROR(ENOMEM)`: the allocation-failure code used by the bprint buffer.
 pub const AVERROR_ENOMEM: i32 = averror(errno::ENOMEM);
 
+/// `AVERROR(ENOSPC)`: the full-FIFO code.
+pub const AVERROR_ENOSPC: i32 = averror(errno::ENOSPC);
+
 /// `AVERROR(EINVAL)`: the invalid-argument code the dictionary returns.
 pub const AVERROR_EINVAL: i32 = averror(errno::EINVAL);
 /// `AVERROR(EEXIST)`: the already-exists code side-data cloning returns.
