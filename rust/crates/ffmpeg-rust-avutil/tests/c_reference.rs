@@ -15,7 +15,7 @@ use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, dict,
     error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt,
-    rational, samplefmt, side_data,
+    rational, samplefmt, side_data, timecode, timecode_internal,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6904,6 +6904,167 @@ fn audio_fifo_matches_the_compiled_original() {
     );
     let ret = fifo.drain(5).err().unwrap_or(0);
     af_call(&fifo, "drain5", ret);
+}
+
+fn tc_rate(fields: &[&str], first: usize) -> rational::Rational {
+    rational::make_q(
+        fields[first].parse().unwrap(),
+        fields[first + 1].parse().unwrap(),
+    )
+}
+
+#[test]
+fn timecode_matches_the_compiled_original() {
+    for fields in cases("tccheck") {
+        assert_eq!(
+            timecode::av_timecode_check_frame_rate(tc_rate(&fields, 0)),
+            fields[2].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("tcinit") {
+        let rate = tc_rate(&fields, 0);
+        let flags: u32 = fields[2].parse().unwrap();
+        let start: i32 = fields[3].parse().unwrap();
+        let ret: i32 = fields[4].parse().unwrap();
+        let got = timecode::av_timecode_init(rate, flags, start);
+        if ret < 0 {
+            assert_eq!(got.err(), Some(ret));
+        } else {
+            let tc = got.unwrap();
+            assert_eq!(tc.fps, fields[5].parse::<u32>().unwrap());
+            assert_eq!(tc.start, fields[6].parse::<i32>().unwrap());
+            assert_eq!(tc.rate, tc_rate(&fields, 7));
+        }
+    }
+
+    for fields in cases("tcparts") {
+        let got = timecode::av_timecode_init_from_components(
+            tc_rate(&fields, 0),
+            fields[2].parse().unwrap(),
+            fields[3].parse().unwrap(),
+            fields[4].parse().unwrap(),
+            fields[5].parse().unwrap(),
+            fields[6].parse().unwrap(),
+        );
+        let ret: i32 = fields[7].parse().unwrap();
+        if ret < 0 {
+            assert_eq!(got.err(), Some(ret));
+        } else {
+            let tc = got.unwrap();
+            assert_eq!(tc.start, fields[8].parse::<i32>().unwrap());
+            assert_eq!(tc.fps, fields[9].parse::<u32>().unwrap());
+        }
+    }
+
+    for fields in cases("tcparse") {
+        let text = String::from_utf8(hex_decode(fields[2])).unwrap();
+        let got = timecode::av_timecode_init_from_string(tc_rate(&fields, 0), &text);
+        let ret: i32 = fields[3].parse().unwrap();
+        if ret < 0 {
+            assert_eq!(got.err(), Some(ret));
+        } else {
+            let tc = got.unwrap();
+            assert_eq!(
+                tc.flags & timecode::AV_TIMECODE_FLAG_DROPFRAME != 0,
+                fields[4] == "1"
+            );
+            assert_eq!(tc.start, fields[5].parse::<i32>().unwrap());
+        }
+    }
+
+    for fields in cases("tcstr") {
+        let tc = timecode::av_timecode_init(
+            tc_rate(&fields, 0),
+            fields[2].parse().unwrap(),
+            fields[3].parse().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            timecode::av_timecode_make_string(&tc, fields[4].parse().unwrap()),
+            fields[5]
+        );
+    }
+
+    for fields in cases("tcsfromframe") {
+        let tc = timecode::av_timecode_init(
+            tc_rate(&fields, 0),
+            fields[2].parse().unwrap(),
+            fields[3].parse().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            timecode::av_timecode_get_smpte_from_framenum(&tc, fields[4].parse().unwrap()),
+            u32::from_str_radix(fields[5], 16).unwrap()
+        );
+    }
+
+    for fields in cases("tcsmpte") {
+        assert_eq!(
+            timecode::av_timecode_get_smpte(
+                tc_rate(&fields, 0),
+                fields[2].parse().unwrap(),
+                fields[3].parse().unwrap(),
+                fields[4].parse().unwrap(),
+                fields[5].parse().unwrap(),
+                fields[6].parse().unwrap(),
+            ),
+            u32::from_str_radix(fields[7], 16).unwrap()
+        );
+    }
+
+    for fields in cases("tcsmpte1") {
+        assert_eq!(
+            timecode::av_timecode_make_smpte_tc_string(
+                u32::from_str_radix(fields[0], 16).unwrap(),
+                true,
+            ),
+            fields[1]
+        );
+    }
+
+    for fields in cases("tcsmpte2") {
+        assert_eq!(
+            timecode::av_timecode_make_smpte_tc_string2(
+                tc_rate(&fields, 0),
+                u32::from_str_radix(fields[2], 16).unwrap(),
+                fields[3] == "1",
+                fields[4] == "1",
+            ),
+            fields[5]
+        );
+    }
+
+    for fields in cases("tcmpeg") {
+        assert_eq!(
+            timecode::av_timecode_make_mpeg_tc_string(u32::from_str_radix(fields[0], 16).unwrap()),
+            fields[1]
+        );
+    }
+
+    for fields in cases("tcadjust") {
+        assert_eq!(
+            timecode::av_timecode_adjust_ntsc_framenum2(
+                fields[0].parse().unwrap(),
+                fields[1].parse().unwrap(),
+            ),
+            fields[2].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("tcfields") {
+        let got = timecode_internal::ff_timecode_set_smpte(
+            tc_rate(&fields, 0),
+            u32::from_str_radix(fields[2], 16).unwrap(),
+            fields[3] == "1",
+            fields[4] == "1",
+        );
+        assert_eq!(got.drop, fields[5] == "1");
+        assert_eq!(got.hh, fields[6].parse::<u32>().unwrap());
+        assert_eq!(got.mm, fields[7].parse::<u32>().unwrap());
+        assert_eq!(got.ss, fields[8].parse::<u32>().unwrap());
+        assert_eq!(got.ff, fields[9].parse::<u32>().unwrap());
+    }
 }
 
 fn channel_layout(mask: u64) -> AVChannelLayout {

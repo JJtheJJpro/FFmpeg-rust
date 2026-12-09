@@ -67,6 +67,8 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
 #include "libavutil/side_data.h"
+#include "libavutil/timecode.h"
+#include "libavutil/timecode_internal.h"
 
 static uint8_t data[512];
 
@@ -5307,6 +5309,277 @@ static void audio_fifo_records(void)
     }
 }
 
+/* libavutil/timecode.c and timecode_internal.c: SMPTE timecode helpers. */
+static void timecode_records(void)
+{
+    static const AVRational check_rates[] = {
+        { 24, 1 }, { 25, 1 }, { 30, 1 }, { 48, 1 }, { 50, 1 }, { 60, 1 },
+        { 100, 1 }, { 120, 1 }, { 150, 1 }, { 30000, 1001 }, { 15, 1 },
+        { 12, 1 }, { 0, 0 }, { 30, 0 },
+    };
+    static const struct {
+        AVRational rate;
+        int flags;
+        int start;
+    } init_cases[] = {
+        { { 25, 1 }, 0, 0 },
+        { { 30, 1 }, AV_TIMECODE_FLAG_DROPFRAME, 0 },
+        { { 24, 1 }, 0, 100 },
+        { { 0, 1 }, 0, 0 },
+        { { 25, 1 }, AV_TIMECODE_FLAG_DROPFRAME, 0 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0 },
+        { { 25, 1 }, AV_TIMECODE_FLAG_ALLOWNEGATIVE, -100 },
+        { { 25, 0 }, 0, 0 },
+        { { 150, 1 }, 0, 0 },
+    };
+    static const struct {
+        AVRational rate;
+        int flags;
+        int hh, mm, ss, ff;
+    } component_cases[] = {
+        { { 25, 1 }, 0, 0, 0, 0, 0 },
+        { { 25, 1 }, 0, 1, 0, 0, 0 },
+        { { 30, 1 }, 0, 1, 2, 3, 4 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 1, 0, 0, 0 },
+        { { 25, 1 }, 0, 2147483647, 0, 0, 0 },
+        { { 0, 1 }, 0, 0, 0, 0, 0 },
+    };
+    static const struct {
+        AVRational rate;
+        const char *text;
+    } parse_cases[] = {
+        { { 30, 1 }, "00:01:02:03" },
+        { { 30000, 1001 }, "00:01:00;02" },
+        { { 30000, 1001 }, "01:00:00.00" },
+        { { 25, 1 }, "notvalid" },
+        { { 25, 1 }, " 1:2:3:4" },
+        { { 25, 1 }, " \t1:2:3:4" },
+        { { 25, 1 }, "1:2:3;4junk" },
+        { { 30, 1 }, "1:2:3:4:5" },
+        { { 30, 1 }, "1:2:3x4" },
+    };
+    static const struct {
+        AVRational rate;
+        int flags;
+        int start;
+        int frame;
+    } string_cases[] = {
+        { { 25, 1 }, 0, 0, 35 },
+        { { 25, 1 }, 0, 0, 0 },
+        { { 30, 1 }, 0, 0, 30 },
+        { { 25, 1 }, AV_TIMECODE_FLAG_24HOURSMAX, 0, 25 * 3600 * 25 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 0 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 1800 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 1801 },
+        { { 25, 1 }, AV_TIMECODE_FLAG_ALLOWNEGATIVE, -100, 0 },
+        { { 25, 1 }, 0, -100, 0 },
+        { { 50, 1 }, 0, 0, 12345 },
+        { { 150, 1 }, 0, 0, 123456 },
+    };
+    static const struct {
+        AVRational rate;
+        int flags;
+        int start;
+        int frame;
+    } frame_cases[] = {
+        { { 25, 1 }, 0, 0, 0 },
+        { { 25, 1 }, 0, 0, 35 },
+        { { 25, 1 }, 0, 0, 91530 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 0 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 1800 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 0, 3600 },
+        { { 50, 1 }, 0, 0, 49 },
+        { { 50, 1 }, 0, 0, 100 },
+        { { 60000, 1001 }, 0, 0, 59 },
+        { { 25, 1 }, 0, 100, 35 },
+        { { 30000, 1001 }, AV_TIMECODE_FLAG_DROPFRAME, 100, 1800 },
+    };
+    static const struct {
+        AVRational rate;
+        int drop, hh, mm, ss, ff;
+    } smpte_cases[] = {
+        { { 24, 1 }, 0, 1, 2, 3, 4 },
+        { { 25, 1 }, 0, 23, 59, 59, 24 },
+        { { 30, 1 }, 0, 1, 2, 3, 4 },
+        { { 30000, 1001 }, 1, 0, 1, 0, 2 },
+        { { 50, 1 }, 0, 0, 0, 0, 49 },
+        { { 50, 1 }, 0, 0, 0, 0, 50 },
+        { { 50, 1 }, 0, 0, 0, 0, 51 },
+        { { 60000, 1001 }, 0, 0, 0, 0, 59 },
+        { { 30, 1 }, 0, 25, 60, -1, 41 },
+        { { 30, 1 }, 0, 0, 0, 0, 40 },
+    };
+    static const struct {
+        int frame;
+        int fps;
+    } adjust_cases[] = {
+        { 0, 30 }, { 1800, 30 }, { 17982, 30 }, { 17983, 30 },
+        { 35964, 30 }, { 1000, 25 }, { 1000, 0 }, { 3600, 60 },
+        { -1800, 30 },
+    };
+    static const struct {
+        AVRational rate;
+        uint32_t tcsmpte;
+        int prevent_df;
+        int skip_field;
+    } field_cases[] = {
+        { { 30, 1 }, 0x01020304, 0, 0 },
+        { { 50, 1 }, 0x01020304, 0, 0 },
+        { { 50, 1 }, 0x81020304, 0, 0 },
+        { { 60000, 1001 }, 0x01020304, 0, 0 },
+        { { 60000, 1001 }, 0x01820304, 0, 0 },
+        { { 30, 1 }, 0x0A0B0C0D, 0, 0 },
+        { { 30, 1 }, 0x40000000, 1, 0 },
+        { { 50, 1 }, 0x01020384, 0, 0 },
+        { { 50, 1 }, 0x01020384, 0, 1 },
+        { { 60000, 1001 }, 0x01820304, 0, 1 },
+    };
+
+    for (unsigned i = 0; i < sizeof(check_rates) / sizeof(*check_rates); i++)
+        printf("tccheck %d %d %d\n", check_rates[i].num, check_rates[i].den,
+               av_timecode_check_frame_rate(check_rates[i]));
+
+    for (unsigned i = 0; i < sizeof(init_cases) / sizeof(*init_cases); i++) {
+        AVTimecode tc;
+        int ret = av_timecode_init(&tc, init_cases[i].rate, init_cases[i].flags,
+                                   init_cases[i].start, NULL);
+        printf("tcinit %d %d %d %d %d", init_cases[i].rate.num,
+               init_cases[i].rate.den, init_cases[i].flags,
+               init_cases[i].start, ret);
+        if (ret < 0)
+            printf(" -1 -1 -1 -1\n");
+        else
+            printf(" %u %d %d %d\n", tc.fps, tc.start, tc.rate.num, tc.rate.den);
+    }
+
+    for (unsigned i = 0; i < sizeof(component_cases) / sizeof(*component_cases); i++) {
+        AVTimecode tc;
+        int ret = av_timecode_init_from_components(
+            &tc, component_cases[i].rate, component_cases[i].flags,
+            component_cases[i].hh, component_cases[i].mm, component_cases[i].ss,
+            component_cases[i].ff, NULL);
+        printf("tcparts %d %d %d %d %d %d %d %d", component_cases[i].rate.num,
+               component_cases[i].rate.den, component_cases[i].flags,
+               component_cases[i].hh, component_cases[i].mm,
+               component_cases[i].ss, component_cases[i].ff, ret);
+        if (ret < 0)
+            printf(" -1 -1\n");
+        else
+            printf(" %d %u\n", tc.start, tc.fps);
+    }
+
+    for (unsigned i = 0; i < sizeof(parse_cases) / sizeof(*parse_cases); i++) {
+        AVTimecode tc;
+        int ret = av_timecode_init_from_string(&tc, parse_cases[i].rate,
+                                               parse_cases[i].text, NULL);
+        printf("tcparse %d %d ", parse_cases[i].rate.num,
+               parse_cases[i].rate.den);
+        print_hex((const uint8_t *)parse_cases[i].text,
+                  strlen(parse_cases[i].text));
+        printf(" %d", ret);
+        if (ret < 0)
+            printf(" -1 -1\n");
+        else
+            printf(" %d %d\n", !!(tc.flags & AV_TIMECODE_FLAG_DROPFRAME),
+                   tc.start);
+    }
+
+    for (unsigned i = 0; i < sizeof(string_cases) / sizeof(*string_cases); i++) {
+        AVTimecode tc;
+        char buf[AV_TIMECODE_STR_SIZE];
+        int ret = av_timecode_init(&tc, string_cases[i].rate, string_cases[i].flags,
+                                   string_cases[i].start, NULL);
+        if (ret < 0)
+            continue;
+        av_timecode_make_string(&tc, buf, string_cases[i].frame);
+        printf("tcstr %d %d %d %d %d %s\n", string_cases[i].rate.num,
+               string_cases[i].rate.den, string_cases[i].flags,
+               string_cases[i].start, string_cases[i].frame, buf);
+    }
+
+    for (unsigned i = 0; i < sizeof(frame_cases) / sizeof(*frame_cases); i++) {
+        AVTimecode tc;
+        int ret = av_timecode_init(&tc, frame_cases[i].rate, frame_cases[i].flags,
+                                   frame_cases[i].start, NULL);
+        if (ret < 0)
+            continue;
+        printf("tcsfromframe %d %d %d %d %d %08" PRIx32 "\n",
+               frame_cases[i].rate.num, frame_cases[i].rate.den,
+               frame_cases[i].flags, frame_cases[i].start,
+               frame_cases[i].frame,
+               av_timecode_get_smpte_from_framenum(&tc, frame_cases[i].frame));
+    }
+
+    for (unsigned i = 0; i < sizeof(smpte_cases) / sizeof(*smpte_cases); i++) {
+        printf("tcsmpte %d %d %d %d %d %d %d %08" PRIx32 "\n",
+               smpte_cases[i].rate.num, smpte_cases[i].rate.den,
+               smpte_cases[i].drop, smpte_cases[i].hh, smpte_cases[i].mm,
+               smpte_cases[i].ss, smpte_cases[i].ff,
+               av_timecode_get_smpte(smpte_cases[i].rate, smpte_cases[i].drop,
+                                     smpte_cases[i].hh, smpte_cases[i].mm,
+                                     smpte_cases[i].ss, smpte_cases[i].ff));
+    }
+
+    {
+        uint32_t tc30 = av_timecode_get_smpte((AVRational) { 30, 1 }, 0, 1, 2, 3, 4);
+        uint32_t tc50 = av_timecode_get_smpte((AVRational) { 50, 1 }, 0, 0, 0, 0, 49);
+        uint32_t tc60 = av_timecode_get_smpte((AVRational) { 60, 1 }, 0, 0, 0, 0, 59);
+        char buf[AV_TIMECODE_STR_SIZE];
+
+        printf("tcsmpte1 %08" PRIx32 " %s\n", tc30,
+               av_timecode_make_smpte_tc_string(buf, tc30, 1));
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 50, 1, tc50, 0, 0,
+               av_timecode_make_smpte_tc_string2(buf, (AVRational) { 50, 1 },
+                                                 tc50, 0, 0));
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 60, 1, tc60, 1, 0,
+               av_timecode_make_smpte_tc_string2(buf, (AVRational) { 60, 1 },
+                                                 tc60, 1, 0));
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 60, 1, tc60, 1, 1,
+               av_timecode_make_smpte_tc_string2(buf, (AVRational) { 60, 1 },
+                                                 tc60, 1, 1));
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 30, 1, tc30, 0, 0,
+               av_timecode_make_smpte_tc_string2(buf, (AVRational) { 30, 1 },
+                                                 tc30, 0, 0));
+        uint32_t tc_drop = av_timecode_get_smpte(
+            (AVRational) { 30000, 1001 }, 1, 0, 1, 0, 2);
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 30000, 1001,
+               tc_drop, 1, 0,
+               av_timecode_make_smpte_tc_string2(
+                   buf, (AVRational) { 30000, 1001 }, tc_drop, 1, 0));
+        printf("tcsmpte2 %d %d %08" PRIx32 " %d %d %s\n", 30000, 1001,
+               tc_drop, 0, 0,
+               av_timecode_make_smpte_tc_string2(
+                   buf, (AVRational) { 30000, 1001 }, tc_drop, 0, 0));
+    }
+
+    {
+        uint32_t tc25 = (1u << 19) | (2u << 13) | (3u << 6) | 4u;
+        char buf[AV_TIMECODE_STR_SIZE];
+        printf("tcmpeg %08" PRIx32 " %s\n", tc25,
+               av_timecode_make_mpeg_tc_string(buf, tc25));
+        printf("tcmpeg %08" PRIx32 " %s\n", tc25 | (1u << 24),
+               av_timecode_make_mpeg_tc_string(buf, tc25 | (1u << 24)));
+    }
+
+    for (unsigned i = 0; i < sizeof(adjust_cases) / sizeof(*adjust_cases); i++)
+        printf("tcadjust %d %d %d\n", adjust_cases[i].frame,
+               adjust_cases[i].fps,
+               av_timecode_adjust_ntsc_framenum2(adjust_cases[i].frame,
+                                                 adjust_cases[i].fps));
+
+    for (unsigned i = 0; i < sizeof(field_cases) / sizeof(*field_cases); i++) {
+        unsigned drop, hh, mm, ss, ff;
+        ff_timecode_set_smpte(&drop, &hh, &mm, &ss, &ff,
+                              field_cases[i].rate, field_cases[i].tcsmpte,
+                              field_cases[i].prevent_df,
+                              field_cases[i].skip_field);
+        printf("tcfields %d %d %08" PRIx32 " %d %d %u %u %u %u %u\n",
+               field_cases[i].rate.num, field_cases[i].rate.den,
+               field_cases[i].tcsmpte, field_cases[i].prevent_df,
+               field_cases[i].skip_field, drop, hh, mm, ss, ff);
+    }
+}
+
 /* libavutil/frame.c and libavutil/side_data.c: frames and side-data arrays. */
 static uint64_t frame_plane0_hash(const AVFrame *frame)
 {
@@ -6058,6 +6331,7 @@ int main(void)
     buffer_records();
     fifo_records();
     audio_fifo_records();
+    timecode_records();
     frame_records();
     imgutils_records();
 

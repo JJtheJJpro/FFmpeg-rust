@@ -20,9 +20,9 @@ scripts here, run locally and in review.
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data` | Ported, 210 unit tests and 79 compiled-C reference tests passing, 56 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `dict`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intmath`, `lls`, `mathematics`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data`, `timecode` | Ported, 214 unit tests and 80 compiled-C reference tests passing, 60 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 15,163 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 15,261 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -43,7 +43,8 @@ scripts here, run locally and in review.
 | `libavutil/{pixdesc.c,pixdesc.h,pixfmt.h}` | The full 270-format pixel descriptor catalog with name lookup, iteration, fixed-width format strings and derived-bit helpers; image-line read/write for 8/16/32-bit and packed bitstream layouts; color range/primaries/transfer/space/chroma/alpha names, reverse lookups and chroma positions; the loss flags, `av_get_pix_fmt_loss` and `av_find_best_pix_fmt_of_2`; the pixel-format and color enum constants; `verified` |
 | `libavutil/{samplefmt.c,samplefmt.h}` | The sample-format catalog, metadata queries, format strings, buffer sizing, and the fill/allocation/copy/silence helpers with owned plane buffers; `verified` |
 | `libavutil/{parseutils.c,parseutils.h}` | Ratio, video size/rate and color parsing, small strptime, timegm, parse_time and info tags; `verified` (local-time/now branches are CRT-backed unit tests) |
-| Everything else in the manifest | `not_started` (4,799 rows) |
+| `libavutil/{timecode.c,timecode.h,timecode_internal.c,timecode_internal.h}` | NTSC drop-frame adjustment, frame-rate checks, SMPTE field packing and unpacking, the `hh:mm:ss[:;.]ff`, SMPTE and MPEG strings, and component/string initialization; `verified` (string functions return `String`; the original warning log has no sink; initializers return `Result<Timecode, i32>`) |
+| Everything else in the manifest | `not_started` (4,795 rows) |
 
 ## Check the workspace
 
