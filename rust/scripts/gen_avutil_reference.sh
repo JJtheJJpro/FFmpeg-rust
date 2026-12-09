@@ -71,6 +71,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/side_data.h"
 #include "libavutil/timecode.h"
 #include "libavutil/timecode_internal.h"
+#include "libavutil/uuid.h"
 
 static uint8_t data[512];
 
@@ -5481,6 +5482,115 @@ static void display_records(void)
     }
 }
 
+/* libavutil/uuid.c: UUID parsing and serialization. */
+static void uuid_parse_record(const char *kind, const uint8_t *input, int size,
+                              int ret, const AVUUID uuid)
+{
+    printf("%s ", kind);
+    print_hex(input, size);
+    printf(" %d", ret);
+    if (!ret) {
+        printf(" ");
+        print_hex(uuid, sizeof(AVUUID));
+    }
+    printf("\n");
+}
+
+static void uuid_records(void)
+{
+    static const char *parse_cases[] = {
+        "6021b21e-894e-43ff-8317-1ca891c1c49b",
+        "6021B21E-894E-43FF-8317-1CA891C1C49B",
+        "6021b21e-894E-43fF-8317-1CA891C1c49b",
+        "6021b21e_894e_43ff_8317_1ca891c1c49b",
+        "16a2c9f8-afbc-4767-8621-8cb2b27599",
+        "75df62c2999b4bd38c9d8058fcde9123",
+        "a1b9a05e-f1d1-464g-a951-1ba0a374f02",
+        "279c66d432-7b39-41d5-966f-5e8138265c20",
+        "6021b21e+894e+43ff+8317+1ca891c1c49b",
+    };
+    for (unsigned i = 0; i < sizeof(parse_cases) / sizeof(*parse_cases); i++) {
+        AVUUID uuid = { 0 };
+        int ret = av_uuid_parse(parse_cases[i], uuid);
+        uuid_parse_record("uuidparse", (const uint8_t *)parse_cases[i],
+                          strlen(parse_cases[i]), ret, uuid);
+    }
+
+    static const char range_nul[] = {
+        '6', '0', '2', '1', 'b', '2', '1', 'e', '\0',
+        '8', '9', '4', 'e', '-', '4', '3', 'f', 'f', '-', '8', '3', '1', '7',
+        '-', '1', 'c', 'a', '8', '9', '1', 'c', '1', 'c', '4', '9', 'b',
+    };
+    static const char *parse_range_cases[] = {
+        "6021b21e-894e-43ff-8317-1ca891c1c49b",
+        "021b21e-894e-43ff-8317-1ca891c1c49b",
+        "6021b21e-894e-43ff-8317-1ca891c1c49b0",
+        "urn:uuid:6021b21e-894e-43ff-8317-1ca891c1c49b" + 9,
+        range_nul,
+    };
+    static const size_t parse_range_lengths[] = { 36, 35, 37, 36, 36 };
+    for (unsigned i = 0; i < sizeof(parse_range_cases) / sizeof(*parse_range_cases); i++) {
+        AVUUID uuid = { 0 };
+        int ret = av_uuid_parse_range(parse_range_cases[i],
+                                      parse_range_cases[i] + parse_range_lengths[i], uuid);
+        uuid_parse_record("uuidrange", (const uint8_t *)parse_range_cases[i],
+                          parse_range_lengths[i], ret, uuid);
+    }
+
+    static const char *urn_cases[] = {
+        "urn:uuid:6021b21e-894e-43ff-8317-1ca891c1c49b",
+        "URN:UUID:6021B21E-894E-43FF-8317-1CA891C1C49B",
+        "xurn:uuid:6021b21e-894e-43ff-8317-1ca891c1c49b",
+        "urn:uuid:6021b21e-894e-43ff-8317-1ca891c1c49",
+        "urn:uuid:6021b21e-894e-43ff-8317-1ca891c1c49b0",
+        "urn:uuid:",
+    };
+    for (unsigned i = 0; i < sizeof(urn_cases) / sizeof(*urn_cases); i++) {
+        AVUUID uuid = { 0 };
+        int ret = av_uuid_urn_parse(urn_cases[i], uuid);
+        uuid_parse_record("uuidurn", (const uint8_t *)urn_cases[i],
+                          strlen(urn_cases[i]), ret, uuid);
+    }
+
+    static const uint8_t unparse_cases[][16] = {
+        { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+          0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9b },
+        { 0 },
+        { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+          0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
+        { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 },
+    };
+    for (unsigned i = 0; i < sizeof(unparse_cases) / sizeof(*unparse_cases); i++) {
+        char text[37];
+        av_uuid_unparse(unparse_cases[i], text);
+        printf("uuidunparse ");
+        print_hex(unparse_cases[i], 16);
+        printf(" %s\n", text);
+    }
+
+    static const uint8_t equal_cases[][2][16] = {
+        { { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+             0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9b },
+          { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+             0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9b } },
+        { { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+             0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9b },
+          { 0 } },
+        { { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+             0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9b },
+          { 0x60, 0x21, 0xb2, 0x1e, 0x89, 0x4e, 0x43, 0xff,
+             0x83, 0x17, 0x1c, 0xa8, 0x91, 0xc1, 0xc4, 0x9a } },
+        { { 0 }, { 0 } },
+    };
+    for (unsigned i = 0; i < sizeof(equal_cases) / sizeof(*equal_cases); i++) {
+        printf("uuidequal ");
+        print_hex(equal_cases[i][0], 16);
+        printf(" ");
+        print_hex(equal_cases[i][1], 16);
+        printf(" %d\n", av_uuid_equal(equal_cases[i][0], equal_cases[i][1]));
+    }
+}
+
 /* libavutil/timecode.c and timecode_internal.c: SMPTE timecode helpers. */
 static void timecode_records(void)
 {
@@ -6505,6 +6615,7 @@ int main(void)
     audio_fifo_records();
     csp_records();
     display_records();
+    uuid_records();
     timecode_records();
     frame_records();
     imgutils_records();

@@ -15,7 +15,7 @@ use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, csp, dict,
     display, error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc,
-    pixfmt, rational, samplefmt, side_data, timecode, timecode_internal,
+    pixfmt, rational, samplefmt, side_data, timecode, timecode_internal, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7090,6 +7090,54 @@ fn display_matches_the_compiled_original() {
             matrix,
             display_matrix(&fields, 11),
             "flip {horizontal} {vertical}"
+        );
+    }
+}
+
+fn uuid_bytes(field: &str) -> uuid::Uuid {
+    hex_decode(field).try_into().unwrap()
+}
+
+#[test]
+fn uuid_matches_the_compiled_original() {
+    for fields in cases("uuidparse") {
+        let input = String::from_utf8(hex_decode(fields[0])).unwrap();
+        let ret: i32 = fields[1].parse().unwrap();
+        let got = uuid::av_uuid_parse(&input);
+        assert_eq!(got.as_ref().err().copied(), (ret < 0).then_some(ret));
+        if ret == 0 {
+            assert_eq!(got.unwrap(), uuid_bytes(fields[2]));
+        }
+    }
+
+    for fields in cases("uuidrange") {
+        let input = hex_decode(fields[0]);
+        let ret: i32 = fields[1].parse().unwrap();
+        let got = uuid::av_uuid_parse_range(&input);
+        assert_eq!(got.as_ref().err().copied(), (ret < 0).then_some(ret));
+        if ret == 0 {
+            assert_eq!(got.unwrap(), uuid_bytes(fields[2]));
+        }
+    }
+
+    for fields in cases("uuidurn") {
+        let input = String::from_utf8(hex_decode(fields[0])).unwrap();
+        let ret: i32 = fields[1].parse().unwrap();
+        let got = uuid::av_uuid_urn_parse(&input);
+        assert_eq!(got.as_ref().err().copied(), (ret < 0).then_some(ret));
+        if ret == 0 {
+            assert_eq!(got.unwrap(), uuid_bytes(fields[2]));
+        }
+    }
+
+    for fields in cases("uuidunparse") {
+        assert_eq!(uuid::av_uuid_unparse(&uuid_bytes(fields[0])), fields[1]);
+    }
+
+    for fields in cases("uuidequal") {
+        assert_eq!(
+            uuid::av_uuid_equal(&uuid_bytes(fields[0]), &uuid_bytes(fields[1])),
+            fields[2] == "1"
         );
     }
 }

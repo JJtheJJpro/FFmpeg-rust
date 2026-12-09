@@ -36,6 +36,7 @@ pub mod samplefmt;
 pub mod side_data;
 pub mod timecode;
 pub mod timecode_internal;
+pub mod uuid;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
 /// targets. The assembly itself needs a selection file, which the build
