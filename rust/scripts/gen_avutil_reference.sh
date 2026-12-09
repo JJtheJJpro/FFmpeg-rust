@@ -6493,6 +6493,187 @@ static void imgutils_records(void)
     }
 }
 
+/* libavutil/mem.c and mem.h: limits, duplication, repeated copies and the
+ * fast-growth policy. */
+static void mem_records(void)
+{
+    static const size_t mults[][2] = {
+        { 0, 0 }, { 1, 1 }, { 2, 3 }, { 255, 257 }, { 65535, 65535 },
+        { SIZE_MAX, 1 }, { SIZE_MAX, 2 }, { SIZE_MAX / 2 + 1, 2 },
+    };
+    for (unsigned i = 0; i < sizeof(mults) / sizeof(*mults); i++) {
+        size_t result = 0;
+        int ret = av_size_mult(mults[i][0], mults[i][1], &result);
+        printf("memmult %zu %zu %d %zu\n", mults[i][0], mults[i][1], ret,
+               result);
+    }
+
+    printf("memdefault %d\n", INT_MAX);
+
+    static const size_t limits[] = { 7, 16, 64 };
+    static const size_t limit_sizes[] = { 0, 1, 7, 8, 16, 17 };
+    for (unsigned i = 0; i < sizeof(limits) / sizeof(*limits); i++) {
+        av_max_alloc(limits[i]);
+        for (unsigned j = 0; j < sizeof(limit_sizes) / sizeof(*limit_sizes); j++) {
+            void *p = av_malloc(limit_sizes[j]);
+            printf("memlimit %zu %zu %d\n", limits[i], limit_sizes[j],
+                   p != NULL);
+            av_free(p);
+        }
+    }
+    av_max_alloc(INT_MAX);
+
+    static const size_t zero_sizes[] = { 0, 1, 3, 8, 17 };
+    for (unsigned i = 0; i < sizeof(zero_sizes) / sizeof(*zero_sizes); i++) {
+        uint8_t *p = av_mallocz(zero_sizes[i]);
+        printf("memallocz %zu ", zero_sizes[i]);
+        if (zero_sizes[i])
+            print_hex(p, (int)zero_sizes[i]);
+        else
+            printf("-");
+        printf("\n");
+        av_free(p);
+    }
+
+    static const size_t arrays[][2] = {
+        { 0, 0 }, { 1, 1 }, { 2, 3 }, { 7, 9 }, { 65535, 65535 },
+        { 65536, 65536 },
+    };
+    for (unsigned i = 0; i < sizeof(arrays) / sizeof(*arrays); i++) {
+        void *p = av_malloc_array(arrays[i][0], arrays[i][1]);
+        printf("memmallocarray %zu %zu %d\n", arrays[i][0], arrays[i][1],
+               p != NULL);
+        av_free(p);
+        p = av_calloc(arrays[i][0], arrays[i][1]);
+        printf("memcalloc %zu %zu %d\n", arrays[i][0], arrays[i][1],
+               p != NULL);
+        av_free(p);
+    }
+
+    static const uint8_t dup_data[] = { 0x00, 0x01, 0x7f, 0x80, 0xff };
+    static const size_t dup_sizes[] = { 0, 1, 5 };
+    for (unsigned i = 0; i < sizeof(dup_sizes) / sizeof(*dup_sizes); i++) {
+        uint8_t *p = av_memdup(dup_data, dup_sizes[i]);
+        printf("memmemdup ");
+        if (dup_sizes[i]) {
+            print_hex(dup_data, (int)dup_sizes[i]);
+            printf(" ");
+            print_hex(p, (int)dup_sizes[i]);
+        } else {
+            printf("- -");
+        }
+        printf("\n");
+        av_free(p);
+    }
+
+    static const char *strings[] = { "", "a", "hello", "hello world" };
+    for (unsigned i = 0; i < sizeof(strings) / sizeof(*strings); i++) {
+        char *p = av_strdup(strings[i]);
+        size_t len = strlen(strings[i]) + 1;
+        printf("memstrdup ");
+        print_hex((const uint8_t *)strings[i], (int)len);
+        printf(" ");
+        print_hex((const uint8_t *)p, (int)len);
+        printf("\n");
+        av_free(p);
+    }
+
+    static const struct { const char *text; size_t in_len; size_t len; } ncases[] = {
+        { "hello", 6, 0 },
+        { "hello", 6, 3 },
+        { "hello", 6, 5 },
+        { "hello", 6, 7 },
+        { "hello\0world", 11, 5 },
+        { "hello\0world", 11, 11 },
+    };
+    for (unsigned i = 0; i < sizeof(ncases) / sizeof(*ncases); i++) {
+        char *p = av_strndup(ncases[i].text, ncases[i].len);
+        printf("memstrndup %zu ", ncases[i].len);
+        print_hex((const uint8_t *)ncases[i].text, (int)ncases[i].in_len);
+        printf(" ");
+        print_hex((const uint8_t *)p, (int)strlen(p) + 1);
+        printf("\n");
+        av_free(p);
+    }
+
+    static const struct { int back; int cnt; } backs[] = {
+        { 0, 5 },
+        { 1, 1 }, { 1, 4 }, { 1, 7 }, { 1, 16 }, { 1, 40 },
+        { 2, 3 }, { 2, 16 }, { 2, 33 },
+        { 3, 2 }, { 3, 15 }, { 3, 31 },
+        { 4, 4 }, { 4, 16 },
+        { 5, 9 }, { 5, 16 }, { 5, 50 },
+        { 7, 100 },
+        { 8, 64 },
+    };
+    for (unsigned i = 0; i < sizeof(backs) / sizeof(*backs); i++) {
+        uint8_t buf[128];
+        memset(buf, 0xaa, sizeof(buf));
+        for (int k = 0; k < backs[i].back; k++)
+            buf[k] = (uint8_t)(0x10 + k);
+        av_memcpy_backptr(buf + backs[i].back, backs[i].back, backs[i].cnt);
+        printf("membackptr %d %d ", backs[i].back, backs[i].cnt);
+        print_hex(buf, backs[i].back + backs[i].cnt);
+        printf("\n");
+    }
+
+    static const struct { unsigned int size; size_t min; size_t limit; } fasts[] = {
+        { 0, 0, INT_MAX },
+        { 0, 1, INT_MAX },
+        { 10, 10, INT_MAX },
+        { 10, 11, INT_MAX },
+        { 100, 101, INT_MAX },
+        { 100, 200, INT_MAX },
+        { 1000, 1500, INT_MAX },
+        { 0, 64, 64 },
+        { 0, 65, 64 },
+        { 0, 100, 64 },
+    };
+    for (unsigned i = 0; i < sizeof(fasts) / sizeof(*fasts); i++) {
+        unsigned int size = fasts[i].size;
+        av_max_alloc(fasts[i].limit);
+        uint8_t *p = av_fast_realloc(NULL, &size, fasts[i].min);
+        printf("memfast %u %zu %zu %u\n", fasts[i].size, fasts[i].min,
+               fasts[i].limit, size);
+        av_free(p);
+    }
+    av_max_alloc(INT_MAX);
+
+    static const size_t reallocs[][2] = {
+        { 0, 0 }, { 0, 4 }, { 4, 4 }, { 4, 8 }, { 8, 4 }, { 8, 0 },
+    };
+    for (unsigned i = 0; i < sizeof(reallocs) / sizeof(*reallocs); i++) {
+        size_t old_size = reallocs[i][0];
+        size_t new_size = reallocs[i][1];
+        size_t keep = old_size < new_size ? old_size : new_size;
+        uint8_t *p = av_malloc(old_size);
+        for (size_t k = 0; k < old_size; k++)
+            p[k] = (uint8_t)(0x20 + k);
+        uint8_t *q = av_realloc(p, new_size);
+        printf("memrealloc %zu %zu %d ", old_size, new_size, q != NULL);
+        if (q && keep)
+            print_hex(q, (int)keep);
+        else
+            printf("-");
+        printf("\n");
+        av_free(q);
+    }
+
+    static const size_t realloc_fs[][2] = {
+        { 0, 0 }, { 1, 8 }, { 7, 9 }, { 65535, 65535 }, { SIZE_MAX, 2 },
+    };
+    for (unsigned i = 0; i < sizeof(realloc_fs) / sizeof(*realloc_fs); i++) {
+        void *p = av_realloc_f(NULL, realloc_fs[i][0], realloc_fs[i][1]);
+        printf("memreallocf %zu %zu %d\n", realloc_fs[i][0],
+               realloc_fs[i][1], p != NULL);
+        av_free(p);
+        p = av_realloc_array(NULL, realloc_fs[i][0], realloc_fs[i][1]);
+        printf("memreallocarray %zu %zu %d\n", realloc_fs[i][0],
+               realloc_fs[i][1], p != NULL);
+        av_free(p);
+    }
+}
+
 /* libavutil/log.c and log.h: constants, item helpers and line formatting. */
 typedef struct LogTestContext {
     const AVClass *avc;
@@ -6872,6 +7053,7 @@ int main(void)
     delta_records();
     intmath_records();
     common_records();
+    mem_records();
     log_records();
     byteorder_records();
     avstring_records();

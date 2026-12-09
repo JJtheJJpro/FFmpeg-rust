@@ -15,8 +15,8 @@ use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
     dict, display, error, eval, fifo, frame, imgutils, intmath, intreadwrite, log, mathematics,
-    opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode, timecode_internal,
-    uuid,
+    mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode,
+    timecode_internal, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7430,6 +7430,153 @@ fn log_matches_the_compiled_original() {
         assert_eq!(line, expected_line);
     }
     log::av_log_set_flags(0);
+}
+
+#[test]
+fn mem_matches_the_compiled_original() {
+    mem::av_max_alloc(mem::AV_MAX_ALLOC_DEFAULT);
+
+    for fields in cases("memmult") {
+        let (Ok(a), Ok(b)) = (fields[0].parse::<usize>(), fields[1].parse::<usize>()) else {
+            // A 32-bit host cannot represent the recorded 64-bit sizes.
+            continue;
+        };
+        let expected: i32 = fields[2].parse().unwrap();
+        match mem::av_size_mult(a, b) {
+            Ok(product) => {
+                assert_eq!(expected, 0, "unexpected overflow for {a} * {b}");
+                assert_eq!(product, fields[3].parse::<usize>().unwrap());
+            }
+            Err(error) => assert_eq!(error, expected),
+        }
+    }
+
+    for fields in cases("memdefault") {
+        assert_eq!(
+            fields[0].parse::<usize>().unwrap(),
+            mem::AV_MAX_ALLOC_DEFAULT
+        );
+    }
+
+    for fields in cases("memlimit") {
+        let limit: usize = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        mem::av_max_alloc(limit);
+        assert_eq!(
+            mem::av_malloc(size).is_some(),
+            fields[2] == "1",
+            "limit {limit}, size {size}"
+        );
+    }
+    mem::av_max_alloc(mem::AV_MAX_ALLOC_DEFAULT);
+
+    for fields in cases("memallocz") {
+        let size: usize = fields[0].parse().unwrap();
+        let block = mem::av_mallocz(size).unwrap();
+        assert_eq!(block, vec![0; size]);
+        assert_eq!(block, hex_field(fields[1]));
+    }
+
+    for fields in cases("memmallocarray") {
+        let nmemb: usize = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        assert_eq!(
+            mem::av_malloc_array(nmemb, size).is_some(),
+            fields[2] == "1",
+            "av_malloc_array({nmemb}, {size})"
+        );
+    }
+
+    for fields in cases("memcalloc") {
+        let nmemb: usize = fields[0].parse().unwrap();
+        let size: usize = fields[1].parse().unwrap();
+        assert_eq!(
+            mem::av_calloc(nmemb, size).is_some(),
+            fields[2] == "1",
+            "av_calloc({nmemb}, {size})"
+        );
+    }
+
+    for fields in cases("memmemdup") {
+        let input = hex_field(fields[0]);
+        assert_eq!(mem::av_memdup(&input), hex_field(fields[1]));
+    }
+
+    for fields in cases("memstrdup") {
+        let input = hex_field(fields[0]);
+        assert_eq!(mem::av_strdup(&input), hex_field(fields[1]));
+    }
+
+    for fields in cases("memstrndup") {
+        let len: usize = fields[0].parse().unwrap();
+        let input = hex_field(fields[1]);
+        assert_eq!(mem::av_strndup(&input, len), hex_field(fields[2]));
+    }
+
+    for fields in cases("membackptr") {
+        let back: usize = fields[0].parse().unwrap();
+        let count: usize = fields[1].parse().unwrap();
+        let mut buffer = vec![0xaa; back + count];
+        for (index, byte) in buffer[..back].iter_mut().enumerate() {
+            *byte = (0x10 + index) as u8;
+        }
+        mem::av_memcpy_backptr(&mut buffer, back, back, count).unwrap();
+        assert_eq!(buffer, hex_field(fields[2]), "back {back}, count {count}");
+    }
+
+    for fields in cases("memfast") {
+        let current: usize = fields[0].parse().unwrap();
+        let min_size: usize = fields[1].parse().unwrap();
+        let limit: usize = fields[2].parse().unwrap();
+        let expected: usize = fields[3].parse().unwrap();
+        mem::av_max_alloc(limit);
+        assert_eq!(
+            mem::av_fast_realloc_size(current, min_size).unwrap_or(0),
+            expected,
+            "current {current}, min {min_size}, limit {limit}"
+        );
+    }
+    mem::av_max_alloc(mem::AV_MAX_ALLOC_DEFAULT);
+
+    for fields in cases("memrealloc") {
+        let old: usize = fields[0].parse().unwrap();
+        let new: usize = fields[1].parse().unwrap();
+        let mut block: Vec<u8> = (0..old).map(|index| (0x20 + index) as u8).collect();
+        let ok = mem::av_realloc(&mut block, new);
+        assert_eq!(ok, fields[2] == "1", "realloc {old} to {new}");
+        if ok {
+            assert_eq!(block.len(), new);
+            let keep = old.min(new);
+            assert_eq!(&block[..keep], hex_field(fields[3]).as_slice());
+        }
+    }
+
+    for fields in cases("memreallocf") {
+        let (Ok(nelem), Ok(elsize)) = (fields[0].parse::<usize>(), fields[1].parse::<usize>())
+        else {
+            continue;
+        };
+        let mut block = Vec::new();
+        assert_eq!(
+            mem::av_realloc_f(&mut block, nelem, elsize),
+            fields[2] == "1",
+            "av_realloc_f({nelem}, {elsize})"
+        );
+    }
+
+    for fields in cases("memreallocarray") {
+        let (Ok(nmemb), Ok(size)) = (fields[0].parse::<usize>(), fields[1].parse::<usize>()) else {
+            continue;
+        };
+        let mut block = Vec::new();
+        assert_eq!(
+            mem::av_realloc_array(&mut block, nmemb, size),
+            fields[2] == "1",
+            "av_realloc_array({nmemb}, {size})"
+        );
+    }
+
+    mem::av_max_alloc(mem::AV_MAX_ALLOC_DEFAULT);
 }
 
 fn tc_rate(fields: &[&str], first: usize) -> rational::Rational {

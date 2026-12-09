@@ -30,6 +30,7 @@ pub mod intreadwrite;
 pub mod lls;
 pub mod log;
 pub mod mathematics;
+pub mod mem;
 pub mod opt;
 pub mod parseutils;
 pub mod pixdesc;
