@@ -48,6 +48,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/channel_layout.h"
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
+#include "libavutil/csp.h"
 #include "libavutil/dict.h"
 #include "libavutil/eval.h"
 #include "libavutil/intmath.h"
@@ -5309,6 +5310,129 @@ static void audio_fifo_records(void)
     }
 }
 
+/* libavutil/csp.c: colorspace tables, gamma approximations and transfer
+ * functions. */
+static void csp_records(void)
+{
+    for (int csp = -1; csp <= AVCOL_SPC_NB; csp++) {
+        const AVLumaCoefficients *c = av_csp_luma_coeffs_from_avcsp(csp);
+        printf("cspcoef %d %d", csp, !!c);
+        if (c)
+            printf(" %d %d %d %d %d %d", c->cr.num, c->cr.den, c->cg.num,
+                   c->cg.den, c->cb.num, c->cb.den);
+        else
+            printf(" 0 0 0 0 0 0");
+        printf("\n");
+    }
+
+    static const int pri_ids[] = {
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+        18, 19, 20, 21, 22, 23, AVCOL_PRI_EXT_BASE, AVCOL_PRI_EXT_BASE + 1,
+    };
+    for (unsigned i = 0; i < sizeof(pri_ids) / sizeof(*pri_ids); i++) {
+        int prm = pri_ids[i];
+        const AVColorPrimariesDesc *d = av_csp_primaries_desc_from_id(prm);
+        printf("csppri %d %d", prm, !!d);
+        if (d)
+            printf(" %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
+                   d->wp.x.num, d->wp.x.den, d->wp.y.num, d->wp.y.den,
+                   d->prim.r.x.num, d->prim.r.x.den, d->prim.r.y.num,
+                   d->prim.r.y.den, d->prim.g.x.num, d->prim.g.x.den,
+                   d->prim.g.y.num, d->prim.g.y.den, d->prim.b.x.num,
+                   d->prim.b.x.den, d->prim.b.y.num, d->prim.b.y.den);
+        else
+            printf(" 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0");
+        printf(" %d\n", d ? av_csp_primaries_id_from_desc(d) : -1);
+    }
+
+    {
+        AVColorPrimariesDesc garbage = {
+            .wp = { { 0, 1 }, { 0, 1 } },
+            .prim = {
+                .r = { { 0, 1 }, { 0, 1 } },
+                .g = { { 0, 1 }, { 0, 1 } },
+                .b = { { 0, 1 }, { 0, 1 } },
+            },
+        };
+        printf("cspgarbage %d\n", av_csp_primaries_id_from_desc(&garbage));
+    }
+
+    {
+        static const int deltas[] = { 9, 10, 99, 100, 101 };
+        const AVColorPrimariesDesc *base = av_csp_primaries_desc_from_id(AVCOL_PRI_BT709);
+        for (unsigned i = 0; i < sizeof(deltas) / sizeof(*deltas); i++) {
+            AVColorPrimariesDesc near = *base;
+            near.wp.x.num = base->wp.x.num + deltas[i];
+            printf("cspthreshold %d %d\n", deltas[i],
+                   av_csp_primaries_id_from_desc(&near));
+        }
+    }
+
+    static const int gamma_ids[] = {
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+        19, 256, 257,
+    };
+    for (unsigned i = 0; i < sizeof(gamma_ids) / sizeof(*gamma_ids); i++)
+        printf("cspgamma %d %016" PRIx64 " %016" PRIx64 "\n", gamma_ids[i],
+               bits_of(av_csp_approximate_trc_gamma(gamma_ids[i])),
+               bits_of(av_csp_approximate_eotf_gamma(gamma_ids[i])));
+
+    static const int trc_ids[] = {
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+        18, 19, 256, 257,
+    };
+    static const double trc_samples[] = {
+        -0.5, 0.0, 0.001, 0.01, 0.018, 0.0181, 0.02, 0.1,
+        0.5, 0.9, 1.0, 1.5, 4.0, 100.0,
+    };
+    for (unsigned i = 0; i < sizeof(trc_ids) / sizeof(*trc_ids); i++) {
+        av_csp_trc_function trc = av_csp_trc_func_from_id(trc_ids[i]);
+        av_csp_trc_function inv = av_csp_trc_func_inv_from_id(trc_ids[i]);
+        for (unsigned j = 0; j < sizeof(trc_samples) / sizeof(*trc_samples); j++) {
+            double x = trc_samples[j];
+            double y = trc ? trc(x) : 0.0;
+            double z = inv ? inv(x) : 0.0;
+            printf("csptrc %d %016" PRIx64 " %d %016" PRIx64 " %d %016" PRIx64 "\n",
+                   trc_ids[i], bits_of(x), !!trc, bits_of(y), !!inv, bits_of(z));
+        }
+    }
+
+    static const double displays[][2] = {
+        { 100.0, 0.1 }, { 1000.0, 0.01 }, { 203.0, 0.0001 },
+    };
+    static const double eotf_samples[][3] = {
+        { 0.0, 0.0, 0.0 }, { 0.1, 0.5, 0.9 }, { 1.0, 1.0, 1.0 },
+        { -0.1, 0.5, 1.5 },
+    };
+    for (unsigned i = 0; i < sizeof(trc_ids) / sizeof(*trc_ids); i++) {
+        av_csp_eotf_function eotf = av_csp_itu_eotf(trc_ids[i]);
+        av_csp_eotf_function inv = av_csp_itu_eotf_inv(trc_ids[i]);
+        for (unsigned j = 0; j < sizeof(displays) / sizeof(*displays); j++) {
+            for (unsigned k = 0; k < sizeof(eotf_samples) / sizeof(*eotf_samples); k++) {
+                double out[3] = { eotf_samples[k][0], eotf_samples[k][1],
+                                  eotf_samples[k][2] };
+                double back[3] = { eotf_samples[k][0], eotf_samples[k][1],
+                                   eotf_samples[k][2] };
+                if (eotf)
+                    eotf(displays[j][0], displays[j][1], out);
+                if (inv)
+                    inv(displays[j][0], displays[j][1], back);
+                printf("cspeotf %d %016" PRIx64 " %016" PRIx64,
+                       trc_ids[i], bits_of(displays[j][0]), bits_of(displays[j][1]));
+                for (int c = 0; c < 3; c++)
+                    printf(" %016" PRIx64, bits_of(eotf_samples[k][c]));
+                printf(" %d", !!eotf);
+                for (int c = 0; c < 3; c++)
+                    printf(" %016" PRIx64, bits_of(out[c]));
+                printf(" %d", !!inv);
+                for (int c = 0; c < 3; c++)
+                    printf(" %016" PRIx64, bits_of(back[c]));
+                printf("\n");
+            }
+        }
+    }
+}
+
 /* libavutil/timecode.c and timecode_internal.c: SMPTE timecode helpers. */
 static void timecode_records(void)
 {
@@ -6331,6 +6455,7 @@ int main(void)
     buffer_records();
     fifo_records();
     audio_fifo_records();
+    csp_records();
     timecode_records();
     frame_records();
     imgutils_records();

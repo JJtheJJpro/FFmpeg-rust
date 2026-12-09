@@ -16,6 +16,7 @@ pub mod channel_layout;
 pub mod common;
 pub mod cpu;
 pub mod crc;
+pub mod csp;
 pub mod dict;
 pub mod error;
 pub mod eval;

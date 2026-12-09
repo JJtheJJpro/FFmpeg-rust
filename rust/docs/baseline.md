@@ -16,13 +16,13 @@ serialization records, then with 51 range-query and one custom-callback
 `av_opt_show2` and two array serialization records, then with 12 AVClass
 wrapper and default-by-name records, then with 21 sample-format fill,
 allocation, copy and silence records, then with 74 frame and side-data records,
-then with 38 FIFO records, then with 45 audio-FIFO records, and now with 98
-timecode records. Each rebuild matched the previous records exactly and
-appended the new families. The 2026-12-07 sync
+then with 38 FIFO records, then with 45 audio-FIFO records, then with 98
+timecode records, and now with 673 colorspace records. Each rebuild matched the
+previous records exactly and appended the new families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 15,261 records.
+file now holds 15,934 records.
 
 ## Host toolchain
 
@@ -134,7 +134,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 300 libavutil tests: 214 unit tests, 80 records replayed from
+`cargo test` runs 305 libavutil tests: 218 unit tests, 81 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

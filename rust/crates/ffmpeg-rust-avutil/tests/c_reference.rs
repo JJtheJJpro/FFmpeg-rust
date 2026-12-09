@@ -13,7 +13,7 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, dict,
+    adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, csp, dict,
     error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt,
     rational, samplefmt, side_data, timecode, timecode_internal,
 };
@@ -6904,6 +6904,159 @@ fn audio_fifo_matches_the_compiled_original() {
     );
     let ret = fifo.drain(5).err().unwrap_or(0);
     af_call(&fifo, "drain5", ret);
+}
+
+fn csp_xy(fields: &[&str], first: usize) -> csp::CieXy {
+    csp::CieXy {
+        x: tc_rate(fields, first),
+        y: tc_rate(fields, first + 2),
+    }
+}
+
+fn csp_zero_xy() -> csp::CieXy {
+    csp::CieXy {
+        x: rational::make_q(0, 1),
+        y: rational::make_q(0, 1),
+    }
+}
+
+fn csp_expected(field: &str) -> f64 {
+    f64::from_bits(u64::from_str_radix(field, 16).unwrap())
+}
+
+fn csp_assert_bits(got: f64, field: &str) {
+    let expected = csp_expected(field);
+    if expected.is_nan() {
+        assert!(got.is_nan(), "expected NaN, got {got:?}");
+    } else {
+        assert_eq!(got.to_bits(), expected.to_bits(), "got {got:?}");
+    }
+}
+
+// The C build and the Rust standard library can round `pow` and `log`
+// differently by one ULP. Transfer records keep the exact C bit pattern and
+// allow that single-step difference.
+fn csp_assert_close_bits(got: f64, field: &str) {
+    let expected = csp_expected(field);
+    if expected.is_nan() {
+        assert!(got.is_nan(), "expected NaN, got {got:?}");
+        return;
+    }
+    let got_bits = got.to_bits();
+    let expected_bits = expected.to_bits();
+    let distance = got_bits.abs_diff(expected_bits);
+    assert!(
+        distance <= 1,
+        "expected {expected:?} ({expected_bits:016x}), got {got:?} ({got_bits:016x})"
+    );
+}
+
+#[test]
+fn csp_matches_the_compiled_original() {
+    for fields in cases("cspcoef") {
+        let id: i32 = fields[0].parse().unwrap();
+        let expected = (fields[1] == "1").then(|| csp::LumaCoefficients {
+            cr: tc_rate(&fields, 2),
+            cg: tc_rate(&fields, 4),
+            cb: tc_rate(&fields, 6),
+        });
+        assert_eq!(csp::av_csp_luma_coeffs_from_avcsp(id), expected);
+    }
+
+    for fields in cases("csppri") {
+        let id: i32 = fields[0].parse().unwrap();
+        let got = csp::av_csp_primaries_desc_from_id(id);
+        if fields[1] == "0" {
+            assert_eq!(got, None);
+            continue;
+        }
+        let expected = csp::ColorPrimariesDesc {
+            wp: csp_xy(&fields, 2),
+            prim: csp::PrimaryCoefficients {
+                r: csp_xy(&fields, 6),
+                g: csp_xy(&fields, 10),
+                b: csp_xy(&fields, 14),
+            },
+        };
+        assert_eq!(got, Some(expected));
+        assert_eq!(
+            csp::av_csp_primaries_id_from_desc(&expected),
+            fields[18].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("cspgarbage") {
+        let garbage = csp::ColorPrimariesDesc {
+            wp: csp_zero_xy(),
+            prim: csp::PrimaryCoefficients {
+                r: csp_zero_xy(),
+                g: csp_zero_xy(),
+                b: csp_zero_xy(),
+            },
+        };
+        assert_eq!(
+            csp::av_csp_primaries_id_from_desc(&garbage),
+            fields[0].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("cspthreshold") {
+        let delta: i32 = fields[0].parse().unwrap();
+        let mut near = csp::av_csp_primaries_desc_from_id(pixfmt::AVCOL_PRI_BT709).unwrap();
+        near.wp.x = rational::make_q(near.wp.x.num + delta, near.wp.x.den);
+        assert_eq!(
+            csp::av_csp_primaries_id_from_desc(&near),
+            fields[1].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("cspgamma") {
+        let id: i32 = fields[0].parse().unwrap();
+        csp_assert_bits(csp::av_csp_approximate_trc_gamma(id), fields[1]);
+        csp_assert_bits(csp::av_csp_approximate_eotf_gamma(id), fields[2]);
+    }
+
+    for fields in cases("csptrc") {
+        let id: i32 = fields[0].parse().unwrap();
+        let input = f64::from_bits(u64::from_str_radix(fields[1], 16).unwrap());
+        let trc = csp::av_csp_trc_func_from_id(id);
+        assert_eq!(trc.is_some(), fields[2] == "1");
+        if let Some(trc) = trc {
+            csp_assert_close_bits(trc(input), fields[3]);
+        }
+        let inv = csp::av_csp_trc_func_inv_from_id(id);
+        assert_eq!(inv.is_some(), fields[4] == "1");
+        if let Some(inv) = inv {
+            csp_assert_close_bits(inv(input), fields[5]);
+        }
+    }
+
+    for fields in cases("cspeotf") {
+        let id: i32 = fields[0].parse().unwrap();
+        let lw = f64::from_bits(u64::from_str_radix(fields[1], 16).unwrap());
+        let lb = f64::from_bits(u64::from_str_radix(fields[2], 16).unwrap());
+        let input = [
+            f64::from_bits(u64::from_str_radix(fields[3], 16).unwrap()),
+            f64::from_bits(u64::from_str_radix(fields[4], 16).unwrap()),
+            f64::from_bits(u64::from_str_radix(fields[5], 16).unwrap()),
+        ];
+        let eotf = csp::av_csp_itu_eotf(id);
+        assert_eq!(eotf.is_some(), fields[6] == "1");
+        if let Some(eotf) = eotf {
+            let got = eotf(lw, lb, input);
+            for (channel, field) in got.iter().zip(&fields[7..10]) {
+                csp_assert_close_bits(*channel, field);
+            }
+        }
+        let inv = csp::av_csp_itu_eotf_inv(id);
+        assert_eq!(inv.is_some(), fields[10] == "1");
+        if let Some(inv) = inv {
+            let got = inv(lw, lb, input);
+            for (channel, field) in got.iter().zip(&fields[11..14]) {
+                csp_assert_close_bits(*channel, field);
+            }
+        }
+    }
 }
 
 fn tc_rate(fields: &[&str], first: usize) -> rational::Rational {
