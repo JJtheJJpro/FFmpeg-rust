@@ -39,6 +39,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include <time.h>
 
 #include "libavutil/adler32.h"
+#include "libavutil/audio_fifo.h"
 #include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
@@ -5086,6 +5087,226 @@ static void fifo_records(void)
     }
 }
 
+/* libavutil/audio_fifo.c: sample-level audio FIFOs. */
+#define AF_MAX_PLANES 8
+#define AF_MAX_BYTES 512
+
+static int af_buffers(int fmt, int channels)
+{
+    return av_sample_fmt_is_planar(fmt) ? channels : 1;
+}
+
+static int af_sample_size(int fmt, int channels)
+{
+    int bps = av_get_bytes_per_sample(fmt);
+    return av_sample_fmt_is_planar(fmt) ? bps : bps * channels;
+}
+
+static void af_setup_planes(int fmt, int channels,
+                            uint8_t data[AF_MAX_PLANES][AF_MAX_BYTES],
+                            void *planes[AF_MAX_PLANES])
+{
+    int buffers = af_buffers(fmt, channels);
+    for (int i = 0; i < buffers; i++)
+        planes[i] = data[i];
+}
+
+static void af_print_data(const char *kind, const char *label, int ret,
+                          int request, int offset, int actual, int size,
+                          int space, int fmt, int channels,
+                          uint8_t data[AF_MAX_PLANES][AF_MAX_BYTES])
+{
+    int buffers = af_buffers(fmt, channels);
+    int sample_size = af_sample_size(fmt, channels);
+
+    printf("%s %s %d %d %d %d %d %d", kind, label, ret, request, offset,
+           actual, size, space);
+    for (int i = 0; i < buffers; i++)
+        printf(" %016" PRIx64,
+               actual > 0 ? fnv1a(data[i], (size_t)actual * sample_size) : 0);
+    printf("\n");
+}
+
+static void af_state(const char *label, AVAudioFifo *af, int ret, int fmt,
+                     int channels)
+{
+    uint8_t data[AF_MAX_PLANES][AF_MAX_BYTES] = { { 0 } };
+    void *planes[AF_MAX_PLANES];
+    int size = av_audio_fifo_size(af);
+
+    af_setup_planes(fmt, channels, data, planes);
+    if (size > 0)
+        av_audio_fifo_peek(af, planes, size);
+    af_print_data("afstate", label, ret, -1, -1, size, size,
+                  av_audio_fifo_space(af), fmt, channels, data);
+}
+
+static void af_peek(const char *label, AVAudioFifo *af, int fmt, int channels,
+                    int request, int offset)
+{
+    uint8_t data[AF_MAX_PLANES][AF_MAX_BYTES] = { { 0 } };
+    void *planes[AF_MAX_PLANES];
+    int size = av_audio_fifo_size(af);
+    int ret;
+
+    af_setup_planes(fmt, channels, data, planes);
+    ret = av_audio_fifo_peek_at(af, planes, request, offset);
+    af_print_data("afpeek", label, ret, request, offset, ret > 0 ? ret : 0,
+                  size, av_audio_fifo_space(af), fmt, channels, data);
+}
+
+static void af_read(const char *label, AVAudioFifo *af, int fmt, int channels,
+                    int request)
+{
+    uint8_t data[AF_MAX_PLANES][AF_MAX_BYTES] = { { 0 } };
+    void *planes[AF_MAX_PLANES];
+    int ret;
+
+    af_setup_planes(fmt, channels, data, planes);
+    ret = av_audio_fifo_read(af, planes, request);
+    af_print_data("afread", label, ret, request, -1, ret > 0 ? ret : 0,
+                  av_audio_fifo_size(af), av_audio_fifo_space(af), fmt,
+                  channels, data);
+}
+
+static void af_call(const char *label, AVAudioFifo *af, int ret)
+{
+    printf("afcall %s %d %d %d\n", label, ret, av_audio_fifo_size(af),
+           av_audio_fifo_space(af));
+}
+
+static AVAudioFifo *af_alloc(const char *tag, int fmt, int channels,
+                             int nb_samples)
+{
+    AVAudioFifo *af = av_audio_fifo_alloc(fmt, channels, nb_samples);
+
+    printf("afalloc %s %d %d %d %d", tag, fmt, channels, nb_samples,
+           af != NULL);
+    if (af)
+        printf(" %d %d", av_audio_fifo_size(af), av_audio_fifo_space(af));
+    else
+        printf(" -1 -1");
+    printf("\n");
+    return af;
+}
+
+static void audio_fifo_records(void)
+{
+    uint8_t src[AF_MAX_PLANES][AF_MAX_BYTES];
+    void *in[AF_MAX_PLANES];
+    int ret;
+
+    for (int p = 0; p < AF_MAX_PLANES; p++)
+        for (int i = 0; i < AF_MAX_BYTES; i++)
+            src[p][i] = (uint8_t)(p * 53 + i * 17 + 3);
+
+    {
+        AVAudioFifo *af = af_alloc("fltp", AV_SAMPLE_FMT_FLTP, 2, 4);
+        in[0] = src[0];
+        in[1] = src[1];
+        ret = av_audio_fifo_write(af, in, 3);
+        af_state("fltp_write3", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        af_peek("fltp_peek2", af, AV_SAMPLE_FMT_FLTP, 2, 2, 1);
+        af_read("fltp_read1", af, AV_SAMPLE_FMT_FLTP, 2, 1);
+        ret = av_audio_fifo_write(af, in, 3);
+        af_state("fltp_growwrite", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        af_peek("fltp_peek_past", af, AV_SAMPLE_FMT_FLTP, 2, 2, 4);
+        ret = av_audio_fifo_drain(af, 2);
+        af_state("fltp_drain2", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        ret = av_audio_fifo_realloc(af, 20);
+        af_state("fltp_realloc20", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        ret = av_audio_fifo_realloc(af, 6);
+        af_state("fltp_realloc6", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        ret = av_audio_fifo_realloc(af, 1);
+        af_state("fltp_realloc1", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        ret = av_audio_fifo_write(af, in, 1);
+        af_state("fltp_shrink_write1", af, ret, AV_SAMPLE_FMT_FLTP, 2);
+        av_audio_fifo_reset(af);
+        af_state("fltp_reset", af, 0, AV_SAMPLE_FMT_FLTP, 2);
+        av_audio_fifo_free(af);
+    }
+
+    {
+        AVAudioFifo *af = af_alloc("s16", AV_SAMPLE_FMT_S16, 2, 3);
+        in[0] = src[2];
+        ret = av_audio_fifo_write(af, in, 2);
+        af_state("s16_write2", af, ret, AV_SAMPLE_FMT_S16, 2);
+        af_peek("s16_peek2", af, AV_SAMPLE_FMT_S16, 2, 2, 0);
+        af_read("s16_read1", af, AV_SAMPLE_FMT_S16, 2, 1);
+        ret = av_audio_fifo_drain(af, 5);
+        af_state("s16_drain5", af, ret, AV_SAMPLE_FMT_S16, 2);
+        av_audio_fifo_free(af);
+    }
+
+    {
+        AVAudioFifo *af = af_alloc("s16p3", AV_SAMPLE_FMT_S16P, 3, 2);
+        in[0] = src[3];
+        in[1] = src[4];
+        in[2] = src[5];
+        ret = av_audio_fifo_write(af, in, 2);
+        af_state("s16p3_write2", af, ret, AV_SAMPLE_FMT_S16P, 3);
+        af_peek("s16p3_peek1", af, AV_SAMPLE_FMT_S16P, 3, 1, 1);
+        af_read("s16p3_read1", af, AV_SAMPLE_FMT_S16P, 3, 1);
+        ret = av_audio_fifo_drain(af, 5);
+        af_state("s16p3_drain5", af, ret, AV_SAMPLE_FMT_S16P, 3);
+        av_audio_fifo_free(af);
+    }
+
+    {
+        AVAudioFifo *af = af_alloc("s16wrap", AV_SAMPLE_FMT_S16, 1, 4);
+        in[0] = src[7];
+        ret = av_audio_fifo_write(af, in, 4);
+        af_state("s16wrap_write4", af, ret, AV_SAMPLE_FMT_S16, 1);
+        af_read("s16wrap_read2", af, AV_SAMPLE_FMT_S16, 1, 2);
+        ret = av_audio_fifo_write(af, in, 2);
+        af_state("s16wrap_write2", af, ret, AV_SAMPLE_FMT_S16, 1);
+        ret = av_audio_fifo_write(af, in, 3);
+        af_state("s16wrap_growwrite3", af, ret, AV_SAMPLE_FMT_S16, 1);
+        av_audio_fifo_free(af);
+    }
+
+    af_alloc("badfmt", -1, 2, 4);
+    af_alloc("badch", AV_SAMPLE_FMT_S16, 0, 4);
+    af_alloc("badsamples", AV_SAMPLE_FMT_S16, 2, 0);
+
+    {
+        AVAudioFifo *af = af_alloc("invalid", AV_SAMPLE_FMT_S16, 1, 2);
+        uint8_t out[AF_MAX_PLANES][AF_MAX_BYTES] = { { 0 } };
+        void *planes[AF_MAX_PLANES];
+        planes[0] = out[0];
+        in[0] = src[6];
+
+        ret = av_audio_fifo_realloc(af, -1);
+        af_call("realloc_neg", af, ret);
+        ret = av_audio_fifo_realloc(af, 0);
+        af_call("realloc_zero", af, ret);
+        ret = av_audio_fifo_peek(af, planes, -1);
+        af_call("peek_neg", af, ret);
+        ret = av_audio_fifo_peek_at(af, planes, 1, -1);
+        af_call("peekat_neg", af, ret);
+        ret = av_audio_fifo_peek(af, planes, 1);
+        af_call("peek_empty", af, ret);
+        ret = av_audio_fifo_read(af, planes, -1);
+        af_call("read_neg", af, ret);
+        ret = av_audio_fifo_read(af, planes, 0);
+        af_call("read_empty", af, ret);
+        ret = av_audio_fifo_drain(af, -1);
+        af_call("drain_neg", af, ret);
+
+        ret = av_audio_fifo_write(af, in, 2);
+        af_state("invalid_write2", af, ret, AV_SAMPLE_FMT_S16, 1);
+        ret = av_audio_fifo_peek_at(af, planes, 1, 2);
+        af_call("peekat_offset", af, ret);
+        af_peek("invalid_peek5", af, AV_SAMPLE_FMT_S16, 1, 5, 0);
+        af_read("invalid_read5", af, AV_SAMPLE_FMT_S16, 1, 5);
+        ret = av_audio_fifo_write(af, in, 2);
+        af_state("invalid_write2b", af, ret, AV_SAMPLE_FMT_S16, 1);
+        ret = av_audio_fifo_drain(af, 5);
+        af_call("drain5", af, ret);
+        av_audio_fifo_free(af);
+    }
+}
+
 /* libavutil/frame.c and libavutil/side_data.c: frames and side-data arrays. */
 static uint64_t frame_plane0_hash(const AVFrame *frame)
 {
@@ -5836,6 +6057,7 @@ int main(void)
     pixfmt_string_records();
     buffer_records();
     fifo_records();
+    audio_fifo_records();
     frame_records();
     imgutils_records();
 

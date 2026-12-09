@@ -9353,6 +9353,51 @@ fifostate cbwriteerr -5 2 2 01020304
 fifocreate cbreaderr 2 4 0 1 0 4 2
 fifocbread err -5 1 1 3 1 9a5eeb00c540207e
 fifostate cbreaderr -5 3 1 11181f262d34
+afalloc fltp 8 2 4 1 0 4
+afstate fltp_write3 3 -1 -1 3 3 1 24abd5c70ebfee4f 0338ea66683f0bc7
+afpeek fltp_peek2 2 2 1 2 3 1 a46fad87add3a27b 7b1c42d025e49bb3
+afread fltp_read1 1 1 -1 1 2 2 fe2abe87e5bb8417 42fc68724b3543d7
+afstate fltp_growwrite 3 -1 -1 5 5 5 906dcdae1c7b32f7 fbe75602d4518eb7
+afpeek fltp_peek_past -22 2 4 0 5 5 0000000000000000 0000000000000000
+afstate fltp_drain2 0 -1 -1 3 3 7 24abd5c70ebfee4f 0338ea66683f0bc7
+afstate fltp_realloc20 0 -1 -1 3 3 17 24abd5c70ebfee4f 0338ea66683f0bc7
+afstate fltp_realloc6 0 -1 -1 3 3 3 24abd5c70ebfee4f 0338ea66683f0bc7
+afstate fltp_realloc1 0 -1 -1 3 3 -2 24abd5c70ebfee4f 0338ea66683f0bc7
+afstate fltp_shrink_write1 1 -1 -1 4 4 4 d43efabe66bcd55b ca9a7f9b178beecb
+afstate fltp_reset 0 -1 -1 0 0 8 0000000000000000 0000000000000000
+afalloc s16 1 2 3 1 0 3
+afstate s16_write2 2 -1 -1 2 2 1 cefdd7d7e35e87a3
+afpeek s16_peek2 2 2 0 2 2 1 cefdd7d7e35e87a3
+afread s16_read1 1 1 -1 1 1 2 2459a61ae79d868b
+afstate s16_drain5 0 -1 -1 0 0 3 0000000000000000
+afalloc s16p3 6 3 2 1 0 2
+afstate s16p3_write2 2 -1 -1 2 2 0 b6390f7237b9d01b 4be04516b32d740f b5a4670402ab7ecf
+afpeek s16p3_peek1 1 1 1 1 2 0 999cf600c49b2150 9a4a7300c52eab8c 9af7a000c5c1add8
+afread s16p3_read1 1 1 -1 1 1 1 991c9400c42eb2e0 99c8f100c4c053bc 9a91be00c56b2da0
+afstate s16p3_drain5 0 -1 -1 0 0 2 0000000000000000 0000000000000000 0000000000000000
+afalloc s16wrap 1 1 4 1 0 4
+afstate s16wrap_write4 4 -1 -1 4 4 0 7981318e7f920333
+afread s16wrap_read2 2 2 -1 2 2 2 850b1e593a80146b
+afstate s16wrap_write2 2 -1 -1 4 4 0 e0d93a0e9d1eb513
+afstate s16wrap_growwrite3 3 -1 -1 7 7 7 3dc221049f1a3868
+afalloc badfmt -1 2 4 0 -1 -1
+afalloc badch 1 0 4 0 -1 -1
+afalloc badsamples 1 2 0 0 -1 -1
+afalloc invalid 1 1 2 1 0 2
+afcall realloc_neg -22 0 2
+afcall realloc_zero -22 0 2
+afcall peek_neg -22 0 2
+afcall peekat_neg -22 0 2
+afcall peek_empty -22 0 2
+afcall read_neg -22 0 2
+afcall read_empty 0 0 2
+afcall drain_neg -22 0 2
+afstate invalid_write2 2 -1 -1 2 2 0 34f874af3da8e7db
+afcall peekat_offset -22 2 0
+afpeek invalid_peek5 2 5 0 2 2 0 34f874af3da8e7db
+afread invalid_read5 2 5 -1 2 0 2 34f874af3da8e7db
+afstate invalid_write2b 2 -1 -1 2 2 0 34f874af3da8e7db
+afcall drain5 0 0 2
 framesddesc -1 0 0 -
 framesddesc 0 1 4 415650616e5363616e
 framesddesc 1 1 0 41545343204135332050617274203420436c6f7365642043617074696f6e73

@@ -7,6 +7,7 @@
 //! Only modules whose behavior has actually been ported are declared here.
 
 pub mod adler32;
+pub mod audio_fifo;
 pub mod avstring;
 pub mod base64;
 pub mod bprint;

@@ -13,9 +13,9 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, avstring, base64, bprint, buffer, channel_layout, common, crc, dict, error, eval,
-    fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt, rational,
-    samplefmt, side_data,
+    adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, dict,
+    error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt,
+    rational, samplefmt, side_data,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6597,6 +6597,313 @@ fn fifo_matches_the_compiled_original() {
         fifo_state(&fifo, "cbreaderr"),
         record[1].parse::<i32>().unwrap()
     );
+}
+
+fn af_case(kind: &'static str, label: &str) -> Vec<&'static str> {
+    cases(kind)
+        .into_iter()
+        .find(|fields| fields[0] == label)
+        .unwrap_or_else(|| panic!("no {kind} record for {label}"))
+}
+
+fn af_plane_count(fmt: i32, channels: i32) -> usize {
+    if samplefmt::av_sample_fmt_is_planar(fmt) != 0 {
+        channels as usize
+    } else {
+        1
+    }
+}
+
+fn af_sample_size(fmt: i32, channels: i32) -> usize {
+    let bytes = samplefmt::av_get_bytes_per_sample(fmt) as usize;
+    if samplefmt::av_sample_fmt_is_planar(fmt) != 0 {
+        bytes
+    } else {
+        bytes * channels as usize
+    }
+}
+
+fn af_source() -> Vec<Vec<u8>> {
+    (0..8)
+        .map(|plane| {
+            (0..512)
+                .map(|index| (plane * 53 + index * 17 + 3) as u8)
+                .collect()
+        })
+        .collect()
+}
+
+fn af_hashes(record: &[&str], buffers: &[Vec<u8>], actual: usize, sample_size: usize) {
+    for (index, buffer) in buffers.iter().enumerate() {
+        assert_eq!(
+            if actual == 0 {
+                0
+            } else {
+                fnv1a(&buffer[..actual * sample_size])
+            },
+            hash_field(record[7 + index])
+        );
+    }
+}
+
+fn af_state(fifo: &audio_fifo::AudioFifo, fmt: i32, channels: i32, label: &str) -> i32 {
+    let record = af_case("afstate", label);
+    let ret: i32 = record[1].parse().unwrap();
+    let actual: usize = record[4].parse().unwrap();
+    assert_eq!(actual, record[5].parse::<usize>().unwrap());
+    assert_eq!(fifo.size(), actual as i32);
+    assert_eq!(fifo.space(), record[6].parse::<i32>().unwrap());
+
+    let planes = af_plane_count(fmt, channels);
+    let sample_size = af_sample_size(fmt, channels);
+    let mut buffers = vec![vec![0u8; actual * sample_size]; planes];
+    if actual > 0 {
+        let mut slices: Vec<&mut [u8]> = buffers.iter_mut().map(Vec::as_mut_slice).collect();
+        assert_eq!(fifo.peek(&mut slices, actual as i32), Ok(actual as i32));
+    }
+    af_hashes(&record, &buffers, actual, sample_size);
+    ret
+}
+
+fn af_peek(fifo: &audio_fifo::AudioFifo, fmt: i32, channels: i32, label: &str) -> i32 {
+    let record = af_case("afpeek", label);
+    let ret: i32 = record[1].parse().unwrap();
+    let request: i32 = record[2].parse().unwrap();
+    let offset: i32 = record[3].parse().unwrap();
+    let actual: usize = record[4].parse().unwrap();
+    assert_eq!(fifo.size(), record[5].parse::<i32>().unwrap());
+    assert_eq!(fifo.space(), record[6].parse::<i32>().unwrap());
+
+    let planes = af_plane_count(fmt, channels);
+    let sample_size = af_sample_size(fmt, channels);
+    let mut buffers = vec![vec![0u8; actual * sample_size]; planes];
+    let got = {
+        let mut slices: Vec<&mut [u8]> = buffers.iter_mut().map(Vec::as_mut_slice).collect();
+        fifo.peek_at(&mut slices, request, offset)
+    };
+    match got {
+        Ok(count) => assert_eq!(count, ret),
+        Err(error) => assert_eq!(error, ret),
+    }
+    if ret > 0 {
+        assert_eq!(ret, actual as i32);
+    }
+    af_hashes(&record, &buffers, actual, sample_size);
+    ret
+}
+
+fn af_read(fifo: &mut audio_fifo::AudioFifo, fmt: i32, channels: i32, label: &str) -> i32 {
+    let record = af_case("afread", label);
+    let ret: i32 = record[1].parse().unwrap();
+    let request: i32 = record[2].parse().unwrap();
+    let actual: usize = record[4].parse().unwrap();
+
+    let planes = af_plane_count(fmt, channels);
+    let sample_size = af_sample_size(fmt, channels);
+    let mut buffers = vec![vec![0u8; actual * sample_size]; planes];
+    let got = {
+        let mut slices: Vec<&mut [u8]> = buffers.iter_mut().map(Vec::as_mut_slice).collect();
+        fifo.read(&mut slices, request)
+    };
+    match got {
+        Ok(count) => assert_eq!(count, ret),
+        Err(error) => assert_eq!(error, ret),
+    }
+    if ret > 0 {
+        assert_eq!(ret, actual as i32);
+    }
+    assert_eq!(fifo.size(), record[5].parse::<i32>().unwrap());
+    assert_eq!(fifo.space(), record[6].parse::<i32>().unwrap());
+    af_hashes(&record, &buffers, actual, sample_size);
+    ret
+}
+
+fn af_call(fifo: &audio_fifo::AudioFifo, label: &str, ret: i32) {
+    let record = af_case("afcall", label);
+    assert_eq!(ret, record[1].parse::<i32>().unwrap());
+    assert_eq!(fifo.size(), record[2].parse::<i32>().unwrap());
+    assert_eq!(fifo.space(), record[3].parse::<i32>().unwrap());
+}
+
+#[test]
+fn audio_fifo_matches_the_compiled_original() {
+    for fields in cases("afalloc") {
+        let fmt: i32 = fields[1].parse().unwrap();
+        let channels: i32 = fields[2].parse().unwrap();
+        let samples: i32 = fields[3].parse().unwrap();
+        let expected_ok = fields[4] == "1";
+        let created = audio_fifo::av_audio_fifo_alloc(fmt, channels, samples);
+        assert_eq!(created.is_ok(), expected_ok, "afalloc {}", fields[0]);
+        if let Ok(fifo) = created {
+            assert_eq!(fifo.size(), fields[5].parse::<i32>().unwrap());
+            assert_eq!(fifo.space(), fields[6].parse::<i32>().unwrap());
+        }
+    }
+
+    let source = af_source();
+    let mut fifo = audio_fifo::av_audio_fifo_alloc(samplefmt::AV_SAMPLE_FMT_FLTP, 2, 4).unwrap();
+    let input = [source[0].as_slice(), source[1].as_slice()];
+    assert_eq!(
+        fifo.write(&input, 3).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_write3")
+    );
+    assert_eq!(
+        af_peek(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_peek2"),
+        2
+    );
+    assert_eq!(
+        af_read(&mut fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_read1"),
+        1
+    );
+    assert_eq!(
+        fifo.write(&input, 3).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_growwrite")
+    );
+    assert_eq!(
+        af_peek(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_peek_past"),
+        error::AVERROR_EINVAL
+    );
+    fifo.drain(2).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_drain2")
+    );
+    fifo.realloc(20).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_realloc20")
+    );
+    fifo.realloc(6).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_realloc6")
+    );
+    fifo.realloc(1).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_realloc1")
+    );
+    assert_eq!(
+        fifo.write(&input, 1).unwrap(),
+        af_state(
+            &fifo,
+            samplefmt::AV_SAMPLE_FMT_FLTP,
+            2,
+            "fltp_shrink_write1"
+        )
+    );
+    fifo.reset();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_FLTP, 2, "fltp_reset")
+    );
+    let mut freed = Some(fifo);
+    audio_fifo::av_audio_fifo_free(&mut freed);
+    assert!(freed.is_none());
+
+    let mut fifo = audio_fifo::av_audio_fifo_alloc(samplefmt::AV_SAMPLE_FMT_S16, 2, 3).unwrap();
+    let input = [source[2].as_slice()];
+    assert_eq!(
+        fifo.write(&input, 2).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 2, "s16_write2")
+    );
+    assert_eq!(
+        af_peek(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 2, "s16_peek2"),
+        2
+    );
+    assert_eq!(
+        af_read(&mut fifo, samplefmt::AV_SAMPLE_FMT_S16, 2, "s16_read1"),
+        1
+    );
+    fifo.drain(5).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 2, "s16_drain5")
+    );
+
+    let mut fifo = audio_fifo::av_audio_fifo_alloc(samplefmt::AV_SAMPLE_FMT_S16P, 3, 2).unwrap();
+    let input = [
+        source[3].as_slice(),
+        source[4].as_slice(),
+        source[5].as_slice(),
+    ];
+    assert_eq!(
+        fifo.write(&input, 2).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16P, 3, "s16p3_write2")
+    );
+    assert_eq!(
+        af_peek(&fifo, samplefmt::AV_SAMPLE_FMT_S16P, 3, "s16p3_peek1"),
+        1
+    );
+    assert_eq!(
+        af_read(&mut fifo, samplefmt::AV_SAMPLE_FMT_S16P, 3, "s16p3_read1"),
+        1
+    );
+    fifo.drain(5).unwrap();
+    assert_eq!(
+        0,
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16P, 3, "s16p3_drain5")
+    );
+
+    let mut fifo = audio_fifo::av_audio_fifo_alloc(samplefmt::AV_SAMPLE_FMT_S16, 1, 4).unwrap();
+    let input = [source[7].as_slice()];
+    assert_eq!(
+        fifo.write(&input, 4).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "s16wrap_write4")
+    );
+    assert_eq!(
+        af_read(&mut fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "s16wrap_read2"),
+        2
+    );
+    assert_eq!(
+        fifo.write(&input, 2).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "s16wrap_write2")
+    );
+    assert_eq!(
+        fifo.write(&input, 3).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "s16wrap_growwrite3")
+    );
+
+    let mut fifo = audio_fifo::av_audio_fifo_alloc(samplefmt::AV_SAMPLE_FMT_S16, 1, 2).unwrap();
+    let mut no_planes: [&mut [u8]; 0] = [];
+    let ret = fifo.realloc(-1).err().unwrap_or(0);
+    af_call(&fifo, "realloc_neg", ret);
+    let ret = fifo.realloc(0).err().unwrap_or(0);
+    af_call(&fifo, "realloc_zero", ret);
+    let ret = fifo.peek(&mut no_planes, -1).err().unwrap_or(0);
+    af_call(&fifo, "peek_neg", ret);
+    let ret = fifo.peek_at(&mut no_planes, 1, -1).err().unwrap_or(0);
+    af_call(&fifo, "peekat_neg", ret);
+    let ret = fifo.peek(&mut no_planes, 1).err().unwrap_or(0);
+    af_call(&fifo, "peek_empty", ret);
+    let ret = fifo.read(&mut no_planes, -1).err().unwrap_or(0);
+    af_call(&fifo, "read_neg", ret);
+    let ret = fifo.read(&mut no_planes, 0).unwrap_or(0);
+    af_call(&fifo, "read_empty", ret);
+    let ret = fifo.drain(-1).err().unwrap_or(0);
+    af_call(&fifo, "drain_neg", ret);
+
+    let input = [source[6].as_slice()];
+    assert_eq!(
+        fifo.write(&input, 2).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "invalid_write2")
+    );
+    let ret = fifo.peek_at(&mut no_planes, 1, 2).err().unwrap_or(0);
+    af_call(&fifo, "peekat_offset", ret);
+    assert_eq!(
+        af_peek(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "invalid_peek5"),
+        2
+    );
+    assert_eq!(
+        af_read(&mut fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "invalid_read5"),
+        2
+    );
+    assert_eq!(
+        fifo.write(&input, 2).unwrap(),
+        af_state(&fifo, samplefmt::AV_SAMPLE_FMT_S16, 1, "invalid_write2b")
+    );
+    let ret = fifo.drain(5).err().unwrap_or(0);
+    af_call(&fifo, "drain5", ret);
 }
 
 fn channel_layout(mask: u64) -> AVChannelLayout {
