@@ -61,6 +61,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/frame.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/imgutils_internal.h"
+#include "libavutil/intfloat.h"
 #include "libavutil/intreadwrite.h"
 #include "libavutil/lls.h"
 #include "libavutil/log.h"
@@ -6957,6 +6958,34 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void intfloat_records(void)
+{
+    static const uint32_t words32[] = {
+        0x00000000, 0x80000000, 0x3f800000, 0xbf800000, 0x7f800000,
+        0xff800000, 0x7fc00000, 0x7f800001, 0xffc00000, 0x00000001,
+        0x007fffff, 0x00800000, 0x40490fdb, 0x7f7fffff, 0x42f60000,
+        0x3eaaaaab,
+    };
+    for (unsigned i = 0; i < sizeof(words32) / sizeof(*words32); i++) {
+        printf("intfloat32 %08" PRIx32 " %08" PRIx32 "\n", words32[i],
+               av_float2int(av_int2float(words32[i])));
+    }
+
+    static const uint64_t words64[] = {
+        UINT64_C(0x0000000000000000), UINT64_C(0x8000000000000000),
+        UINT64_C(0x3ff0000000000000), UINT64_C(0xbff0000000000000),
+        UINT64_C(0x7ff0000000000000), UINT64_C(0xfff0000000000000),
+        UINT64_C(0x7ff8000000000000), UINT64_C(0x7ff0000000000001),
+        UINT64_C(0x0000000000000001), UINT64_C(0x000fffffffffffff),
+        UINT64_C(0x0010000000000000), UINT64_C(0x400921fb54442d18),
+        UINT64_C(0x7fefffffffffffff),
+    };
+    for (unsigned i = 0; i < sizeof(words64) / sizeof(*words64); i++) {
+        printf("intfloat64 %016" PRIx64 " %016" PRIx64 "\n", words64[i],
+               av_double2int(av_int2double(words64[i])));
+    }
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -7089,6 +7118,7 @@ int main(void)
     timecode_records();
     frame_records();
     imgutils_records();
+    intfloat_records();
 
     return 0;
 }

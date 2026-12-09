@@ -14,8 +14,8 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
-    dict, display, error, eval, fifo, frame, imgutils, intmath, intreadwrite, log, mathematics,
-    mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode,
+    dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, log,
+    mathematics, mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode,
     timecode_internal, uuid,
 };
 use std::sync::Arc;
@@ -7577,6 +7577,27 @@ fn mem_matches_the_compiled_original() {
     }
 
     mem::av_max_alloc(mem::AV_MAX_ALLOC_DEFAULT);
+}
+
+#[test]
+fn intfloat_matches_the_compiled_original() {
+    for fields in cases("intfloat32") {
+        let bits = u32::from_str_radix(fields[0], 16).unwrap();
+        assert_eq!(
+            intfloat::av_float2int(intfloat::av_int2float(bits)),
+            u32::from_str_radix(fields[1], 16).unwrap(),
+            "intfloat32 {bits:08x}"
+        );
+    }
+
+    for fields in cases("intfloat64") {
+        let bits = u64::from_str_radix(fields[0], 16).unwrap();
+        assert_eq!(
+            intfloat::av_double2int(intfloat::av_int2double(bits)),
+            u64::from_str_radix(fields[1], 16).unwrap(),
+            "intfloat64 {bits:016x}"
+        );
+    }
 }
 
 fn tc_rate(fields: &[&str], first: usize) -> rational::Rational {
