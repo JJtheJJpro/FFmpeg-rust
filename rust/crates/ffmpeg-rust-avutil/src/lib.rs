@@ -28,6 +28,7 @@ pub mod imgutils;
 pub mod intmath;
 pub mod intreadwrite;
 pub mod lls;
+pub mod log;
 pub mod mathematics;
 pub mod opt;
 pub mod parseutils;

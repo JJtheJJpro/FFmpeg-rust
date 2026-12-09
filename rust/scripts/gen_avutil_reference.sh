@@ -63,6 +63,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/imgutils_internal.h"
 #include "libavutil/intreadwrite.h"
 #include "libavutil/lls.h"
+#include "libavutil/log.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
 #include "libavutil/opt.h"
@@ -6492,6 +6493,142 @@ static void imgutils_records(void)
     }
 }
 
+/* libavutil/log.c and log.h: constants, item helpers and line formatting. */
+typedef struct LogTestContext {
+    const AVClass *avc;
+} LogTestContext;
+
+static const AVClass log_item_class = {
+    .class_name = "LogItem",
+    .version = 60 << 16,
+    .category = AV_CLASS_CATEGORY_DECODER,
+};
+
+static int log_format_line2_msg(int level, int line_size, int *print_prefix,
+                                char *line, const char *fmt, ...)
+{
+    va_list vl;
+    va_start(vl, fmt);
+    int ret = av_log_format_line2(NULL, level, fmt, vl, line, line_size,
+                                  print_prefix);
+    va_end(vl);
+    return ret;
+}
+
+static void log_records(void)
+{
+#define LOG_VALUE(name) printf(" %d", AV_LOG_##name)
+    printf("logconst levels");
+    LOG_VALUE(QUIET);
+    LOG_VALUE(PANIC);
+    LOG_VALUE(FATAL);
+    LOG_VALUE(ERROR);
+    LOG_VALUE(WARNING);
+    LOG_VALUE(INFO);
+    LOG_VALUE(VERBOSE);
+    LOG_VALUE(DEBUG);
+    LOG_VALUE(TRACE);
+    LOG_VALUE(MAX_OFFSET);
+    printf("\n");
+#undef LOG_VALUE
+#define LOG_FLAG(name) printf(" %d", AV_LOG_##name)
+    printf("logconst flags");
+    LOG_FLAG(SKIP_REPEATED);
+    LOG_FLAG(PRINT_LEVEL);
+    LOG_FLAG(PRINT_TIME);
+    LOG_FLAG(PRINT_DATETIME);
+    printf("\n");
+#undef LOG_FLAG
+#define LOG_CATEGORY(name) printf(" %d", AV_CLASS_CATEGORY_##name)
+    printf("logconst categories");
+    LOG_CATEGORY(NA);
+    LOG_CATEGORY(INPUT);
+    LOG_CATEGORY(OUTPUT);
+    LOG_CATEGORY(MUXER);
+    LOG_CATEGORY(DEMUXER);
+    LOG_CATEGORY(ENCODER);
+    LOG_CATEGORY(DECODER);
+    LOG_CATEGORY(FILTER);
+    LOG_CATEGORY(BITSTREAM_FILTER);
+    LOG_CATEGORY(SWSCALER);
+    LOG_CATEGORY(SWRESAMPLER);
+    LOG_CATEGORY(HWDEVICE);
+    LOG_CATEGORY(DEVICE_VIDEO_OUTPUT);
+    LOG_CATEGORY(DEVICE_VIDEO_INPUT);
+    LOG_CATEGORY(DEVICE_AUDIO_OUTPUT);
+    LOG_CATEGORY(DEVICE_AUDIO_INPUT);
+    LOG_CATEGORY(DEVICE_OUTPUT);
+    LOG_CATEGORY(DEVICE_INPUT);
+    LOG_CATEGORY(NB);
+    printf("\n");
+#undef LOG_CATEGORY
+    printf("logconst state %u\n", (unsigned)AV_CLASS_STATE_INITIALIZED);
+    printf("logconst c 5 %d\n", AV_LOG_C(5));
+
+    static const int categories[] = {
+        AV_CLASS_CATEGORY_NA,              AV_CLASS_CATEGORY_INPUT,
+        AV_CLASS_CATEGORY_OUTPUT,          AV_CLASS_CATEGORY_MUXER,
+        AV_CLASS_CATEGORY_DEMUXER,         AV_CLASS_CATEGORY_ENCODER,
+        AV_CLASS_CATEGORY_DECODER,         AV_CLASS_CATEGORY_FILTER,
+        AV_CLASS_CATEGORY_BITSTREAM_FILTER, AV_CLASS_CATEGORY_SWSCALER,
+        AV_CLASS_CATEGORY_SWRESAMPLER,     AV_CLASS_CATEGORY_HWDEVICE,
+        AV_CLASS_CATEGORY_DEVICE_VIDEO_OUTPUT, AV_CLASS_CATEGORY_DEVICE_VIDEO_INPUT,
+        AV_CLASS_CATEGORY_DEVICE_AUDIO_OUTPUT, AV_CLASS_CATEGORY_DEVICE_AUDIO_INPUT,
+        AV_CLASS_CATEGORY_DEVICE_OUTPUT,   AV_CLASS_CATEGORY_DEVICE_INPUT,
+        AV_CLASS_CATEGORY_NB,              12, 99,
+    };
+    for (unsigned i = 0; i < sizeof(categories) / sizeof(*categories); i++) {
+        int category = categories[i];
+        printf("logcat %d %d %d\n", category,
+               AV_IS_INPUT_DEVICE(category) ? 1 : 0,
+               AV_IS_OUTPUT_DEVICE(category) ? 1 : 0);
+    }
+
+    LogTestContext item = { &log_item_class };
+    printf("logitem %s %d %s %d\n", log_item_class.class_name,
+           (int)log_item_class.category, av_default_item_name(&item),
+           (int)av_default_get_category(&item));
+
+    static const struct {
+        int level;
+        int prefix;
+        int size;
+        int flags;
+        const char *msg;
+    } formats[] = {
+        { AV_LOG_INFO,    1, 32, 0,                 "hello\n" },
+        { AV_LOG_INFO,    0, 32, 0,                 "hello\n" },
+        { AV_LOG_INFO,    1, 32, 0,                 "no newline" },
+        { AV_LOG_INFO,    1, 32, 0,                 "" },
+        { AV_LOG_WARNING, 1, 32, AV_LOG_PRINT_LEVEL, "hot\n" },
+        { AV_LOG_WARNING, 0, 32, AV_LOG_PRINT_LEVEL, "hot\n" },
+        { AV_LOG_INFO,    1,  5, 0,                 "hello\n" },
+        { AV_LOG_INFO,    1,  0, 0,                 "hello\n" },
+    };
+    for (unsigned i = 0; i < sizeof(formats) / sizeof(*formats); i++) {
+        char line[64];
+        int prefix = formats[i].prefix;
+        int msg_len = (int)strlen(formats[i].msg);
+        av_log_set_flags(formats[i].flags);
+        memset(line, 0xaa, sizeof(line));
+        int ret = log_format_line2_msg(formats[i].level, formats[i].size,
+                                       &prefix, line, "%s", formats[i].msg);
+        printf("logformat %d %d %d %d ", formats[i].level,
+               formats[i].prefix, formats[i].size, formats[i].flags);
+        if (msg_len)
+            print_hex((const uint8_t *)formats[i].msg, msg_len);
+        else
+            printf("-");
+        printf(" %d %d ", ret, prefix);
+        if (formats[i].size)
+            print_hex((const uint8_t *)line, formats[i].size);
+        else
+            printf("-");
+        printf("\n");
+    }
+    av_log_set_flags(0);
+}
+
 /* libavutil/bswap.h and intreadwrite.h: swaps, byte-order access and block
  * helpers. The records use unaligned pointers for the unaligned macros and
  * 8-byte-aligned buffers for the *A macros. */
@@ -6735,6 +6872,7 @@ int main(void)
     delta_records();
     intmath_records();
     common_records();
+    log_records();
     byteorder_records();
     avstring_records();
     bprint_records();

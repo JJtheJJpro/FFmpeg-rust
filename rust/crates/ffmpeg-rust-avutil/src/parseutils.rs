@@ -732,6 +732,10 @@ mod crt {
     }
 }
 
+/// `localtime_r()`, also used by `log.c`'s time and date prefixes.
+#[cfg(windows)]
+pub(crate) use crt::localtime;
+
 /// `av_gettime()` on the microsecond clock used by `av_parse_time()`.
 #[cfg(windows)]
 fn current_micros() -> i64 {

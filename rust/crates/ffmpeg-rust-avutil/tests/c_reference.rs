@@ -14,8 +14,9 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
-    dict, display, error, eval, fifo, frame, imgutils, intmath, intreadwrite, mathematics, opt,
-    parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode, timecode_internal, uuid,
+    dict, display, error, eval, fifo, frame, imgutils, intmath, intreadwrite, log, mathematics,
+    opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode, timecode_internal,
+    uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7301,6 +7302,134 @@ fn byteorder_matches_the_compiled_original() {
         assert_eq!(a, hex_decode(fields[2]));
         assert_eq!(b, hex_decode(fields[3]));
     }
+}
+
+fn log_values(fields: &[&str]) -> Vec<i32> {
+    fields.iter().map(|field| field.parse().unwrap()).collect()
+}
+
+#[test]
+fn log_matches_the_compiled_original() {
+    for fields in cases("logconst") {
+        match fields[0] {
+            "levels" => assert_eq!(
+                log_values(&fields[1..]),
+                [
+                    log::AV_LOG_QUIET,
+                    log::AV_LOG_PANIC,
+                    log::AV_LOG_FATAL,
+                    log::AV_LOG_ERROR,
+                    log::AV_LOG_WARNING,
+                    log::AV_LOG_INFO,
+                    log::AV_LOG_VERBOSE,
+                    log::AV_LOG_DEBUG,
+                    log::AV_LOG_TRACE,
+                    log::AV_LOG_MAX_OFFSET,
+                ]
+            ),
+            "flags" => assert_eq!(
+                log_values(&fields[1..]),
+                [
+                    log::AV_LOG_SKIP_REPEATED,
+                    log::AV_LOG_PRINT_LEVEL,
+                    log::AV_LOG_PRINT_TIME,
+                    log::AV_LOG_PRINT_DATETIME,
+                ]
+            ),
+            "categories" => assert_eq!(
+                log_values(&fields[1..]),
+                [
+                    log::AV_CLASS_CATEGORY_NA,
+                    log::AV_CLASS_CATEGORY_INPUT,
+                    log::AV_CLASS_CATEGORY_OUTPUT,
+                    log::AV_CLASS_CATEGORY_MUXER,
+                    log::AV_CLASS_CATEGORY_DEMUXER,
+                    log::AV_CLASS_CATEGORY_ENCODER,
+                    log::AV_CLASS_CATEGORY_DECODER,
+                    log::AV_CLASS_CATEGORY_FILTER,
+                    log::AV_CLASS_CATEGORY_BITSTREAM_FILTER,
+                    log::AV_CLASS_CATEGORY_SWSCALER,
+                    log::AV_CLASS_CATEGORY_SWRESAMPLER,
+                    log::AV_CLASS_CATEGORY_HWDEVICE,
+                    log::AV_CLASS_CATEGORY_DEVICE_VIDEO_OUTPUT,
+                    log::AV_CLASS_CATEGORY_DEVICE_VIDEO_INPUT,
+                    log::AV_CLASS_CATEGORY_DEVICE_AUDIO_OUTPUT,
+                    log::AV_CLASS_CATEGORY_DEVICE_AUDIO_INPUT,
+                    log::AV_CLASS_CATEGORY_DEVICE_OUTPUT,
+                    log::AV_CLASS_CATEGORY_DEVICE_INPUT,
+                    log::AV_CLASS_CATEGORY_NB,
+                ]
+            ),
+            "state" => assert_eq!(
+                fields[1].parse::<u32>().unwrap(),
+                log::AV_CLASS_STATE_INITIALIZED
+            ),
+            "c" => {
+                let input: i32 = fields[1].parse().unwrap();
+                assert_eq!(log::av_log_c(input), fields[2].parse::<i32>().unwrap());
+            }
+            other => panic!("unknown log constant {other}"),
+        }
+    }
+
+    for fields in cases("logcat") {
+        let category = fields[0].parse::<i32>().unwrap();
+        assert_eq!(
+            log::av_is_input_device(category),
+            fields[1] == "1",
+            "input predicate for category {category}"
+        );
+        assert_eq!(
+            log::av_is_output_device(category),
+            fields[2] == "1",
+            "output predicate for category {category}"
+        );
+    }
+
+    for fields in cases("logitem") {
+        const ITEM: &str = "LogItem";
+        assert_eq!(fields[0], ITEM);
+        let category = fields[1].parse::<i32>().unwrap();
+        let context = log::LogContext::new(ITEM, category);
+        assert_eq!(log::av_default_item_name(&context), fields[2]);
+        assert_eq!(
+            log::av_default_get_category(&context),
+            fields[3].parse::<i32>().unwrap()
+        );
+    }
+
+    for fields in cases("logformat") {
+        let level = fields[0].parse::<i32>().unwrap();
+        let mut prefix = fields[1] == "1";
+        let size = fields[2].parse::<usize>().unwrap();
+        let flags = fields[3].parse::<i32>().unwrap();
+        let message = if fields[4] == "-" {
+            String::new()
+        } else {
+            String::from_utf8(hex_decode(fields[4])).unwrap()
+        };
+        let expected_ret = fields[5].parse::<usize>().unwrap();
+        let expected_prefix = fields[6] == "1";
+        let expected_line = if fields[7] == "-" {
+            Vec::new()
+        } else {
+            hex_decode(fields[7])
+        };
+
+        log::av_log_set_flags(flags);
+        let mut line = vec![0xaa; size];
+        let ret = log::av_log_format_line2(
+            None,
+            level,
+            format_args!("{message}"),
+            &mut line,
+            &mut prefix,
+        );
+        assert_eq!(ret, expected_ret);
+        assert_eq!(prefix, expected_prefix);
+        assert_eq!(line, expected_line);
+    }
+    log::av_log_set_flags(0);
 }
 
 fn tc_rate(fields: &[&str], first: usize) -> rational::Rational {

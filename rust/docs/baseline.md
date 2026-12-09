@@ -18,12 +18,13 @@ wrapper and default-by-name records, then with 21 sample-format fill,
 allocation, copy and silence records, then with 74 frame and side-data records,
 then with 38 FIFO records, then with 45 audio-FIFO records, then with 98
 timecode records, then with 673 colorspace records, then with 22 display records, then with
-28 UUID records, and now with 70 byte-order records. Each rebuild matched the previous records exactly and appended
-the new families. The 2026-12-07 sync
+28 UUID records, then with 70 byte-order records, and now with 35 logging
+records. Each rebuild matched the previous records exactly and appended the new
+families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 16,054 records.
+file now holds 16,089 records.
 
 ## Host toolchain
 
@@ -117,8 +118,9 @@ catalog with every name and alias lookup and the derived per-format helpers,
 the sample-format constants, metadata, format strings and buffer sizes, and FIFO
 creation, wrapping, growth, auto-grow limits, callbacks and error paths, and
 audio-FIFO allocation, planar and packed writes, peek/read, growth, realloc,
-drain, reset and error paths, and timecode frame-rate, drop-frame, SMPTE field,
-string and parse results. The Rust port recomputes every record in
+drain, reset and error paths, timecode frame-rate, drop-frame, SMPTE field,
+string and parse results, and the logging level, flag and category constants,
+item helpers and formatted log lines. The Rust port recomputes every record in
 `crates/ffmpeg-rust-avutil/tests/c_reference.rs` and requires an exact match; LLS
 coefficients, variances and Bessel results are compared as raw `f64` bit
 patterns, and the CPU record is only compared on the CPU it was recorded from.
@@ -135,7 +137,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 321 libavutil tests: 231 unit tests, 84 records replayed from
+`cargo test` runs 326 libavutil tests: 235 unit tests, 85 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set
