@@ -14,9 +14,9 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
-    dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, lfg, log,
-    mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt, rational,
-    samplefmt, side_data, timecode, timecode_internal, timestamp, uuid,
+    dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath, intreadwrite,
+    lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt,
+    rational, samplefmt, side_data, timecode, timecode_internal, timestamp, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6935,6 +6935,10 @@ fn reference_f64(field: &str) -> f64 {
     f64::from_bits(u64::from_str_radix(field, 16).unwrap())
 }
 
+fn reference_f32(field: &str) -> f32 {
+    f32::from_bits(u32::from_str_radix(field, 16).unwrap())
+}
+
 fn assert_f64_bits(got: f64, field: &str) {
     let expected = reference_f64(field);
     if expected.is_nan() {
@@ -6959,6 +6963,23 @@ fn assert_f64_close_bits(got: f64, field: &str) {
     assert!(
         distance <= 1,
         "expected {expected:?} ({expected_bits:016x}), got {got:?} ({got_bits:016x})"
+    );
+}
+
+// The C build and the Rust standard library can round `exp2`, `log` and `exp`
+// differently by one ULP. These records allow that single-step difference.
+fn assert_f32_close_bits(got: f32, field: &str) {
+    let expected = reference_f32(field);
+    if expected.is_nan() {
+        assert!(got.is_nan(), "expected NaN, got {got:?}");
+        return;
+    }
+    let got_bits = got.to_bits();
+    let expected_bits = expected.to_bits();
+    let distance = got_bits.abs_diff(expected_bits);
+    assert!(
+        distance <= 1,
+        "expected {expected:?} ({expected_bits:08x}), got {got:?} ({got_bits:08x})"
     );
 }
 
@@ -7760,6 +7781,25 @@ fn mastering_display_metadata_matches_the_compiled_original() {
         assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
         assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
         assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
+    }
+}
+
+#[test]
+fn ffmath_matches_the_compiled_original() {
+    for fields in required_cases("ffexp10") {
+        let x = f64::from_bits(u64::from_str_radix(fields[0], 16).unwrap());
+        assert_f64_close_bits(ffmath::ff_exp10(x), fields[1]);
+    }
+
+    for fields in required_cases("ffexp10f") {
+        let x = f32::from_bits(u32::from_str_radix(fields[0], 16).unwrap());
+        assert_f32_close_bits(ffmath::ff_exp10f(x), fields[1]);
+    }
+
+    for fields in required_cases("fffastpowf") {
+        let x = f32::from_bits(u32::from_str_radix(fields[0], 16).unwrap());
+        let y = f32::from_bits(u32::from_str_radix(fields[1], 16).unwrap());
+        assert_f32_close_bits(ffmath::ff_fast_powf(x, y), fields[2]);
     }
 }
 

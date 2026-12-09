@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 1.67%
+Progress: 1.69%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data`, `timecode`, `timestamp`, `uuid` | Ported, 252 unit tests and 91 compiled-C reference tests passing, 81 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data`, `timecode`, `timestamp`, `uuid` | Ported, 253 unit tests and 92 compiled-C reference tests passing, 82 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,287 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,327 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -57,7 +57,8 @@ Progress: 1.67%
 | `libavutil/{timecode.c,timecode.h,timecode_internal.c,timecode_internal.h}` | NTSC drop-frame adjustment, frame-rate checks, SMPTE field packing and unpacking, the `hh:mm:ss[:;.]ff`, SMPTE and MPEG strings, and component/string initialization; `verified` (string functions return `String`; the original warning log has no sink; initializers return `Result<Timecode, i32>`) |
 | `libavutil/{timestamp.c,timestamp.h}` | Timestamp and timestamp-time strings with `NOPTS` handling, adaptive decimal precision, trailing-zero trimming and the 32-byte C buffer limit; `verified` (functions return `String` and take the timebase by value; `av_ts_make_time_string2` merges into `av_ts_make_time_string`) |
 | `libavutil/{mastering_display_metadata.c,mastering_display_metadata.h}` | HDR mastering-display and content-light structs with the C defaults, C-layout byte conversion and frame side-data creation; `verified` (`av_mastering_display_metadata_alloc` and the `_alloc_size` variants become `Default` and the `*_METADATA_SIZE` constants; `create_side_data` returns the `FrameSideData` and writes the default payload) |
-| Everything else in the manifest | `not_started` (4,774 rows) |
+| `libavutil/ffmath.h` | Fast `10^x` for double and float plus `x^y` for positive float inputs, through the original `M_LOG2_10` and log/exp formulas; `verified` (results can differ from the C math library by one ULP) |
+| Everything else in the manifest | `not_started` (4,773 rows) |
 
 ## Check the workspace
 

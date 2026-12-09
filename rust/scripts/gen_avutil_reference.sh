@@ -53,6 +53,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/dict.h"
 #include "libavutil/display.h"
 #include "libavutil/eval.h"
+#include "libavutil/ffmath.h"
 #include "libavutil/intmath.h"
 #include "libavutil/x86/cpu.h"
 #include "libavutil/crc.h"
@@ -6962,6 +6963,40 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void ffmath_records(void)
+{
+    static const double doubles[] = {
+        -300.0, -100.0, -10.0, -3.0, -1.0, -0.5, 0.0, 0.5,
+        1.0, 2.0, 3.0, 10.0, 100.0, 308.0, 1.5, -1.5,
+    };
+    for (unsigned i = 0; i < sizeof(doubles) / sizeof(*doubles); i++) {
+        double x = doubles[i];
+        printf("ffexp10 %016" PRIx64 " %016" PRIx64 "\n",
+               av_double2int(x), av_double2int(ff_exp10(x)));
+    }
+
+    static const float floats[] = {
+        -30.0f, -10.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f,
+        3.0f, 10.0f, 30.0f, 38.0f, 1.5f, -1.5f,
+    };
+    for (unsigned i = 0; i < sizeof(floats) / sizeof(*floats); i++) {
+        float x = floats[i];
+        printf("ffexp10f %08" PRIx32 " %08" PRIx32 "\n",
+               av_float2int(x), av_float2int(ff_exp10f(x)));
+    }
+
+    static const struct { float x, y; } pows[] = {
+        { 1.0f, 0.0f }, { 2.0f, 3.0f }, { 0.5f, 2.0f }, { 10.0f, -2.0f },
+        { 1.5f, 2.5f }, { 1000.0f, 0.1f }, { 3.5f, 7.0f }, { 0.1f, -3.0f },
+        { 2.0f, -0.5f }, { 123.456f, 1.234f },
+    };
+    for (unsigned i = 0; i < sizeof(pows) / sizeof(*pows); i++) {
+        printf("fffastpowf %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n",
+               av_float2int(pows[i].x), av_float2int(pows[i].y),
+               av_float2int(ff_fast_powf(pows[i].x, pows[i].y)));
+    }
+}
+
 static void mastering_records(void)
 {
     size_t size = 0;
@@ -7273,6 +7308,7 @@ int main(void)
     timecode_records();
     timestamp_records();
     mastering_records();
+    ffmath_records();
     frame_records();
     imgutils_records();
     intfloat_records();

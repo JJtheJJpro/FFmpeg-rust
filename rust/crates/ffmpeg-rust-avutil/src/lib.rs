@@ -22,6 +22,7 @@ pub mod dict;
 pub mod display;
 pub mod error;
 pub mod eval;
+pub mod ffmath;
 pub mod fifo;
 pub mod frame;
 pub mod imgutils;

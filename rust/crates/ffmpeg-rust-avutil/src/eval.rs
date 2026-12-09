@@ -23,7 +23,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::avstring::{av_isspace, cstr};
 use crate::common::av_clipd;
 use crate::error::{AVERROR_EINVAL, AVERROR_ENOMEM};
-use crate::mathematics::{M_E, M_LOG2_10, M_PHI, M_PI, gcd};
+use crate::ffmath::ff_exp10;
+use crate::mathematics::{M_E, M_PHI, M_PI, gcd};
 
 /// User function taking one argument and the caller's context.
 pub type ExprFunc1<C> = fn(&mut C, f64) -> f64;
@@ -238,10 +239,6 @@ pub fn av_strtod(s: &[u8]) -> (f64, usize) {
         }
     }
     (value, next)
-}
-
-fn ff_exp10(x: f64) -> f64 {
-    (M_LOG2_10 * x).exp2()
 }
 
 fn strtod_prefix(s: &[u8]) -> (f64, usize) {
