@@ -67,6 +67,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/md5.h"
 #include "libavutil/lls.h"
 #include "libavutil/log.h"
+#include "libavutil/mastering_display_metadata.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
 #include "libavutil/opt.h"
@@ -6961,6 +6962,40 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void mastering_records(void)
+{
+    size_t size = 0;
+    AVMasteringDisplayMetadata *md =
+        av_mastering_display_metadata_alloc_size(&size);
+    printf("mdalloc %zu ", size);
+    print_hex((const uint8_t *)md, (int)size);
+    printf("\n");
+    av_freep(&md);
+
+    AVContentLightMetadata *cl = av_content_light_metadata_alloc(&size);
+    printf("clalloc %zu ", size);
+    print_hex((const uint8_t *)cl, (int)size);
+    printf("\n");
+    av_freep(&cl);
+
+    AVFrame *frame = av_frame_alloc();
+    md = av_mastering_display_metadata_create_side_data(frame);
+    AVFrameSideData *sd =
+        av_frame_get_side_data(frame, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+    printf("mdside %d %zu ", (int)sd->type, sd->size);
+    print_hex(sd->data, (int)sd->size);
+    printf("\n");
+    av_frame_free(&frame);
+
+    frame = av_frame_alloc();
+    cl = av_content_light_metadata_create_side_data(frame);
+    sd = av_frame_get_side_data(frame, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
+    printf("clside %d %zu ", (int)sd->type, sd->size);
+    print_hex(sd->data, (int)sd->size);
+    printf("\n");
+    av_frame_free(&frame);
+}
+
 static void timestamp_records(void)
 {
     static const int64_t stamps[] = {
@@ -7237,6 +7272,7 @@ int main(void)
     uuid_records();
     timecode_records();
     timestamp_records();
+    mastering_records();
     frame_records();
     imgutils_records();
     intfloat_records();

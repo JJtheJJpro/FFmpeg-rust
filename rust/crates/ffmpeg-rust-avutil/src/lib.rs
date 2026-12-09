@@ -31,6 +31,7 @@ pub mod intreadwrite;
 pub mod lfg;
 pub mod lls;
 pub mod log;
+pub mod mastering_display_metadata;
 pub mod mathematics;
 pub mod md5;
 pub mod mem;

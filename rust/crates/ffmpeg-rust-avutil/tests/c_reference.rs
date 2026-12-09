@@ -15,8 +15,8 @@ use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
     dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, lfg, log,
-    mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data,
-    timecode, timecode_internal, timestamp, uuid,
+    mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt, rational,
+    samplefmt, side_data, timecode, timecode_internal, timestamp, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7711,6 +7711,55 @@ fn timestamp_matches_the_compiled_original() {
             fields[3],
             "ts {ts}, tb {tb:?}"
         );
+    }
+}
+
+#[test]
+fn mastering_display_metadata_matches_the_compiled_original() {
+    for fields in required_cases("mdalloc") {
+        let md = mastering_display_metadata::AVMasteringDisplayMetadata::default();
+        assert_eq!(
+            fields[0].parse::<usize>().unwrap(),
+            mastering_display_metadata::MASTERING_DISPLAY_METADATA_SIZE
+        );
+        assert_eq!(md.to_bytes().as_slice(), hex_field(fields[1]).as_slice());
+        assert_eq!(
+            mastering_display_metadata::AVMasteringDisplayMetadata::from_bytes(&md.to_bytes()),
+            Some(md)
+        );
+    }
+
+    for fields in required_cases("clalloc") {
+        let cl = mastering_display_metadata::AVContentLightMetadata::default();
+        assert_eq!(
+            fields[0].parse::<usize>().unwrap(),
+            mastering_display_metadata::CONTENT_LIGHT_METADATA_SIZE
+        );
+        assert_eq!(
+            hex_field(fields[1]),
+            vec![0u8; mastering_display_metadata::CONTENT_LIGHT_METADATA_SIZE]
+        );
+        assert_eq!((cl.max_cll, cl.max_fall), (0, 0));
+    }
+
+    for fields in required_cases("mdside") {
+        let mut frame = frame::Frame::default();
+        let side_data =
+            mastering_display_metadata::av_mastering_display_metadata_create_side_data(&mut frame)
+                .unwrap();
+        assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
+        assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
+        assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
+    }
+
+    for fields in required_cases("clside") {
+        let mut frame = frame::Frame::default();
+        let side_data =
+            mastering_display_metadata::av_content_light_metadata_create_side_data(&mut frame)
+                .unwrap();
+        assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
+        assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
+        assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
     }
 }
 
