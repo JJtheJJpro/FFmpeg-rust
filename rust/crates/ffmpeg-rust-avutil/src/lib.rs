@@ -40,6 +40,7 @@ pub mod opt;
 pub mod parseutils;
 pub mod pixdesc;
 pub mod pixfmt;
+pub mod qsort;
 pub mod rational;
 pub mod samplefmt;
 pub mod side_data;

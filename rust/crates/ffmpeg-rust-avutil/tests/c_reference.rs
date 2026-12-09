@@ -16,7 +16,7 @@ use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
     dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath, intreadwrite,
     lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt,
-    rational, samplefmt, side_data, stereo3d, timecode, timecode_internal, timestamp, uuid,
+    qsort, rational, samplefmt, side_data, stereo3d, timecode, timecode_internal, timestamp, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7781,6 +7781,39 @@ fn mastering_display_metadata_matches_the_compiled_original() {
         assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
         assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
         assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct QsortItem {
+    key: i32,
+    tag: i32,
+}
+
+fn parse_qsort_item(pair: &str) -> QsortItem {
+    let (key, tag) = pair.split_once(':').unwrap();
+    QsortItem {
+        key: key.parse().unwrap(),
+        tag: tag.parse().unwrap(),
+    }
+}
+
+#[test]
+fn qsort_matches_the_compiled_original() {
+    for fields in required_cases("qsort") {
+        let mut values: Vec<i32> = fields[0].split(',').map(|v| v.parse().unwrap()).collect();
+        qsort::av_qsort(&mut values, |a, b| (a > b) as i32 - (a < b) as i32);
+        let expected: Vec<i32> = fields[1].split(',').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(values, expected);
+    }
+
+    for fields in required_cases("msort") {
+        let mut items: Vec<QsortItem> = fields[0].split(',').map(parse_qsort_item).collect();
+        qsort::av_msort(&mut items, |a, b| {
+            (a.key > b.key) as i32 - (a.key < b.key) as i32
+        });
+        let expected: Vec<QsortItem> = fields[1].split(',').map(parse_qsort_item).collect();
+        assert_eq!(items, expected);
     }
 }
 

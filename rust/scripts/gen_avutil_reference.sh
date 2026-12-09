@@ -75,6 +75,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/timestamp.h"
 #include "libavutil/parseutils.h"
 #include "libavutil/pixdesc.h"
+#include "libavutil/qsort.h"
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
 #include "libavutil/stereo3d.h"
@@ -6970,6 +6971,63 @@ static void print_hex_string(const char *s)
         printf("%02x", (unsigned char)*s);
 }
 
+static int cmp_int(const void *va, const void *vb)
+{
+    int a = *(const int *)va;
+    int b = *(const int *)vb;
+    return (a > b) - (a < b);
+}
+
+typedef struct SortItem {
+    int key;
+    int tag;
+} SortItem;
+
+static int cmp_sort_item(const void *va, const void *vb)
+{
+    const SortItem *a = va;
+    const SortItem *b = vb;
+    return (a->key > b->key) - (a->key < b->key);
+}
+
+static void qsort_records(void)
+{
+    int a[] = { 5, -3, 9, 0, 2, 7, -8, 4, 1, 6 };
+    AV_QSORT(a, FF_ARRAY_ELEMS(a), int, cmp_int);
+    printf("qsort 5,-3,9,0,2,7,-8,4,1,6 ");
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(a); i++)
+        printf("%s%d", i ? "," : "", a[i]);
+    printf("\n");
+
+    int b[] = { 3, 1 };
+    AV_QSORT(b, FF_ARRAY_ELEMS(b), int, cmp_int);
+    printf("qsort 3,1 %d,%d\n", b[0], b[1]);
+
+    int c[] = { 7 };
+    AV_QSORT(c, FF_ARRAY_ELEMS(c), int, cmp_int);
+    printf("qsort 7 %d\n", c[0]);
+
+    int d[] = { 4, 1, 5, 2, 3 };
+    int dtmp[FF_ARRAY_ELEMS(d)];
+    int *dp = d;
+    int *dt = dtmp;
+    AV_MSORT(dp, dt, FF_ARRAY_ELEMS(d), int, cmp_int);
+    printf("msort 4:0,1:0,5:0,2:0,3:0 ");
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(d); i++)
+        printf("%s%d:0", i ? "," : "", dp[i]);
+    printf("\n");
+
+    SortItem items[] = { { 2, 1 }, { 1, 2 }, { 2, 3 }, { 0, 4 }, { 1, 5 } };
+    SortItem tmp[FF_ARRAY_ELEMS(items)];
+    SortItem *p = items;
+    SortItem *t = tmp;
+    AV_MSORT(p, t, FF_ARRAY_ELEMS(items), SortItem, cmp_sort_item);
+    printf("msort 2:1,1:2,2:3,0:4,1:5 ");
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(items); i++)
+        printf("%s%d:%d", i ? "," : "", p[i].key, p[i].tag);
+    printf("\n");
+}
+
 static void stereo3d_records(void)
 {
     AVStereo3D *stereo = av_stereo3d_alloc();
@@ -7388,6 +7446,7 @@ int main(void)
     mastering_records();
     ffmath_records();
     stereo3d_records();
+    qsort_records();
     frame_records();
     imgutils_records();
     intfloat_records();
