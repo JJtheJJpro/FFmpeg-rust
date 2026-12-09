@@ -49,6 +49,7 @@ pub mod timecode;
 pub mod timecode_internal;
 pub mod timestamp;
 pub mod uuid;
+pub mod video_enc_params;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86
 /// targets. The assembly itself needs a selection file, which the build

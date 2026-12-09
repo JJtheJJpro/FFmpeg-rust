@@ -17,6 +17,7 @@ use ffmpeg_rust_avutil::{
     dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath, intreadwrite,
     lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt,
     qsort, rational, samplefmt, side_data, stereo3d, timecode, timecode_internal, timestamp, uuid,
+    video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7781,6 +7782,61 @@ fn mastering_display_metadata_matches_the_compiled_original() {
         assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
         assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
         assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
+    }
+}
+
+#[test]
+fn video_enc_params_matches_the_compiled_original() {
+    use video_enc_params::{
+        AV_VIDEO_BLOCK_PARAMS_SIZE, AV_VIDEO_ENC_PARAMS_BLOCKS_OFFSET, AV_VIDEO_ENC_PARAMS_H264,
+        AV_VIDEO_ENC_PARAMS_MPEG2, AV_VIDEO_ENC_PARAMS_NONE, AV_VIDEO_ENC_PARAMS_SIZE,
+        AV_VIDEO_ENC_PARAMS_VP9, AVVideoEncParams,
+    };
+
+    for fields in required_cases("veptype") {
+        let expected = match fields[0] {
+            "none" => AV_VIDEO_ENC_PARAMS_NONE,
+            "vp9" => AV_VIDEO_ENC_PARAMS_VP9,
+            "h264" => AV_VIDEO_ENC_PARAMS_H264,
+            "mpeg2" => AV_VIDEO_ENC_PARAMS_MPEG2,
+            other => panic!("unknown type {other}"),
+        };
+        assert_eq!(expected, fields[1].parse::<i32>().unwrap());
+    }
+
+    for fields in required_cases("vepsize") {
+        assert_eq!(AV_VIDEO_ENC_PARAMS_SIZE, fields[0].parse().unwrap());
+        assert_eq!(AV_VIDEO_BLOCK_PARAMS_SIZE, fields[1].parse().unwrap());
+        assert_eq!(
+            AV_VIDEO_ENC_PARAMS_BLOCKS_OFFSET,
+            fields[2].parse().unwrap()
+        );
+    }
+
+    for fields in required_cases("vepalloc") {
+        let type_: i32 = fields[0].parse().unwrap();
+        let nb: u32 = fields[1].parse().unwrap();
+        let params = video_enc_params::av_video_enc_params_alloc(type_, nb).unwrap();
+        assert_eq!(params.size(), fields[2].parse::<usize>().unwrap());
+        assert_eq!(
+            params.to_bytes().as_slice(),
+            hex_field(fields[3]).as_slice()
+        );
+        assert_eq!(
+            AVVideoEncParams::from_bytes(&params.to_bytes()),
+            Some(params)
+        );
+    }
+
+    for fields in required_cases("vepside") {
+        let type_: i32 = fields[0].parse().unwrap();
+        let nb: u32 = fields[1].parse().unwrap();
+        let mut frame = frame::Frame::default();
+        let side_data =
+            video_enc_params::av_video_enc_params_create_side_data(&mut frame, type_, nb).unwrap();
+        assert_eq!(side_data.type_, fields[2].parse::<i32>().unwrap());
+        assert_eq!(side_data.size(), fields[3].parse::<usize>().unwrap());
+        assert_eq!(side_data.data(), hex_field(fields[4]).as_slice());
     }
 }
 

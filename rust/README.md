@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 1.75%
+Progress: 1.79%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `uuid` | Ported, 256 unit tests and 94 compiled-C reference tests passing, 85 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `uuid`, `video_enc_params` | Ported, 257 unit tests and 95 compiled-C reference tests passing, 87 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,372 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,383 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -60,7 +60,8 @@ Progress: 1.75%
 | `libavutil/{stereo3d.c,stereo3d.h}` | The Stereo3D type, view and primary-eye constants, the C-layout `AVStereo3D` struct with its defaults, byte conversion, all three name tables with reverse lookup, and frame side-data creation; `verified` (alloc and `_alloc_size` become `Default` and `AV_STEREO3D_SIZE`; lookups return `Option`; `create_side_data` returns the `FrameSideData`) |
 | `libavutil/ffmath.h` | Fast `10^x` for double and float plus `x^y` for positive float inputs, through the original `M_LOG2_10` and log/exp formulas; `verified` (results can differ from the C math library by one ULP) |
 | `libavutil/qsort.h` | The unstable `AV_QSORT` (`av_qsort`) and stable `AV_MSORT` (`av_msort`) as generic slice functions with an `i32` comparator; `verified` (the temporary merge buffer stays internal and equal keys keep their order in `av_msort`) |
-| Everything else in the manifest | `not_started` (4,770 rows) |
+| `libavutil/{video_enc_params.c,video_enc_params.h}` | Frame and block quantization parameters, the `AV_VIDEO_ENC_PARAMS_*` type values, the C header and block layout, allocation with an owned block array, byte conversion and frame side-data creation; `verified` (the per-block array becomes a `Vec`; allocation returns `Result`; `create_side_data` returns the `FrameSideData`) |
+| Everything else in the manifest | `not_started` (4,768 rows) |
 
 ## Check the workspace
 

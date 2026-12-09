@@ -79,6 +79,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
 #include "libavutil/stereo3d.h"
+#include "libavutil/video_enc_params.h"
 #include "libavutil/side_data.h"
 #include "libavutil/timecode.h"
 #include "libavutil/timecode_internal.h"
@@ -7028,6 +7029,57 @@ static void qsort_records(void)
     printf("\n");
 }
 
+static void print_hex_bytes(const void *data, size_t size)
+{
+    const unsigned char *bytes = data;
+    for (size_t i = 0; i < size; i++)
+        printf("%02x", bytes[i]);
+}
+
+static void video_enc_params_records(void)
+{
+    printf("veptype none %d\n", AV_VIDEO_ENC_PARAMS_NONE);
+    printf("veptype vp9 %d\n", AV_VIDEO_ENC_PARAMS_VP9);
+    printf("veptype h264 %d\n", AV_VIDEO_ENC_PARAMS_H264);
+    printf("veptype mpeg2 %d\n", AV_VIDEO_ENC_PARAMS_MPEG2);
+
+    struct VepLayout {
+        AVVideoEncParams p;
+        AVVideoBlockParams b;
+    };
+    printf("vepsize %zu %zu %zu\n", sizeof(AVVideoEncParams),
+           sizeof(AVVideoBlockParams), offsetof(struct VepLayout, b));
+
+    static const struct { int type; unsigned nb; } alloc_cases[] = {
+        { AV_VIDEO_ENC_PARAMS_NONE, 0 }, { AV_VIDEO_ENC_PARAMS_VP9, 0 },
+        { AV_VIDEO_ENC_PARAMS_H264, 1 }, { AV_VIDEO_ENC_PARAMS_MPEG2, 3 },
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(alloc_cases); i++) {
+        size_t size = 0;
+        AVVideoEncParams *par = av_video_enc_params_alloc(alloc_cases[i].type,
+                                                          alloc_cases[i].nb, &size);
+        printf("vepalloc %d %u %zu ", alloc_cases[i].type, alloc_cases[i].nb, size);
+        print_hex_bytes(par, size);
+        printf("\n");
+        av_free(par);
+    }
+
+    static const struct { int type; unsigned nb; } side_cases[] = {
+        { AV_VIDEO_ENC_PARAMS_H264, 0 }, { AV_VIDEO_ENC_PARAMS_MPEG2, 2 },
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(side_cases); i++) {
+        AVFrame *frame = av_frame_alloc();
+        av_video_enc_params_create_side_data(frame, side_cases[i].type, side_cases[i].nb);
+        const AVFrameSideData *sd =
+            av_frame_get_side_data(frame, AV_FRAME_DATA_VIDEO_ENC_PARAMS);
+        printf("vepside %d %u %d %zu ", side_cases[i].type, side_cases[i].nb,
+               sd->type, sd->size);
+        print_hex_bytes(sd->data, sd->size);
+        printf("\n");
+        av_frame_free(&frame);
+    }
+}
+
 static void stereo3d_records(void)
 {
     AVStereo3D *stereo = av_stereo3d_alloc();
@@ -7447,6 +7499,7 @@ int main(void)
     ffmath_records();
     stereo3d_records();
     qsort_records();
+    video_enc_params_records();
     frame_records();
     imgutils_records();
     intfloat_records();
