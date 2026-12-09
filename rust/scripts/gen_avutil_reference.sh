@@ -77,6 +77,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/pixdesc.h"
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
+#include "libavutil/stereo3d.h"
 #include "libavutil/side_data.h"
 #include "libavutil/timecode.h"
 #include "libavutil/timecode_internal.h"
@@ -6963,6 +6964,83 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void print_hex_string(const char *s)
+{
+    for (; *s; s++)
+        printf("%02x", (unsigned char)*s);
+}
+
+static void stereo3d_records(void)
+{
+    AVStereo3D *stereo = av_stereo3d_alloc();
+    printf("s3dsize %zu ", sizeof(AVStereo3D));
+    for (size_t i = 0; i < sizeof(AVStereo3D); i++)
+        printf("%02x", ((const unsigned char *)stereo)[i]);
+    printf("\n");
+    av_free(stereo);
+
+    AVFrame *frame = av_frame_alloc();
+    AVStereo3D *side = av_stereo3d_create_side_data(frame);
+    printf("s3dside %d %zu ", AV_FRAME_DATA_STEREO3D, sizeof(AVStereo3D));
+    for (size_t i = 0; i < sizeof(AVStereo3D); i++)
+        printf("%02x", ((const unsigned char *)side)[i]);
+    printf("\n");
+    av_frame_free(&frame);
+
+    for (unsigned i = 0; i <= AV_STEREO3D_UNSPEC + 1; i++) {
+        printf("s3dtype %u ", i);
+        print_hex_string(av_stereo3d_type_name(i));
+        printf("\n");
+    }
+    static const char * const type_names[] = {
+        "2D", "side by side", "top and bottom", "frame alternate",
+        "checkerboard", "side by side (quincunx subsampling)",
+        "interleaved lines", "interleaved columns", "unspecified",
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(type_names); i++) {
+        printf("s3dfrom ");
+        print_hex_string(type_names[i]);
+        printf(" %d\n", av_stereo3d_from_name(type_names[i]));
+    }
+    printf("s3dfrom ");
+    print_hex_string("no such type");
+    printf(" %d\n", av_stereo3d_from_name("no such type"));
+
+    for (unsigned i = 0; i <= AV_STEREO3D_VIEW_UNSPEC + 1; i++) {
+        printf("s3dview %u ", i);
+        print_hex_string(av_stereo3d_view_name(i));
+        printf("\n");
+    }
+    static const char * const view_names[] = {
+        "packed", "left", "right", "unspecified",
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(view_names); i++) {
+        printf("s3dviewfrom ");
+        print_hex_string(view_names[i]);
+        printf(" %d\n", av_stereo3d_view_from_name(view_names[i]));
+    }
+    printf("s3dviewfrom ");
+    print_hex_string("no such view");
+    printf(" %d\n", av_stereo3d_view_from_name("no such view"));
+
+    for (unsigned i = 0; i <= AV_PRIMARY_EYE_RIGHT + 1; i++) {
+        printf("s3deye %u ", i);
+        print_hex_string(av_stereo3d_primary_eye_name(i));
+        printf("\n");
+    }
+    static const char * const eye_names[] = {
+        "none", "left", "right",
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(eye_names); i++) {
+        printf("s3deyefrom ");
+        print_hex_string(eye_names[i]);
+        printf(" %d\n", av_stereo3d_primary_eye_from_name(eye_names[i]));
+    }
+    printf("s3deyefrom ");
+    print_hex_string("no such eye");
+    printf(" %d\n", av_stereo3d_primary_eye_from_name("no such eye"));
+}
+
 static void ffmath_records(void)
 {
     static const double doubles[] = {
@@ -7309,6 +7387,7 @@ int main(void)
     timestamp_records();
     mastering_records();
     ffmath_records();
+    stereo3d_records();
     frame_records();
     imgutils_records();
     intfloat_records();

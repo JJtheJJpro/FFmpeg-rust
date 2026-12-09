@@ -43,6 +43,7 @@ pub mod pixfmt;
 pub mod rational;
 pub mod samplefmt;
 pub mod side_data;
+pub mod stereo3d;
 pub mod timecode;
 pub mod timecode_internal;
 pub mod timestamp;

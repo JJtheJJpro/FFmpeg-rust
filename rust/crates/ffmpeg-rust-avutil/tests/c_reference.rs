@@ -16,7 +16,7 @@ use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
     dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath, intreadwrite,
     lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt,
-    rational, samplefmt, side_data, timecode, timecode_internal, timestamp, uuid,
+    rational, samplefmt, side_data, stereo3d, timecode, timecode_internal, timestamp, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7778,6 +7778,84 @@ fn mastering_display_metadata_matches_the_compiled_original() {
         let side_data =
             mastering_display_metadata::av_content_light_metadata_create_side_data(&mut frame)
                 .unwrap();
+        assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
+        assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
+        assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());
+    }
+}
+
+#[test]
+fn stereo3d_matches_the_compiled_original() {
+    for fields in required_cases("s3dsize") {
+        assert_eq!(
+            fields[0].parse::<usize>().unwrap(),
+            stereo3d::AV_STEREO3D_SIZE
+        );
+        let defaults = stereo3d::AVStereo3D::default();
+        assert_eq!(
+            defaults.to_bytes().as_slice(),
+            hex_field(fields[1]).as_slice()
+        );
+        assert_eq!(
+            stereo3d::AVStereo3D::from_bytes(&defaults.to_bytes()),
+            Some(defaults)
+        );
+    }
+
+    for fields in required_cases("s3dtype") {
+        let value: u32 = fields[0].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_type_name(value).as_bytes(),
+            hex_field(fields[1]).as_slice()
+        );
+    }
+
+    for fields in required_cases("s3dfrom") {
+        let name = String::from_utf8(hex_field(fields[0])).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_from_name(&name),
+            (expected >= 0).then_some(expected)
+        );
+    }
+
+    for fields in required_cases("s3dview") {
+        let value: u32 = fields[0].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_view_name(value).as_bytes(),
+            hex_field(fields[1]).as_slice()
+        );
+    }
+
+    for fields in required_cases("s3dviewfrom") {
+        let name = String::from_utf8(hex_field(fields[0])).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_view_from_name(&name),
+            (expected >= 0).then_some(expected)
+        );
+    }
+
+    for fields in required_cases("s3deye") {
+        let value: u32 = fields[0].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_primary_eye_name(value).as_bytes(),
+            hex_field(fields[1]).as_slice()
+        );
+    }
+
+    for fields in required_cases("s3deyefrom") {
+        let name = String::from_utf8(hex_field(fields[0])).unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            stereo3d::av_stereo3d_primary_eye_from_name(&name),
+            (expected >= 0).then_some(expected)
+        );
+    }
+
+    for fields in required_cases("s3dside") {
+        let mut frame = frame::Frame::default();
+        let side_data = stereo3d::av_stereo3d_create_side_data(&mut frame).unwrap();
         assert_eq!(side_data.type_, fields[0].parse::<i32>().unwrap());
         assert_eq!(side_data.size(), fields[1].parse::<usize>().unwrap());
         assert_eq!(side_data.data(), hex_field(fields[2]).as_slice());

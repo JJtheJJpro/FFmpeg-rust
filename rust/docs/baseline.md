@@ -19,12 +19,12 @@ allocation, copy and silence records, then with 74 frame and side-data records,
 then with 38 FIFO records, then with 45 audio-FIFO records, then with 98
 timecode records, then with 673 colorspace records, then with 22 display records, then with
 28 UUID records, then with 70 byte-order records, then with 35 logging
-records, then with 102 memory records, then with 29 intfloat records, then with 33 MD5 and LFG records, then with 30 timestamp records, then with 4 mastering-display metadata records, and now with 40 ffmath records. Each rebuild matched the previous records exactly and appended the new
+records, then with 102 memory records, then with 29 intfloat records, then with 33 MD5 and LFG records, then with 30 timestamp records, then with 4 mastering-display metadata records, then with 40 ffmath records, and now with 40 stereo3d records. Each rebuild matched the previous records exactly and appended the new
 families. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 16,327 records.
+file now holds 16,367 records.
 
 ## Host toolchain
 
@@ -138,7 +138,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 351 libavutil tests: 253 unit tests, 92 records replayed from
+`cargo test` runs 354 libavutil tests: 255 unit tests, 93 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set
