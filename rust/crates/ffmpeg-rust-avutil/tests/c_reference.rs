@@ -13,9 +13,9 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, csp, dict,
-    display, error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc,
-    pixfmt, rational, samplefmt, side_data, timecode, timecode_internal, uuid,
+    adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
+    dict, display, error, eval, fifo, frame, imgutils, intmath, intreadwrite, mathematics, opt,
+    parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode, timecode_internal, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7139,6 +7139,167 @@ fn uuid_matches_the_compiled_original() {
             uuid::av_uuid_equal(&uuid_bytes(fields[0]), &uuid_bytes(fields[1])),
             fields[2] == "1"
         );
+    }
+}
+
+fn byteorder_read(kind: &str, buf: &[u8]) -> Option<u64> {
+    match kind {
+        "rb8" | "rl8" => intreadwrite::av_rb8(buf).map(u64::from),
+        "rb16" => intreadwrite::av_rb16(buf).map(u64::from),
+        "rl16" => intreadwrite::av_rl16(buf).map(u64::from),
+        "rn16" => intreadwrite::av_rn16(buf).map(u64::from),
+        "rb24" => intreadwrite::av_rb24(buf).map(u64::from),
+        "rl24" => intreadwrite::av_rl24(buf).map(u64::from),
+        "rb32" => intreadwrite::av_rb32(buf).map(u64::from),
+        "rl32" => intreadwrite::av_rl32(buf).map(u64::from),
+        "rn32" => intreadwrite::av_rn32(buf).map(u64::from),
+        "rb48" => intreadwrite::av_rb48(buf),
+        "rl48" => intreadwrite::av_rl48(buf),
+        "rb64" => intreadwrite::av_rb64(buf),
+        "rl64" => intreadwrite::av_rl64(buf),
+        "rn64" => intreadwrite::av_rn64(buf),
+        "rba16" => intreadwrite::av_rba16(buf).map(u64::from),
+        "rla16" => intreadwrite::av_rla16(buf).map(u64::from),
+        "rna16" => intreadwrite::av_rna16(buf).map(u64::from),
+        "rba32" => intreadwrite::av_rba32(buf).map(u64::from),
+        "rla32" => intreadwrite::av_rla32(buf).map(u64::from),
+        "rna32" => intreadwrite::av_rna32(buf).map(u64::from),
+        "rba64" => intreadwrite::av_rba64(buf),
+        "rla64" => intreadwrite::av_rla64(buf),
+        "rna64" => intreadwrite::av_rna64(buf),
+        other => panic!("unknown byte-order read {other}"),
+    }
+}
+
+fn native_byteorder_record(kind: &str) -> bool {
+    kind.starts_with("rn") || kind.starts_with("wn")
+}
+
+fn byteorder_write(kind: &str, buf: &mut [u8], value: u64) -> Option<()> {
+    match kind {
+        "wb8" => intreadwrite::av_wb8(buf, value as u8),
+        "wl8" => intreadwrite::av_wl8(buf, value as u8),
+        "wb16" => intreadwrite::av_wb16(buf, value as u16),
+        "wl16" => intreadwrite::av_wl16(buf, value as u16),
+        "wn16" => intreadwrite::av_wn16(buf, value as u16),
+        "wb24" => intreadwrite::av_wb24(buf, value as u32),
+        "wl24" => intreadwrite::av_wl24(buf, value as u32),
+        "wb32" => intreadwrite::av_wb32(buf, value as u32),
+        "wl32" => intreadwrite::av_wl32(buf, value as u32),
+        "wn32" => intreadwrite::av_wn32(buf, value as u32),
+        "wb48" => intreadwrite::av_wb48(buf, value),
+        "wl48" => intreadwrite::av_wl48(buf, value),
+        "wb64" => intreadwrite::av_wb64(buf, value),
+        "wl64" => intreadwrite::av_wl64(buf, value),
+        "wn64" => intreadwrite::av_wn64(buf, value),
+        "wba16" => intreadwrite::av_wba16(buf, value as u16),
+        "wla16" => intreadwrite::av_wla16(buf, value as u16),
+        "wna16" => intreadwrite::av_wna16(buf, value as u16),
+        "wba32" => intreadwrite::av_wba32(buf, value as u32),
+        "wla32" => intreadwrite::av_wla32(buf, value as u32),
+        "wna32" => intreadwrite::av_wna32(buf, value as u32),
+        "wba64" => intreadwrite::av_wba64(buf, value),
+        "wla64" => intreadwrite::av_wla64(buf, value),
+        "wna64" => intreadwrite::av_wna64(buf, value),
+        other => panic!("unknown byte-order write {other}"),
+    }
+}
+
+fn byteorder_copy(kind: &str, dst: &mut [u8], src: &[u8]) -> Option<()> {
+    match kind {
+        "copy16u" => intreadwrite::av_copy16u(dst, src),
+        "copy32u" => intreadwrite::av_copy32u(dst, src),
+        "copy64u" => intreadwrite::av_copy64u(dst, src),
+        "copy128u" => intreadwrite::av_copy128u(dst, src),
+        "copy16" => intreadwrite::av_copy16(dst, src),
+        "copy32" => intreadwrite::av_copy32(dst, src),
+        "copy64" => intreadwrite::av_copy64(dst, src),
+        "copy128" => intreadwrite::av_copy128(dst, src),
+        other => panic!("unknown byte-order copy {other}"),
+    }
+}
+
+fn byteorder_zero(kind: &str, dst: &mut [u8]) -> Option<()> {
+    match kind {
+        "zero16" => intreadwrite::av_zero16(dst),
+        "zero32" => intreadwrite::av_zero32(dst),
+        "zero64" => intreadwrite::av_zero64(dst),
+        "zero128" => intreadwrite::av_zero128(dst),
+        other => panic!("unknown byte-order zero {other}"),
+    }
+}
+
+#[test]
+fn byteorder_matches_the_compiled_original() {
+    for fields in cases("bswap") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let input = u64::from_str_radix(fields[1], 16).unwrap();
+        let expected = u64::from_str_radix(fields[2], 16).unwrap();
+        let got = match bits {
+            16 => u64::from(bswap::av_bswap16(input as u16)),
+            32 => u64::from(bswap::av_bswap32(input as u32)),
+            64 => bswap::av_bswap64(input),
+            other => panic!("unknown swap width {other}"),
+        };
+        assert_eq!(got, expected, "swap {bits} of {input:#x}");
+    }
+
+    let big_endian = cfg!(target_endian = "big");
+    for fields in cases("intread") {
+        let kind = fields[0];
+        if big_endian && native_byteorder_record(kind) {
+            continue;
+        }
+        let input = hex_decode(fields[1]);
+        let expected = u64::from_str_radix(fields[2], 16).unwrap();
+        assert_eq!(byteorder_read(kind, &input), Some(expected), "read {kind}");
+    }
+
+    for fields in cases("intwrite") {
+        let kind = fields[0];
+        if big_endian && native_byteorder_record(kind) {
+            continue;
+        }
+        let value = u64::from_str_radix(fields[1], 16).unwrap();
+        let expected = hex_decode(fields[2]);
+        let mut buf = vec![0xaa; expected.len()];
+        let offset = if kind.contains('a') { 0 } else { 1 };
+        assert_eq!(
+            byteorder_write(kind, &mut buf[offset..], value),
+            Some(()),
+            "write {kind}"
+        );
+        assert_eq!(buf, expected, "write {kind}");
+    }
+
+    for fields in cases("intcopy") {
+        let kind = fields[0];
+        let src = hex_decode(fields[1]);
+        let expected = hex_decode(fields[2]);
+        let mut dst = vec![0xaa; expected.len()];
+        let offset = usize::from(kind.ends_with('u'));
+        assert_eq!(
+            byteorder_copy(kind, &mut dst[offset..], &src),
+            Some(()),
+            "copy {kind}"
+        );
+        assert_eq!(dst, expected, "copy {kind}");
+    }
+
+    for fields in cases("intzero") {
+        let kind = fields[0];
+        let expected = hex_decode(fields[1]);
+        let mut buf = vec![0xaa; expected.len()];
+        assert_eq!(byteorder_zero(kind, &mut buf), Some(()), "zero {kind}");
+        assert_eq!(buf, expected, "zero {kind}");
+    }
+
+    for fields in cases("intswap64") {
+        let mut a = hex_decode(fields[0]);
+        let mut b = hex_decode(fields[1]);
+        assert_eq!(intreadwrite::av_swap64(&mut a, &mut b), Some(()));
+        assert_eq!(a, hex_decode(fields[2]));
+        assert_eq!(b, hex_decode(fields[3]));
     }
 }
 

@@ -44,6 +44,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/avutil.h"
 #include "libavutil/base64.h"
 #include "libavutil/bprint.h"
+#include "libavutil/bswap.h"
 #include "libavutil/buffer.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/common.h"
@@ -60,6 +61,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/frame.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/imgutils_internal.h"
+#include "libavutil/intreadwrite.h"
 #include "libavutil/lls.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
@@ -6490,6 +6492,153 @@ static void imgutils_records(void)
     }
 }
 
+/* libavutil/bswap.h and intreadwrite.h: swaps, byte-order access and block
+ * helpers. The records use unaligned pointers for the unaligned macros and
+ * 8-byte-aligned buffers for the *A macros. */
+static void byteorder_records(void)
+{
+    static const uint8_t sample[16] = {
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe,
+    };
+    static const uint16_t swap16_values[] = { 0x0000, 0x1234, 0xffff };
+    static const uint32_t swap32_values[] = { 0x00000000, 0x12345678, 0xffffffff };
+    static const uint64_t swap64_values[] = {
+        0x0000000000000000ULL, 0x0123456789abcdefULL, 0xffffffffffffffffULL,
+    };
+
+#define READ_RECORD(name, macro, ptr, size) do { \
+        printf("intread %s ", name); \
+        print_hex((const uint8_t *)(ptr), size); \
+        printf(" %" PRIx64 "\n", (uint64_t)(macro(ptr))); \
+    } while (0)
+#define WRITE_RECORD(name, macro, value, offset) do { \
+        uint64_t buffer[4]; \
+        memset(buffer, 0xaa, sizeof(buffer)); \
+        macro((uint8_t *)buffer + (offset), (uint64_t)(value)); \
+        printf("intwrite %s %" PRIx64 " ", name, (uint64_t)(value)); \
+        print_hex((const uint8_t *)buffer, sizeof(buffer)); \
+        printf("\n"); \
+    } while (0)
+#define COPY_RECORD(name, macro, offset) do { \
+        uint64_t src[2], dst[4]; \
+        uint8_t *src_bytes = (uint8_t *)src; \
+        uint8_t *dst_bytes = (uint8_t *)dst; \
+        for (int i = 0; i < 16; i++) src_bytes[i] = (uint8_t)(i * 3 + 1); \
+        memset(dst, 0xaa, sizeof(dst)); \
+        macro(dst_bytes + (offset), src_bytes); \
+        printf("intcopy %s ", name); \
+        print_hex(src_bytes, 16); \
+        printf(" "); \
+        print_hex(dst_bytes, sizeof(dst)); \
+        printf("\n"); \
+    } while (0)
+#define ZERO_RECORD(name, macro) do { \
+        uint64_t buffer[4]; \
+        memset(buffer, 0xaa, sizeof(buffer)); \
+        macro((uint8_t *)buffer); \
+        printf("intzero %s ", name); \
+        print_hex((const uint8_t *)buffer, sizeof(buffer)); \
+        printf("\n"); \
+    } while (0)
+
+    for (unsigned i = 0; i < sizeof(swap16_values) / sizeof(*swap16_values); i++) {
+        uint16_t value = swap16_values[i];
+        printf("bswap 16 %04x %04x\n", (unsigned)value, (unsigned)av_bswap16(value));
+    }
+    for (unsigned i = 0; i < sizeof(swap32_values) / sizeof(*swap32_values); i++) {
+        uint32_t value = swap32_values[i];
+        printf("bswap 32 %08" PRIx32 " %08" PRIx32 "\n", value, av_bswap32(value));
+    }
+    for (unsigned i = 0; i < sizeof(swap64_values) / sizeof(*swap64_values); i++) {
+        uint64_t value = swap64_values[i];
+        printf("bswap 64 %016" PRIx64 " %016" PRIx64 "\n", value, av_bswap64(value));
+    }
+
+    READ_RECORD("rb8", AV_RB8, sample, 1);
+    READ_RECORD("rl8", AV_RL8, sample, 1);
+    READ_RECORD("rb16", AV_RB16, sample + 1, 2);
+    READ_RECORD("rl16", AV_RL16, sample + 1, 2);
+    READ_RECORD("rn16", AV_RN16, sample + 1, 2);
+    READ_RECORD("rb24", AV_RB24, sample + 1, 3);
+    READ_RECORD("rl24", AV_RL24, sample + 1, 3);
+    READ_RECORD("rb32", AV_RB32, sample + 1, 4);
+    READ_RECORD("rl32", AV_RL32, sample + 1, 4);
+    READ_RECORD("rn32", AV_RN32, sample + 1, 4);
+    READ_RECORD("rb48", AV_RB48, sample + 1, 6);
+    READ_RECORD("rl48", AV_RL48, sample + 1, 6);
+    READ_RECORD("rb64", AV_RB64, sample + 1, 8);
+    READ_RECORD("rl64", AV_RL64, sample + 1, 8);
+    READ_RECORD("rn64", AV_RN64, sample + 1, 8);
+
+    uint64_t aligned[2];
+    memcpy(aligned, sample, sizeof(aligned));
+    READ_RECORD("rba16", AV_RB16A, (const uint8_t *)aligned, 2);
+    READ_RECORD("rla16", AV_RL16A, (const uint8_t *)aligned, 2);
+    READ_RECORD("rna16", AV_RN16A, (const uint8_t *)aligned, 2);
+    READ_RECORD("rba32", AV_RB32A, (const uint8_t *)aligned, 4);
+    READ_RECORD("rla32", AV_RL32A, (const uint8_t *)aligned, 4);
+    READ_RECORD("rna32", AV_RN32A, (const uint8_t *)aligned, 4);
+    READ_RECORD("rba64", AV_RB64A, (const uint8_t *)aligned, 8);
+    READ_RECORD("rla64", AV_RL64A, (const uint8_t *)aligned, 8);
+    READ_RECORD("rna64", AV_RN64A, (const uint8_t *)aligned, 8);
+
+    WRITE_RECORD("wb8", AV_WB8, 0x5a, 1);
+    WRITE_RECORD("wl8", AV_WL8, 0x5a, 1);
+    WRITE_RECORD("wb16", AV_WB16, 0x1234, 1);
+    WRITE_RECORD("wl16", AV_WL16, 0x1234, 1);
+    WRITE_RECORD("wn16", AV_WN16, 0x1234, 1);
+    WRITE_RECORD("wb24", AV_WB24, 0x123456, 1);
+    WRITE_RECORD("wl24", AV_WL24, 0x123456, 1);
+    WRITE_RECORD("wb32", AV_WB32, 0x12345678, 1);
+    WRITE_RECORD("wl32", AV_WL32, 0x12345678, 1);
+    WRITE_RECORD("wn32", AV_WN32, 0x12345678, 1);
+    WRITE_RECORD("wb48", AV_WB48, 0x123456789abc, 1);
+    WRITE_RECORD("wl48", AV_WL48, 0x123456789abc, 1);
+    WRITE_RECORD("wb64", AV_WB64, 0x0123456789abcdef, 1);
+    WRITE_RECORD("wl64", AV_WL64, 0x0123456789abcdef, 1);
+    WRITE_RECORD("wn64", AV_WN64, 0x0123456789abcdef, 1);
+
+    WRITE_RECORD("wba16", AV_WB16A, 0x1234, 0);
+    WRITE_RECORD("wla16", AV_WL16A, 0x1234, 0);
+    WRITE_RECORD("wna16", AV_WN16A, 0x1234, 0);
+    WRITE_RECORD("wba32", AV_WB32A, 0x12345678, 0);
+    WRITE_RECORD("wla32", AV_WL32A, 0x12345678, 0);
+    WRITE_RECORD("wna32", AV_WN32A, 0x12345678, 0);
+    WRITE_RECORD("wba64", AV_WB64A, 0x0123456789abcdef, 0);
+    WRITE_RECORD("wla64", AV_WL64A, 0x0123456789abcdef, 0);
+    WRITE_RECORD("wna64", AV_WN64A, 0x0123456789abcdef, 0);
+
+    COPY_RECORD("copy16u", AV_COPY16U, 1);
+    COPY_RECORD("copy32u", AV_COPY32U, 1);
+    COPY_RECORD("copy64u", AV_COPY64U, 1);
+    COPY_RECORD("copy128u", AV_COPY128U, 1);
+    COPY_RECORD("copy16", AV_COPY16, 0);
+    COPY_RECORD("copy32", AV_COPY32, 0);
+    COPY_RECORD("copy64", AV_COPY64, 0);
+    COPY_RECORD("copy128", AV_COPY128, 0);
+
+    ZERO_RECORD("zero16", AV_ZERO16);
+    ZERO_RECORD("zero32", AV_ZERO32);
+    ZERO_RECORD("zero64", AV_ZERO64);
+    ZERO_RECORD("zero128", AV_ZERO128);
+
+    {
+        uint64_t a = 0x0123456789abcdefULL;
+        uint64_t b = 0xfedcba9876543210ULL;
+        uint64_t old_a = a;
+        uint64_t old_b = b;
+        AV_SWAP64(&a, &b);
+        printf("intswap64 %016" PRIx64 " %016" PRIx64 " %016" PRIx64 " %016" PRIx64 "\n",
+               old_a, old_b, a, b);
+    }
+
+#undef READ_RECORD
+#undef WRITE_RECORD
+#undef COPY_RECORD
+#undef ZERO_RECORD
+}
+
 int main(void)
 {
     static const int lengths[] = { 0, 1, 2, 3, 4, 5, 7, 16, 31, 64, 255, 512 };
@@ -6586,6 +6735,7 @@ int main(void)
     delta_records();
     intmath_records();
     common_records();
+    byteorder_records();
     avstring_records();
     bprint_records();
     dict_records();
