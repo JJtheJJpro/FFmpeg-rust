@@ -50,6 +50,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/cpu.h"
 #include "libavutil/csp.h"
 #include "libavutil/dict.h"
+#include "libavutil/display.h"
 #include "libavutil/eval.h"
 #include "libavutil/intmath.h"
 #include "libavutil/x86/cpu.h"
@@ -5433,6 +5434,53 @@ static void csp_records(void)
     }
 }
 
+/* libavutil/display.c: display rotation and flip matrices. */
+static void print_matrix_ints(const int32_t matrix[9])
+{
+    for (int i = 0; i < 9; i++)
+        printf(" %d", matrix[i]);
+}
+
+static void display_records(void)
+{
+    static const double angles[] = {
+        0.0, 30.0, 45.0, 90.0, 135.0, 180.0, -45.0, -90.0, 270.0, 360.0, 1e-9,
+    };
+    for (unsigned i = 0; i < sizeof(angles) / sizeof(*angles); i++) {
+        int32_t matrix[9];
+        av_display_rotation_set(matrix, angles[i]);
+        printf("displayset %016" PRIx64, bits_of(angles[i]));
+        print_matrix_ints(matrix);
+        printf("\n");
+    }
+
+    static const int32_t matrices[][9] = {
+        { 65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30 },
+        { 0, 65536, 0, -65536, 0, 0, 0, 0, 1 << 30 },
+        { -65536, 0, 0, 0, -65536, 0, 0, 0, 1 << 30 },
+        { 0, -65536, 0, 65536, 0, 0, 0, 0, 1 << 30 },
+        { 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+        { 12000, -34000, 500, 22000, 9000, -100, 700, 800, 1 << 30 },
+        { 1, 2, 3, 4, 5, 6, 7, 8, 9 },
+    };
+    for (unsigned i = 0; i < sizeof(matrices) / sizeof(*matrices); i++) {
+        printf("displayget");
+        print_matrix_ints(matrices[i]);
+        printf(" %016" PRIx64 "\n", bits_of(av_display_rotation_get(matrices[i])));
+    }
+
+    static const int flips[][2] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 0, 0 } };
+    for (unsigned i = 0; i < sizeof(flips) / sizeof(*flips); i++) {
+        int32_t matrix[9];
+        av_display_rotation_set(matrix, 45.0);
+        printf("displayflip %d %d", flips[i][0], flips[i][1]);
+        print_matrix_ints(matrix);
+        av_display_matrix_flip(matrix, flips[i][0], flips[i][1]);
+        print_matrix_ints(matrix);
+        printf("\n");
+    }
+}
+
 /* libavutil/timecode.c and timecode_internal.c: SMPTE timecode helpers. */
 static void timecode_records(void)
 {
@@ -6456,6 +6504,7 @@ int main(void)
     fifo_records();
     audio_fifo_records();
     csp_records();
+    display_records();
     timecode_records();
     frame_records();
     imgutils_records();

@@ -18,6 +18,7 @@ pub mod cpu;
 pub mod crc;
 pub mod csp;
 pub mod dict;
+pub mod display;
 pub mod error;
 pub mod eval;
 pub mod fifo;

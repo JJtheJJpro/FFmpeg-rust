@@ -14,8 +14,8 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, buffer, channel_layout, common, crc, csp, dict,
-    error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc, pixfmt,
-    rational, samplefmt, side_data, timecode, timecode_internal,
+    display, error, eval, fifo, frame, imgutils, intmath, mathematics, opt, parseutils, pixdesc,
+    pixfmt, rational, samplefmt, side_data, timecode, timecode_internal,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -6920,12 +6920,12 @@ fn csp_zero_xy() -> csp::CieXy {
     }
 }
 
-fn csp_expected(field: &str) -> f64 {
+fn reference_f64(field: &str) -> f64 {
     f64::from_bits(u64::from_str_radix(field, 16).unwrap())
 }
 
-fn csp_assert_bits(got: f64, field: &str) {
-    let expected = csp_expected(field);
+fn assert_f64_bits(got: f64, field: &str) {
+    let expected = reference_f64(field);
     if expected.is_nan() {
         assert!(got.is_nan(), "expected NaN, got {got:?}");
     } else {
@@ -6936,8 +6936,8 @@ fn csp_assert_bits(got: f64, field: &str) {
 // The C build and the Rust standard library can round `pow` and `log`
 // differently by one ULP. Transfer records keep the exact C bit pattern and
 // allow that single-step difference.
-fn csp_assert_close_bits(got: f64, field: &str) {
-    let expected = csp_expected(field);
+fn assert_f64_close_bits(got: f64, field: &str) {
+    let expected = reference_f64(field);
     if expected.is_nan() {
         assert!(got.is_nan(), "expected NaN, got {got:?}");
         return;
@@ -7012,8 +7012,8 @@ fn csp_matches_the_compiled_original() {
 
     for fields in cases("cspgamma") {
         let id: i32 = fields[0].parse().unwrap();
-        csp_assert_bits(csp::av_csp_approximate_trc_gamma(id), fields[1]);
-        csp_assert_bits(csp::av_csp_approximate_eotf_gamma(id), fields[2]);
+        assert_f64_bits(csp::av_csp_approximate_trc_gamma(id), fields[1]);
+        assert_f64_bits(csp::av_csp_approximate_eotf_gamma(id), fields[2]);
     }
 
     for fields in cases("csptrc") {
@@ -7022,12 +7022,12 @@ fn csp_matches_the_compiled_original() {
         let trc = csp::av_csp_trc_func_from_id(id);
         assert_eq!(trc.is_some(), fields[2] == "1");
         if let Some(trc) = trc {
-            csp_assert_close_bits(trc(input), fields[3]);
+            assert_f64_close_bits(trc(input), fields[3]);
         }
         let inv = csp::av_csp_trc_func_inv_from_id(id);
         assert_eq!(inv.is_some(), fields[4] == "1");
         if let Some(inv) = inv {
-            csp_assert_close_bits(inv(input), fields[5]);
+            assert_f64_close_bits(inv(input), fields[5]);
         }
     }
 
@@ -7045,7 +7045,7 @@ fn csp_matches_the_compiled_original() {
         if let Some(eotf) = eotf {
             let got = eotf(lw, lb, input);
             for (channel, field) in got.iter().zip(&fields[7..10]) {
-                csp_assert_close_bits(*channel, field);
+                assert_f64_close_bits(*channel, field);
             }
         }
         let inv = csp::av_csp_itu_eotf_inv(id);
@@ -7053,9 +7053,44 @@ fn csp_matches_the_compiled_original() {
         if let Some(inv) = inv {
             let got = inv(lw, lb, input);
             for (channel, field) in got.iter().zip(&fields[11..14]) {
-                csp_assert_close_bits(*channel, field);
+                assert_f64_close_bits(*channel, field);
             }
         }
+    }
+}
+
+fn display_matrix(fields: &[&str], first: usize) -> display::DisplayMatrix {
+    let mut matrix = [0; 9];
+    for (index, value) in matrix.iter_mut().enumerate() {
+        *value = fields[first + index].parse().unwrap();
+    }
+    matrix
+}
+
+#[test]
+fn display_matches_the_compiled_original() {
+    for fields in cases("displayset") {
+        let angle = reference_f64(fields[0]);
+        let mut matrix = [0; 9];
+        display::av_display_rotation_set(&mut matrix, angle);
+        assert_eq!(matrix, display_matrix(&fields, 1), "angle {angle}");
+    }
+
+    for fields in cases("displayget") {
+        let matrix = display_matrix(&fields, 0);
+        assert_f64_close_bits(display::av_display_rotation_get(&matrix), fields[9]);
+    }
+
+    for fields in cases("displayflip") {
+        let horizontal = fields[0] == "1";
+        let vertical = fields[1] == "1";
+        let mut matrix = display_matrix(&fields, 2);
+        display::av_display_matrix_flip(&mut matrix, horizontal, vertical);
+        assert_eq!(
+            matrix,
+            display_matrix(&fields, 11),
+            "flip {horizontal} {vertical}"
+        );
     }
 }
 
