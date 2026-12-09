@@ -63,6 +63,8 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/imgutils_internal.h"
 #include "libavutil/intfloat.h"
 #include "libavutil/intreadwrite.h"
+#include "libavutil/lfg.h"
+#include "libavutil/md5.h"
 #include "libavutil/lls.h"
 #include "libavutil/log.h"
 #include "libavutil/mathematics.h"
@@ -6958,6 +6960,87 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void md5_records(void)
+{
+    uint8_t buf[512];
+    for (int i = 0; i < 512; i++)
+        buf[i] = (uint8_t)(i * 37 + 11);
+
+    static const int lengths[] = { 0, 1, 3, 55, 56, 57, 63, 64, 65, 200, 511, 512 };
+    for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+        uint8_t digest[16];
+        av_md5_sum(digest, buf, lengths[i]);
+        printf("md5 %d ", lengths[i]);
+        print_hex(digest, 16);
+        printf("\n");
+    }
+
+    static const int chunks[] = { 1, 7, 64 };
+    for (unsigned i = 0; i < sizeof(chunks) / sizeof(*chunks); i++) {
+        struct AVMD5 *ctx = av_md5_alloc();
+        uint8_t digest[16];
+        av_md5_init(ctx);
+        for (int pos = 0; pos < 512; pos += chunks[i])
+            av_md5_update(ctx, buf + pos, FFMIN(chunks[i], 512 - pos));
+        av_md5_final(ctx, digest);
+        printf("md5chunks 512 %d ", chunks[i]);
+        print_hex(digest, 16);
+        printf("\n");
+        av_free(ctx);
+    }
+}
+
+static void lfg_records(void)
+{
+    static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
+    for (unsigned i = 0; i < sizeof(seeds) / sizeof(*seeds); i++) {
+        AVLFG ctx;
+        av_lfg_init(&ctx, seeds[i]);
+        printf("lfg %08x", seeds[i]);
+        for (int j = 0; j < 70; j++)
+            printf(" %08x", av_lfg_get(&ctx));
+        printf("\n");
+    }
+
+    static const unsigned mlfg_seeds[] = { 1, 0xdeadbeef };
+    for (unsigned i = 0; i < sizeof(mlfg_seeds) / sizeof(*mlfg_seeds); i++) {
+        AVLFG ctx;
+        av_lfg_init(&ctx, mlfg_seeds[i]);
+        printf("mlfg %08x", mlfg_seeds[i]);
+        for (int j = 0; j < 70; j++)
+            printf(" %08x", av_mlfg_get(&ctx));
+        printf("\n");
+    }
+
+    static const unsigned bmg_seeds[] = { 0, 1, 2, 0xdeadbeef };
+    for (unsigned i = 0; i < sizeof(bmg_seeds) / sizeof(*bmg_seeds); i++) {
+        AVLFG ctx;
+        double out[2];
+        av_lfg_init(&ctx, bmg_seeds[i]);
+        av_bmg_get(&ctx, out);
+        printf("bmg %08x %016" PRIx64 " %016" PRIx64 "\n", bmg_seeds[i],
+               av_double2int(out[0]), av_double2int(out[1]));
+    }
+
+    uint8_t buf[512];
+    for (int i = 0; i < 512; i++)
+        buf[i] = (uint8_t)(i * 37 + 11);
+
+    static const int lengths[] = { 0, 1, 63, 64, 65, 200, 512 };
+    for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+        AVLFG ctx;
+        av_lfg_init_from_data(&ctx, buf, lengths[i]);
+        printf("lfgdata %d", lengths[i]);
+        for (int j = 0; j < 70; j++)
+            printf(" %08x", av_lfg_get(&ctx));
+        printf("\n");
+    }
+
+    AVLFG ctx;
+    int ret = av_lfg_init_from_data(&ctx, buf, UINT_MAX / 128U + 1);
+    printf("lfgdatalimit %u %d\n", UINT_MAX / 128U + 1, ret);
+}
+
 static void intfloat_records(void)
 {
     static const uint32_t words32[] = {
@@ -7119,6 +7202,8 @@ int main(void)
     frame_records();
     imgutils_records();
     intfloat_records();
+    md5_records();
+    lfg_records();
 
     return 0;
 }

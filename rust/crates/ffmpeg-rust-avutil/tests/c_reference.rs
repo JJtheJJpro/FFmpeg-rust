@@ -14,9 +14,9 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
-    dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, log,
-    mathematics, mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data, timecode,
-    timecode_internal, uuid,
+    dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, lfg, log,
+    mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data,
+    timecode, timecode_internal, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,6 +41,16 @@ fn cases(kind: &'static str) -> Vec<Vec<&'static str>> {
             (parts.next()? == kind).then(|| parts.collect())
         })
         .collect()
+}
+
+/// Cases for a record kind, failing when the file has none of that kind.
+fn required_cases(kind: &'static str) -> Vec<Vec<&'static str>> {
+    let found = cases(kind);
+    assert!(
+        !found.is_empty(),
+        "reference records for {kind} are missing"
+    );
+    found
 }
 
 /// A hex field where `-` stands for the empty string.
@@ -7597,6 +7607,92 @@ fn intfloat_matches_the_compiled_original() {
             u64::from_str_radix(fields[1], 16).unwrap(),
             "intfloat64 {bits:016x}"
         );
+    }
+}
+
+#[test]
+fn md5_matches_the_compiled_original() {
+    let data = data();
+    for fields in required_cases("md5") {
+        let len: usize = fields[0].parse().unwrap();
+        assert_eq!(
+            md5::av_md5_sum(&data[..len]).as_slice(),
+            hex_field(fields[1]).as_slice(),
+            "md5 len {len}"
+        );
+    }
+
+    for fields in required_cases("md5chunks") {
+        let len: usize = fields[0].parse().unwrap();
+        let chunk: usize = fields[1].parse().unwrap();
+        let mut ctx = md5::Md5::new();
+        for piece in data[..len].chunks(chunk) {
+            ctx.update(piece);
+        }
+        assert_eq!(
+            ctx.finalize().as_slice(),
+            hex_field(fields[2]).as_slice(),
+            "md5 {len} in {chunk}-byte chunks"
+        );
+    }
+}
+
+#[test]
+fn lfg_matches_the_compiled_original() {
+    let data = data();
+
+    for fields in required_cases("lfg") {
+        let seed = u32::from_str_radix(fields[0], 16).unwrap();
+        let mut lfg = lfg::Lfg::new(seed);
+        for (step, expected) in fields[1..].iter().enumerate() {
+            assert_eq!(
+                lfg.get(),
+                u32::from_str_radix(expected, 16).unwrap(),
+                "lfg seed {seed:08x} step {step}"
+            );
+        }
+    }
+
+    for fields in required_cases("mlfg") {
+        let seed = u32::from_str_radix(fields[0], 16).unwrap();
+        let mut lfg = lfg::Lfg::new(seed);
+        for (step, expected) in fields[1..].iter().enumerate() {
+            assert_eq!(
+                lfg.mlfg_get(),
+                u32::from_str_radix(expected, 16).unwrap(),
+                "mlfg seed {seed:08x} step {step}"
+            );
+        }
+    }
+
+    for fields in required_cases("bmg") {
+        let seed = u32::from_str_radix(fields[0], 16).unwrap();
+        let mut lfg = lfg::Lfg::new(seed);
+        let [x, y] = lfg.bmg_get();
+        assert_f64_close_bits(x, fields[1]);
+        assert_f64_close_bits(y, fields[2]);
+    }
+
+    for fields in required_cases("lfgdata") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut lfg = lfg::Lfg::from_data(&data[..len]).unwrap();
+        for (step, expected) in fields[1..].iter().enumerate() {
+            assert_eq!(
+                lfg.get(),
+                u32::from_str_radix(expected, 16).unwrap(),
+                "lfgdata len {len} step {step}"
+            );
+        }
+    }
+
+    for fields in required_cases("lfgdatalimit") {
+        let len: usize = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        let too_long = vec![0u8; len];
+        assert!(matches!(
+            lfg::Lfg::from_data(&too_long),
+            Err(error) if error == expected
+        ));
     }
 }
 
