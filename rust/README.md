@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 1.59%
+Progress: 1.63%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data`, `timecode`, `uuid` | Ported, 248 unit tests and 89 compiled-C reference tests passing, 77 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `rational`, `samplefmt`, `side_data`, `timecode`, `timestamp`, `uuid` | Ported, 250 unit tests and 90 compiled-C reference tests passing, 79 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,253 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,283 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -55,7 +55,8 @@ Progress: 1.59%
 | `libavutil/{csp.c,csp.h}` | Luma coefficients and color-primary tables, gamut-description lookup and round-trip detection, approximate TRC/EOTF gamma tables, and the full set of transfer and display EOTF functions in both directions; `verified` (table and function pointers become `Option` values; recorded floating-point values allow at most one ULP of libm difference) |
 | `libavutil/{uuid.c,uuid.h}` | Standard, range and URN UUID parsing with ASCII case folding, lowercase serialization, equality, copy and nil helpers; `verified` (UUIDs are fixed 16-byte arrays; parsing returns `Result<Uuid, i32>` and serialization returns `String`) |
 | `libavutil/{timecode.c,timecode.h,timecode_internal.c,timecode_internal.h}` | NTSC drop-frame adjustment, frame-rate checks, SMPTE field packing and unpacking, the `hh:mm:ss[:;.]ff`, SMPTE and MPEG strings, and component/string initialization; `verified` (string functions return `String`; the original warning log has no sink; initializers return `Result<Timecode, i32>`) |
-| Everything else in the manifest | `not_started` (4,778 rows) |
+| `libavutil/{timestamp.c,timestamp.h}` | Timestamp and timestamp-time strings with `NOPTS` handling, adaptive decimal precision, trailing-zero trimming and the 32-byte C buffer limit; `verified` (functions return `String` and take the timebase by value; `av_ts_make_time_string2` merges into `av_ts_make_time_string`) |
+| Everything else in the manifest | `not_started` (4,776 rows) |
 
 ## Check the workspace
 

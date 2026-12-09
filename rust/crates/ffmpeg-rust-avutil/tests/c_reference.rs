@@ -16,7 +16,7 @@ use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
     dict, display, error, eval, fifo, frame, imgutils, intfloat, intmath, intreadwrite, lfg, log,
     mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt, rational, samplefmt, side_data,
-    timecode, timecode_internal, uuid,
+    timecode, timecode_internal, timestamp, uuid,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7693,6 +7693,24 @@ fn lfg_matches_the_compiled_original() {
             lfg::Lfg::from_data(&too_long),
             Err(error) if error == expected
         ));
+    }
+}
+
+#[test]
+fn timestamp_matches_the_compiled_original() {
+    for fields in required_cases("tstr") {
+        let ts: i64 = fields[0].parse().unwrap();
+        assert_eq!(timestamp::av_ts_make_string(ts), fields[1], "ts {ts}");
+    }
+
+    for fields in required_cases("ttime") {
+        let ts: i64 = fields[0].parse().unwrap();
+        let tb = rational::make_q(fields[1].parse().unwrap(), fields[2].parse().unwrap());
+        assert_eq!(
+            timestamp::av_ts_make_time_string(ts, tb),
+            fields[3],
+            "ts {ts}, tb {tb:?}"
+        );
     }
 }
 

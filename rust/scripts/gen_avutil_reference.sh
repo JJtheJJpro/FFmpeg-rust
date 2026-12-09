@@ -70,6 +70,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
 #include "libavutil/opt.h"
+#include "libavutil/timestamp.h"
 #include "libavutil/parseutils.h"
 #include "libavutil/pixdesc.h"
 #include "libavutil/rational.h"
@@ -6960,6 +6961,42 @@ static void byteorder_records(void)
 #undef ZERO_RECORD
 }
 
+static void timestamp_records(void)
+{
+    static const int64_t stamps[] = {
+        INT64_MIN, INT64_MIN + 1, -90000, -1, 0, 1, 23, 1000, 90000,
+        1234567, INT64_C(1) << 40, INT64_MAX,
+    };
+    for (unsigned i = 0; i < sizeof(stamps) / sizeof(*stamps); i++)
+        printf("tstr %" PRId64 " %s\n", stamps[i], av_ts2str(stamps[i]));
+
+    static const struct { int64_t ts; int num; int den; } times[] = {
+        { AV_NOPTS_VALUE, 1, 1000 },
+        { AV_NOPTS_VALUE, -1, 1 },
+        { 0, 1, 1000 },
+        { 0, -1, 1 },
+        { 1, 1, 1000 },
+        { -1, 1, 1000 },
+        { 1, 1, 3 },
+        { 10, 1, 7 },
+        { 123456, 1, 90000 },
+        { 90000, 1, 90000 },
+        { 1, 1001, 30000 },
+        { 1, 1, 1000000000 },
+        { -1, 1, 1000000000 },
+        { INT64_MAX, 1000000, 1 },
+        { INT64_MIN + 1, 1, 1 },
+        { INT64_MIN + 1, -1000, 1 },
+        { 100, 0, 1 },
+        { 42, 24000, 1001 },
+    };
+    for (unsigned i = 0; i < sizeof(times) / sizeof(*times); i++) {
+        AVRational tb = { times[i].num, times[i].den };
+        printf("ttime %" PRId64 " %d %d %s\n", times[i].ts, times[i].num,
+               times[i].den, av_ts2timestr(times[i].ts, &tb));
+    }
+}
+
 static void md5_records(void)
 {
     uint8_t buf[512];
@@ -7199,6 +7236,7 @@ int main(void)
     display_records();
     uuid_records();
     timecode_records();
+    timestamp_records();
     frame_records();
     imgutils_records();
     intfloat_records();
