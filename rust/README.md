@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 1.92%
+Progress: 1.96%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `sha`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 263 unit tests and 97 compiled-C reference tests passing, 93 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `sha`, `sha512`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 266 unit tests and 98 compiled-C reference tests passing, 95 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,459 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 16,522 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -34,7 +34,8 @@ Progress: 1.92%
 | `libavutil/{common.h,intmath.h,intmath.c}` | Clipping, saturation and rounding helpers, popcount/parity, integer logarithms and bit counts, and the UTF-8/UTF-16 conversions; `verified` |
 | `libavutil/intfloat.h` | Integer/float bit reinterpretation for 32- and 64-bit values with `av_int2float`, `av_float2int`, `av_int2double` and `av_double2int`; `verified` (the union type punning becomes `from_bits`/`to_bits`, so NaN payloads and negative zero keep their exact bits) |
 | `libavutil/{md5.c,md5.h}` | MD5 hashing with buffered updates and one-shot digests; `verified` (`Md5` owns its context and `finalize` consumes it; `av_md5_alloc` and `av_md5_size` have no Rust equivalent) |
-| `libavutil/{sha.c,sha.h}` | SHA-1, SHA-224 and SHA-256 with the original buffering, padding and big-endian digests; `verified` (`Sha` owns its context and `finalize` consumes it; `av_sha_alloc` and `av_sha_size` have no Rust equivalent; SHA-384/512 stay with the unported `sha512.c`) |
+| `libavutil/{sha.c,sha.h}` | SHA-1, SHA-224 and SHA-256 with the original buffering, padding and big-endian digests; `verified` (`Sha` owns its context and `finalize` consumes it; `av_sha_alloc` and `av_sha_size` have no Rust equivalent) |
+| `libavutil/{sha512.c,sha512.h}` | SHA-512/224, SHA-512/256, SHA-384 and SHA-512 with the original buffering, padding and big-endian digests; `verified` (`Sha512` owns its context and `finalize` consumes it; `av_sha512_alloc` and `av_sha512_size` have no Rust equivalent; the 128-bit length field keeps its high half zero because the original counts only 64 bits) |
 | `libavutil/{lfg.c,lfg.h}` | Lagged Fibonacci and multiplicative generators seeded from a 32-bit seed or binary data, plus the Box-Muller Gaussian pair; `verified` (`Lfg` owns its state; `from_data` returns `Result` and rejects lengths over `UINT_MAX / 128` with `AVERROR(EINVAL)`) |
 | `libavutil/{mem.c,mem.h}` | Checked size multiplication, the `INT_MAX` block limit, fallible zero-filled `Vec<u8>` allocation and realloc helpers, `av_strdup`/`av_strndup`/`av_memdup`, the repeating `av_memcpy_backptr` copy and the `av_fast_realloc`/`av_fast_malloc` growth policy; `verified` (blocks are owned by `Vec`; `av_free`/`av_freep` become `drop`, dynarray adds become `Vec::push`, and `av_malloc`/`av_realloc` zero new bytes where the original leaves them uninitialized) |
 | `libavutil/{log.c,log.h}` | Levels, flags, categories, `AV_LOG_C`, device-category predicates, the default item/category helpers, `av_log`/`av_vlog`/`av_log_once`, level and flag state, callbacks, line formatting, the default stderr sink with time/date prefixes and repeat suppression, and the sample/missing-feature helpers; `verified` (`LogContext` replaces object pointers, callbacks receive a formatted message, colors and the terminal-only interim repeat line are omitted, prefixes have no pointer values, and time/date prefixes use the Windows CRT) |
@@ -64,7 +65,7 @@ Progress: 1.92%
 | `libavutil/{avutil.h,utils.c}` | Media and picture type values and strings, time-base and lambda constants, `AV_NOPTS_VALUE`, `av_x_if_null`, `av_fourcc_make_string` and the deprecated FPU assertion; `verified` (lookups return `Option`; FourCC text returns `String`) |
 | `libavutil/{version.h,version.c}` | The version components, `AV_VERSION_INT` helpers, `LIBAVUTIL_VERSION`/`LIBAVUTIL_IDENT` and `avutil_version`, plus the build-info functions; `verified` (build-info strings describe the Rust build, not the C build) |
 | `libavutil/{video_enc_params.c,video_enc_params.h}` | Frame and block quantization parameters, the `AV_VIDEO_ENC_PARAMS_*` type values, the C header and block layout, allocation with an owned block array, byte conversion and frame side-data creation; `verified` (the per-block array becomes a `Vec`; allocation returns `Result`; `create_side_data` returns the `FrameSideData`) |
-| Everything else in the manifest | `not_started` (4,762 rows) |
+| Everything else in the manifest | `not_started` (4,760 rows) |
 
 ## Check the workspace
 

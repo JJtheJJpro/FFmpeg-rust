@@ -45,6 +45,7 @@ pub mod qsort;
 pub mod rational;
 pub mod samplefmt;
 pub mod sha;
+pub mod sha512;
 pub mod side_data;
 pub mod stereo3d;
 pub mod timecode;

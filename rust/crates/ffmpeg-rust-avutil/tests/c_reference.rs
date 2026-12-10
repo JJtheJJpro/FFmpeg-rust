@@ -16,7 +16,7 @@ use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout, common,
     crc, csp, dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath,
     intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils,
-    pixdesc, pixfmt, qsort, rational, samplefmt, sha, side_data, stereo3d, timecode,
+    pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data, stereo3d, timecode,
     timecode_internal, timestamp, utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
@@ -7696,6 +7696,48 @@ fn sha_matches_the_compiled_original() {
         let expected: i32 = fields[1].parse().unwrap();
         let err = sha::Sha::new(bits).err().expect("invalid width accepted");
         assert_eq!(err, expected, "sha init {bits}");
+    }
+}
+
+#[test]
+fn sha512_matches_the_compiled_original() {
+    let data = data();
+    for fields in required_cases("sha512") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let len: usize = fields[1].parse().unwrap();
+        let mut ctx = sha512::Sha512::new(bits).unwrap();
+        ctx.update(&data[..len]);
+        let digest = ctx.finalize();
+        assert_eq!(
+            &digest[..bits as usize / 8],
+            hex_field(fields[2]).as_slice(),
+            "sha512-{bits} len {len}"
+        );
+    }
+
+    for fields in required_cases("sha512chunks") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let len: usize = fields[1].parse().unwrap();
+        let chunk: usize = fields[2].parse().unwrap();
+        let mut ctx = sha512::Sha512::new(bits).unwrap();
+        for piece in data[..len].chunks(chunk) {
+            ctx.update(piece);
+        }
+        let digest = ctx.finalize();
+        assert_eq!(
+            &digest[..bits as usize / 8],
+            hex_field(fields[3]).as_slice(),
+            "sha512-{bits} {len} in {chunk}-byte chunks"
+        );
+    }
+
+    for fields in required_cases("sha512err") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        let err = sha512::Sha512::new(bits)
+            .err()
+            .expect("invalid width accepted");
+        assert_eq!(err, expected, "sha512 init {bits}");
     }
 }
 
