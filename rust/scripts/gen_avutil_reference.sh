@@ -81,6 +81,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/parseutils.h"
 #include "libavutil/pixdesc.h"
 #include "libavutil/qsort.h"
+#include "libavutil/rc4.h"
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
 #include "libavutil/sha.h"
@@ -7669,6 +7670,56 @@ static void aes_ctr_records(void)
     av_aes_ctr_free(ctr);
 }
 
+static void rc4_records(void)
+{
+    static const int key_lens[] = { 1, 5, 7, 8, 16, 32 };
+    static const int chunks[] = { 5, 11, 20, 28 };
+    uint8_t key[32], out[64], buf[64];
+
+    for (int i = 0; i < 32; i++)
+        key[i] = (uint8_t)(i * 7 + 3);
+
+    for (unsigned i = 0; i < sizeof(key_lens) / sizeof(*key_lens); i++) {
+        int len = key_lens[i];
+        AVRC4 *ctx = av_rc4_alloc();
+        av_rc4_init(ctx, key, len * 8, 0);
+        av_rc4_crypt(ctx, out, NULL, 32, NULL, 0);
+        printf("rc4ks %d ", len);
+        print_hex(out, 32);
+        printf("\n");
+        av_free(ctx);
+
+        ctx = av_rc4_alloc();
+        av_rc4_init(ctx, key, len * 8, 0);
+        av_rc4_crypt(ctx, out, data, 64, NULL, 0);
+        printf("rc4crypt %d ", len);
+        print_hex(out, 64);
+        printf("\n");
+        av_free(ctx);
+
+        ctx = av_rc4_alloc();
+        av_rc4_init(ctx, key, len * 8, 0);
+        int pos = 0;
+        for (int j = 0; j < 4; j++) {
+            av_rc4_crypt(ctx, out + pos, data + pos, chunks[j], NULL, 0);
+            pos += chunks[j];
+        }
+        printf("rc4chunks %d ", len);
+        print_hex(out, 64);
+        printf("\n");
+        av_free(ctx);
+
+        ctx = av_rc4_alloc();
+        av_rc4_init(ctx, key, len * 8, 0);
+        memcpy(buf, data, 64);
+        av_rc4_crypt(ctx, buf, buf, 64, NULL, 0);
+        printf("rc4inplace %d ", len);
+        print_hex(buf, 64);
+        printf("\n");
+        av_free(ctx);
+    }
+}
+
 static void murmur3_records(void)
 {
     static const uint64_t seeds[] = { 0, 1, UINT64_C(0xdeadbeef), UINT64_MAX };
@@ -7954,6 +8005,7 @@ int main(void)
     hmac_records();
     aes_records();
     aes_ctr_records();
+    rc4_records();
     murmur3_records();
     lfg_records();
 

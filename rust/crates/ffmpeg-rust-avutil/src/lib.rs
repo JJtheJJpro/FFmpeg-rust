@@ -47,6 +47,7 @@ pub mod pixdesc;
 pub mod pixfmt;
 pub mod qsort;
 pub mod rational;
+pub mod rc4;
 pub mod samplefmt;
 pub mod sha;
 pub mod sha512;

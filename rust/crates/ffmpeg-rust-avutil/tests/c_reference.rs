@@ -16,8 +16,8 @@ use ffmpeg_rust_avutil::{
     adler32, aes, aes_ctr, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer,
     channel_layout, common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac,
     imgutils, intfloat, intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics,
-    md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512,
-    side_data, stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version,
+    md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, rc4, samplefmt, sha,
+    sha512, side_data, stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version,
     video_enc_params,
 };
 use std::sync::Arc;
@@ -7890,6 +7890,50 @@ fn aes_matches_the_compiled_original() {
             .err()
             .expect("invalid width accepted");
         assert_eq!(err, expected, "aes init {bits}");
+    }
+}
+
+#[test]
+fn rc4_matches_the_compiled_original() {
+    let data = data();
+    let key: Vec<u8> = (0..32).map(|i| (i * 7 + 3) as u8).collect();
+
+    for fields in required_cases("rc4ks") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut rc4 = rc4::Rc4::new(&key[..len]).unwrap();
+        let mut out = [0u8; 32];
+        rc4.keystream(&mut out);
+        assert_eq!(hex_encode(&out), fields[1], "{len}-byte key");
+    }
+
+    for fields in required_cases("rc4crypt") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut rc4 = rc4::Rc4::new(&key[..len]).unwrap();
+        let mut out = [0u8; 64];
+        rc4.crypt(&data[..64], &mut out).unwrap();
+        assert_eq!(hex_encode(&out), fields[1], "{len}-byte key");
+    }
+
+    for fields in required_cases("rc4chunks") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut rc4 = rc4::Rc4::new(&key[..len]).unwrap();
+        let mut out = [0u8; 64];
+        let mut pos = 0;
+        for chunk in [5, 11, 20, 28] {
+            rc4.crypt(&data[pos..pos + chunk], &mut out[pos..pos + chunk])
+                .unwrap();
+            pos += chunk;
+        }
+        assert_eq!(hex_encode(&out), fields[1], "{len}-byte key");
+    }
+
+    for fields in required_cases("rc4inplace") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut rc4 = rc4::Rc4::new(&key[..len]).unwrap();
+        let mut out = [0u8; 64];
+        out.copy_from_slice(&data[..64]);
+        rc4.crypt_in_place(&mut out);
+        assert_eq!(hex_encode(&out), fields[1], "{len}-byte key");
     }
 }
 
