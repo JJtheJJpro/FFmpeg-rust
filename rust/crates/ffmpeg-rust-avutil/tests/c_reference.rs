@@ -13,11 +13,11 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout, common,
-    crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac, imgutils, intfloat, intmath,
-    intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils,
-    pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data, stereo3d, timecode,
-    timecode_internal, timestamp, utils, uuid, version, video_enc_params,
+    adler32, aes, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout,
+    common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac, imgutils, intfloat,
+    intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt,
+    parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data, stereo3d,
+    timecode, timecode_internal, timestamp, utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7823,6 +7823,72 @@ fn hmac_matches_the_compiled_original() {
                 "hmac {kind:?} outlen {out_len}"
             );
         }
+    }
+}
+
+#[test]
+fn aes_matches_the_compiled_original() {
+    let mut key = [0u8; 32];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = (i * 7 + 3) as u8;
+    }
+    let mut input = [0u8; 64];
+    for (i, byte) in input.iter_mut().enumerate() {
+        *byte = (i * 11 + 5) as u8;
+    }
+    let mut iv_initial = [0u8; 16];
+    for (i, byte) in iv_initial.iter_mut().enumerate() {
+        *byte = (i * 3 + 1) as u8;
+    }
+
+    for fields in required_cases("aesecb") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let decrypt = fields[1] == "1";
+        let mut out = [0u8; 64];
+        aes::Aes::new(&key[..bits as usize / 8], bits, decrypt)
+            .unwrap()
+            .crypt(&input, &mut out, 4, None)
+            .unwrap();
+        assert_eq!(
+            out.as_slice(),
+            hex_field(fields[2]).as_slice(),
+            "aes-{bits} ecb decrypt {decrypt}"
+        );
+    }
+
+    for kind in ["aescbc", "aesinplace"] {
+        for fields in required_cases(kind) {
+            let bits: u32 = fields[0].parse().unwrap();
+            let decrypt = fields[1] == "1";
+            let mut iv = iv_initial;
+            let mut out = [0u8; 64];
+            let ctx = aes::Aes::new(&key[..bits as usize / 8], bits, decrypt).unwrap();
+            if kind == "aescbc" {
+                ctx.crypt(&input, &mut out, 4, Some(&mut iv)).unwrap();
+            } else {
+                out.copy_from_slice(&input);
+                ctx.crypt_in_place(&mut out, 4, Some(&mut iv)).unwrap();
+            }
+            assert_eq!(
+                out.as_slice(),
+                hex_field(fields[2]).as_slice(),
+                "aes-{bits} {kind} decrypt {decrypt}"
+            );
+            assert_eq!(
+                iv.as_slice(),
+                hex_field(fields[3]).as_slice(),
+                "aes-{bits} {kind} iv decrypt {decrypt}"
+            );
+        }
+    }
+
+    for fields in required_cases("aeserr") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        let err = aes::Aes::new(&key, bits, false)
+            .err()
+            .expect("invalid width accepted");
+        assert_eq!(err, expected, "aes init {bits}");
     }
 }
 

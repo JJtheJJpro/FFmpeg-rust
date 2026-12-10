@@ -39,6 +39,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include <time.h>
 
 #include "libavutil/adler32.h"
+#include "libavutil/aes.h"
 #include "libavutil/audio_fifo.h"
 #include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
@@ -5958,6 +5959,8 @@ static void frame_records(void)
         frame->width = videos[v].w;
         frame->height = videos[v].h;
         int ret = av_frame_get_buffer(frame, videos[v].align);
+        if (ret >= 0)
+            memset(frame->data[0], 0, (size_t)frame->linesize[0] * frame->height);
         printf("framevideo %d %d %d %d %d", videos[v].fmt, videos[v].w,
                videos[v].h, videos[v].align, ret);
         for (int i = 0; i < 4; i++)
@@ -7498,6 +7501,68 @@ static void hmac_records(void)
     }
 }
 
+static void aes_records(void)
+{
+    uint8_t key[32], in[64], out[64], iv[16], buf[64];
+    for (int i = 0; i < 32; i++)
+        key[i] = (uint8_t)(i * 7 + 3);
+    for (int i = 0; i < 64; i++)
+        in[i] = (uint8_t)(i * 11 + 5);
+
+    static const int bits[] = { 128, 192, 256 };
+    for (unsigned b = 0; b < sizeof(bits) / sizeof(*bits); b++) {
+        for (int decrypt = 0; decrypt <= 1; decrypt++) {
+            struct AVAES *ctx = av_aes_alloc();
+            av_aes_init(ctx, key, bits[b], decrypt);
+            av_aes_crypt(ctx, out, in, 4, NULL, decrypt);
+            printf("aesecb %d %d ", bits[b], decrypt);
+            print_hex(out, 64);
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+
+    for (unsigned b = 0; b < sizeof(bits) / sizeof(*bits); b++) {
+        for (int decrypt = 0; decrypt <= 1; decrypt++) {
+            struct AVAES *ctx = av_aes_alloc();
+            av_aes_init(ctx, key, bits[b], decrypt);
+            for (int i = 0; i < 16; i++)
+                iv[i] = (uint8_t)(i * 3 + 1);
+            av_aes_crypt(ctx, out, in, 4, iv, decrypt);
+            printf("aescbc %d %d ", bits[b], decrypt);
+            print_hex(out, 64);
+            printf(" ");
+            print_hex(iv, 16);
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+
+    for (unsigned b = 0; b < sizeof(bits) / sizeof(*bits); b++) {
+        for (int decrypt = 0; decrypt <= 1; decrypt++) {
+            struct AVAES *ctx = av_aes_alloc();
+            av_aes_init(ctx, key, bits[b], decrypt);
+            for (int i = 0; i < 16; i++)
+                iv[i] = (uint8_t)(i * 3 + 1);
+            memcpy(buf, in, 64);
+            av_aes_crypt(ctx, buf, buf, 4, iv, decrypt);
+            printf("aesinplace %d %d ", bits[b], decrypt);
+            print_hex(buf, 64);
+            printf(" ");
+            print_hex(iv, 16);
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+
+    static const int bad_bits[] = { 0, 64, 512 };
+    for (unsigned i = 0; i < sizeof(bad_bits) / sizeof(*bad_bits); i++) {
+        struct AVAES *ctx = av_aes_alloc();
+        printf("aeserr %d %d\n", bad_bits[i], av_aes_init(ctx, key, bad_bits[i], 0));
+        av_free(ctx);
+    }
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -7721,6 +7786,7 @@ int main(void)
     sha_records();
     sha512_records();
     hmac_records();
+    aes_records();
     lfg_records();
 
     return 0;
