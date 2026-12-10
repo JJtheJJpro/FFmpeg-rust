@@ -17,8 +17,8 @@ use ffmpeg_rust_avutil::{
     channel_layout, common, crc, csp, des, dict, display, error, eval, ffmath, fifo, frame, hmac,
     imgutils, intfloat, intmath, intreadwrite, lfg, log, lzo, mastering_display_metadata,
     mathematics, md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, rc4,
-    samplefmt, sha, sha512, side_data, stereo3d, timecode, timecode_internal, timestamp, utils,
-    uuid, version, video_enc_params,
+    samplefmt, sha, sha512, side_data, stereo3d, time, timecode, timecode_internal, timestamp,
+    utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8007,6 +8007,41 @@ fn lzo_matches_the_compiled_original() {
         assert_eq!(input.len() - result.read, expected_in_left, "{name}");
         assert_eq!(out_size - result.written, expected_out_left, "{name}");
         assert_eq!(hex_encode(&out[..result.written]), expected_out, "{name}");
+    }
+}
+
+#[test]
+fn time_matches_the_compiled_original() {
+    for fields in required_cases("time") {
+        let expected = fields[1] == "1";
+        match fields[0] {
+            "monotonic" => assert_eq!(
+                time::av_gettime_relative_is_monotonic(),
+                expected,
+                "monotonic"
+            ),
+            "gettime_positive" => assert_eq!(time::av_gettime() > 0, expected, "gettime_positive"),
+            "relative_nonnegative" => assert_eq!(
+                time::av_gettime_relative() >= 0,
+                expected,
+                "relative_nonnegative"
+            ),
+            "relative_order" => {
+                let before = time::av_gettime_relative();
+                time::av_usleep(1000);
+                let after = time::av_gettime_relative();
+                assert_eq!(after >= before, expected, "relative_order");
+            }
+            "sleep0_return" => {
+                assert_eq!(fields[1], "0");
+                time::av_usleep(0);
+            }
+            "sleep1_return" => {
+                assert_eq!(fields[1], "0");
+                time::av_usleep(1000);
+            }
+            other => panic!("unknown time case: {other}"),
+        }
     }
 }
 

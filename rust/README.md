@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 2.25%
+Progress: 2.29%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `aes`, `aes_ctr`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `des`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `hmac`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `lzo`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `murmur3`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `rc4`, `samplefmt`, `sha`, `sha512`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 294 unit tests and 105 compiled-C reference tests passing, 109 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `aes`, `aes_ctr`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `des`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `hmac`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `lzo`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `murmur3`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `rc4`, `samplefmt`, `sha`, `sha512`, `side_data`, `stereo3d`, `time`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 298 unit tests and 106 compiled-C reference tests passing, 111 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 17,201 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 17,207 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -63,6 +63,7 @@ Progress: 2.25%
 | `libavutil/{display.c,display.h}` | Display rotation extraction and setup plus horizontal and vertical matrix flips over the original 16.16/2.30 layout; `verified` (the matrix is a fixed nine-element array; rotation results allow one ULP of libm difference) |
 | `libavutil/{csp.c,csp.h}` | Luma coefficients and color-primary tables, gamut-description lookup and round-trip detection, approximate TRC/EOTF gamma tables, and the full set of transfer and display EOTF functions in both directions; `verified` (table and function pointers become `Option` values; recorded floating-point values allow at most one ULP of libm difference) |
 | `libavutil/{uuid.c,uuid.h}` | Standard, range and URN UUID parsing with ASCII case folding, lowercase serialization, equality, copy and nil helpers; `verified` (UUIDs are fixed 16-byte arrays; parsing returns `Result<Uuid, i32>` and serialization returns `String`) |
+| `libavutil/{time.c,time.h}` | Wall-clock and monotonic microsecond clocks, the monotonic predicate and microsecond sleep; `verified` (`av_gettime` returns Unix-epoch microseconds, `av_gettime_relative` uses a process-local `Instant` base, `av_usleep` is infallible on supported platforms; 6 property records cover the monotonic flag, positive wall clock, relative order and sleep returns) |
 | `libavutil/{timecode.c,timecode.h,timecode_internal.c,timecode_internal.h}` | NTSC drop-frame adjustment, frame-rate checks, SMPTE field packing and unpacking, the `hh:mm:ss[:;.]ff`, SMPTE and MPEG strings, and component/string initialization; `verified` (string functions return `String`; the original warning log has no sink; initializers return `Result<Timecode, i32>`) |
 | `libavutil/{timestamp.c,timestamp.h}` | Timestamp and timestamp-time strings with `NOPTS` handling, adaptive decimal precision, trailing-zero trimming and the 32-byte C buffer limit; `verified` (functions return `String` and take the timebase by value; `av_ts_make_time_string2` merges into `av_ts_make_time_string`) |
 | `libavutil/{mastering_display_metadata.c,mastering_display_metadata.h}` | HDR mastering-display and content-light structs with the C defaults, C-layout byte conversion and frame side-data creation; `verified` (`av_mastering_display_metadata_alloc` and the `_alloc_size` variants become `Default` and the `*_METADATA_SIZE` constants; `create_side_data` returns the `FrameSideData` and writes the default payload) |
@@ -72,7 +73,7 @@ Progress: 2.25%
 | `libavutil/{avutil.h,utils.c}` | Media and picture type values and strings, time-base and lambda constants, `AV_NOPTS_VALUE`, `av_x_if_null`, `av_fourcc_make_string` and the deprecated FPU assertion; `verified` (lookups return `Option`; FourCC text returns `String`) |
 | `libavutil/{version.h,version.c}` | The version components, `AV_VERSION_INT` helpers, `LIBAVUTIL_VERSION`/`LIBAVUTIL_IDENT` and `avutil_version`, plus the build-info functions; `verified` (build-info strings describe the Rust build, not the C build) |
 | `libavutil/{video_enc_params.c,video_enc_params.h}` | Frame and block quantization parameters, the `AV_VIDEO_ENC_PARAMS_*` type values, the C header and block layout, allocation with an owned block array, byte conversion and frame side-data creation; `verified` (the per-block array becomes a `Vec`; allocation returns `Result`; `create_side_data` returns the `FrameSideData`) |
-| Everything else in the manifest | `not_started` (4,754 rows) |
+| Everything else in the manifest | `not_started` (4,744 rows) |
 
 ## Check the workspace
 

@@ -89,6 +89,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/sha.h"
 #include "libavutil/sha512.h"
 #include "libavutil/stereo3d.h"
+#include "libavutil/time.h"
 #include "libavutil/video_enc_params.h"
 #include "libavutil/side_data.h"
 #include "libavutil/timecode.h"
@@ -7877,6 +7878,21 @@ static int lzo_unhex(const char *text, uint8_t *out)
     return len;
 }
 
+static void time_records(void)
+{
+    int64_t before = av_gettime_relative();
+    int sleep0 = av_usleep(0);
+    int sleep1 = av_usleep(1000);
+    int64_t after = av_gettime_relative();
+
+    printf("time monotonic %d\n", av_gettime_relative_is_monotonic());
+    printf("time gettime_positive %d\n", av_gettime() > 0);
+    printf("time relative_nonnegative %d\n", before >= 0);
+    printf("time relative_order %d\n", after >= before);
+    printf("time sleep0_return %d\n", sleep0);
+    printf("time sleep1_return %d\n", sleep1);
+}
+
 static void lzo_records(void)
 {
     static const char pattern[] =
@@ -8143,6 +8159,7 @@ int main(void)
     murmur3_records();
     lfg_records();
     lzo_records();
+    time_records();
 
     return 0;
 }
