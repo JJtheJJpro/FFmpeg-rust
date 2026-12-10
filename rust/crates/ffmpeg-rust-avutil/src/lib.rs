@@ -21,6 +21,7 @@ pub mod common;
 pub mod cpu;
 pub mod crc;
 pub mod csp;
+pub mod des;
 pub mod dict;
 pub mod display;
 pub mod error;

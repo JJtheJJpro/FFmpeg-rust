@@ -53,6 +53,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/common.h"
 #include "libavutil/cpu.h"
 #include "libavutil/csp.h"
+#include "libavutil/des.h"
 #include "libavutil/dict.h"
 #include "libavutil/display.h"
 #include "libavutil/eval.h"
@@ -7670,6 +7671,90 @@ static void aes_ctr_records(void)
     av_aes_ctr_free(ctr);
 }
 
+static void des_records(void)
+{
+    static const int key_lens[] = { 8, 24 };
+    static const int bad_key_lens[] = { 0, 7, 16, 32 };
+    uint8_t key[32], iv[8], out[64], buf[64];
+
+    for (int i = 0; i < 32; i++)
+        key[i] = (uint8_t)(i * 7 + 3);
+    for (int i = 0; i < 8; i++)
+        iv[i] = (uint8_t)(i * 5 + 2);
+
+    for (unsigned i = 0; i < sizeof(key_lens) / sizeof(*key_lens); i++) {
+        int key_len = key_lens[i];
+        int key_bits = key_len * 8;
+        AVDES *ctx = av_des_alloc();
+        av_des_init(ctx, key, key_bits, 0);
+        av_des_crypt(ctx, out, data, 1, NULL, 0);
+        printf("desblock %d 0 ", key_len);
+        print_hex(out, 8);
+        printf("\n");
+        av_des_crypt(ctx, out, data, 1, NULL, 1);
+        printf("desblock %d 1 ", key_len);
+        print_hex(out, 8);
+        printf("\n");
+        av_free(ctx);
+
+        for (int decrypt = 0; decrypt < 2; decrypt++) {
+            ctx = av_des_alloc();
+            av_des_init(ctx, key, key_bits, decrypt);
+            av_des_crypt(ctx, out, data, 8, NULL, decrypt);
+            printf("desecb %d %d ", key_len, decrypt);
+            print_hex(out, 64);
+            printf("\n");
+            av_free(ctx);
+
+            ctx = av_des_alloc();
+            av_des_init(ctx, key, key_bits, decrypt);
+            memcpy(buf, iv, 8);
+            av_des_crypt(ctx, out, data, 8, buf, decrypt);
+            printf("descbc %d %d ", key_len, decrypt);
+            print_hex(out, 64);
+            printf(" ");
+            print_hex(buf, 8);
+            printf("\n");
+            av_free(ctx);
+
+            ctx = av_des_alloc();
+            av_des_init(ctx, key, key_bits, decrypt);
+            memcpy(buf, iv, 8);
+            memcpy(out, data, 64);
+            av_des_crypt(ctx, out, out, 8, buf, decrypt);
+            printf("desinplace %d %d ", key_len, decrypt);
+            print_hex(out, 64);
+            printf(" ");
+            print_hex(buf, 8);
+            printf("\n");
+            av_free(ctx);
+
+            ctx = av_des_alloc();
+            av_des_init(ctx, key, key_bits, decrypt);
+            av_des_crypt(ctx, out, NULL, 1, NULL, decrypt);
+            printf("desnull %d %d ", key_len, decrypt);
+            print_hex(out, 8);
+            printf("\n");
+            av_free(ctx);
+        }
+
+        ctx = av_des_alloc();
+        av_des_init(ctx, key, key_bits, 0);
+        av_des_mac(ctx, out, data, 8);
+        printf("desmac %d ", key_len);
+        print_hex(out, 8);
+        printf("\n");
+        av_free(ctx);
+    }
+
+    for (unsigned i = 0; i < sizeof(bad_key_lens) / sizeof(*bad_key_lens); i++) {
+        AVDES *ctx = av_des_alloc();
+        int ret = av_des_init(ctx, key, bad_key_lens[i] * 8, 0);
+        printf("deserr %d %d\n", bad_key_lens[i], ret);
+        av_free(ctx);
+    }
+}
+
 static void rc4_records(void)
 {
     static const int key_lens[] = { 1, 5, 7, 8, 16, 32 };
@@ -8006,6 +8091,7 @@ int main(void)
     aes_records();
     aes_ctr_records();
     rc4_records();
+    des_records();
     murmur3_records();
     lfg_records();
 

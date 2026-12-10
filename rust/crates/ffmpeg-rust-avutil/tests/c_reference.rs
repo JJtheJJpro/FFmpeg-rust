@@ -14,7 +14,7 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, aes, aes_ctr, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer,
-    channel_layout, common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac,
+    channel_layout, common, crc, csp, des, dict, display, error, eval, ffmath, fifo, frame, hmac,
     imgutils, intfloat, intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics,
     md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, rc4, samplefmt, sha,
     sha512, side_data, stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version,
@@ -7890,6 +7890,90 @@ fn aes_matches_the_compiled_original() {
             .err()
             .expect("invalid width accepted");
         assert_eq!(err, expected, "aes init {bits}");
+    }
+}
+
+#[test]
+fn des_matches_the_compiled_original() {
+    let data = data();
+    let mut key = [0u8; 32];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = (i * 7 + 3) as u8;
+    }
+    let mut iv = [0u8; 8];
+    for (i, byte) in iv.iter_mut().enumerate() {
+        *byte = (i * 5 + 2) as u8;
+    }
+
+    for fields in required_cases("desblock") {
+        let key_len: usize = fields[0].parse().unwrap();
+        let decrypt = fields[1] == "1";
+        let des = des::Des::new(&key[..key_len]).unwrap();
+        let input: [u8; 8] = data[..8].try_into().unwrap();
+        let out = if decrypt {
+            des.decrypt_block(input)
+        } else {
+            des.encrypt_block(input)
+        };
+        assert_eq!(hex_encode(&out), fields[2], "{key_len}-byte key");
+    }
+
+    for fields in required_cases("desecb") {
+        let key_len: usize = fields[0].parse().unwrap();
+        let decrypt = fields[1] == "1";
+        let des = des::Des::new(&key[..key_len]).unwrap();
+        let mut out = [0u8; 64];
+        des.crypt(&data[..64], &mut out, None, decrypt).unwrap();
+        assert_eq!(hex_encode(&out), fields[2], "{key_len}-byte key");
+    }
+
+    for kind in ["descbc", "desinplace"] {
+        for fields in required_cases(kind) {
+            let key_len: usize = fields[0].parse().unwrap();
+            let decrypt = fields[1] == "1";
+            let des = des::Des::new(&key[..key_len]).unwrap();
+            let mut updated_iv = iv;
+            let mut out = [0u8; 64];
+            if kind == "descbc" {
+                des.crypt(&data[..64], &mut out, Some(&mut updated_iv), decrypt)
+                    .unwrap();
+            } else {
+                out.copy_from_slice(&data[..64]);
+                des.crypt_in_place(&mut out, Some(&mut updated_iv), decrypt)
+                    .unwrap();
+            }
+            assert_eq!(hex_encode(&out), fields[2], "{kind}, {key_len}-byte key");
+            assert_eq!(hex_encode(&updated_iv), fields[3], "{kind}, IV");
+        }
+    }
+
+    for fields in required_cases("desnull") {
+        let key_len: usize = fields[0].parse().unwrap();
+        let decrypt = fields[1] == "1";
+        let des = des::Des::new(&key[..key_len]).unwrap();
+        let out = if decrypt {
+            des.decrypt_block([0u8; 8])
+        } else {
+            des.encrypt_block([0u8; 8])
+        };
+        assert_eq!(hex_encode(&out), fields[2], "{key_len}-byte key");
+    }
+
+    for fields in required_cases("desmac") {
+        let key_len: usize = fields[0].parse().unwrap();
+        let des = des::Des::new(&key[..key_len]).unwrap();
+        let mac = des.mac(&data[..64]).unwrap().unwrap();
+        assert_eq!(hex_encode(&mac), fields[1], "{key_len}-byte key");
+    }
+
+    for fields in required_cases("deserr") {
+        let key_len: usize = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        assert_eq!(
+            des::Des::new(&key[..key_len]).err(),
+            Some(expected),
+            "{key_len}-byte key"
+        );
     }
 }
 
