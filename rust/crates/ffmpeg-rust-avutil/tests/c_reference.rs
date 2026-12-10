@@ -16,8 +16,9 @@ use ffmpeg_rust_avutil::{
     adler32, aes, aes_ctr, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer,
     channel_layout, common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac,
     imgutils, intfloat, intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics,
-    md5, mem, opt, parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data,
-    stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version, video_enc_params,
+    md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512,
+    side_data, stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version,
+    video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7889,6 +7890,50 @@ fn aes_matches_the_compiled_original() {
             .err()
             .expect("invalid width accepted");
         assert_eq!(err, expected, "aes init {bits}");
+    }
+}
+
+#[test]
+fn murmur3_matches_the_compiled_original() {
+    let data = data();
+
+    for fields in required_cases("murmur") {
+        let seed = u64::from_str_radix(fields[0], 16).unwrap();
+        let len: usize = fields[1].parse().unwrap();
+        let mut hash = murmur3::Murmur3::new_seeded(seed);
+        hash.update(&data[..len]);
+        assert_eq!(
+            hex_encode(&hash.finalize()),
+            fields[2],
+            "seed {seed:#x}, {len} bytes"
+        );
+    }
+
+    for fields in required_cases("murmurdefault") {
+        let len: usize = fields[0].parse().unwrap();
+        let mut hash = murmur3::Murmur3::new();
+        hash.update(&data[..len]);
+        assert_eq!(hex_encode(&hash.finalize()), fields[1], "{len} bytes");
+    }
+
+    for fields in required_cases("murmurchunks") {
+        let seed = u64::from_str_radix(fields[0], 16).unwrap();
+        let lens: Vec<usize> = fields[1..5]
+            .iter()
+            .map(|field| field.parse().unwrap())
+            .collect();
+        let mut hash = murmur3::Murmur3::new_seeded(seed);
+        let mut pos = 0;
+        for &len in &lens {
+            hash.update(&data[pos..pos + len]);
+            pos += len;
+        }
+        assert_eq!(pos, 64, "chunked input length");
+        assert_eq!(
+            hex_encode(&hash.finalize()),
+            fields[5],
+            "seed {seed:#x}, chunks {lens:?}"
+        );
     }
 }
 

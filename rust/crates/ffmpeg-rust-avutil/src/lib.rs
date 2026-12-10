@@ -40,6 +40,7 @@ pub mod mastering_display_metadata;
 pub mod mathematics;
 pub mod md5;
 pub mod mem;
+pub mod murmur3;
 pub mod opt;
 pub mod parseutils;
 pub mod pixdesc;

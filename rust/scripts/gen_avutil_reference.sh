@@ -70,6 +70,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/intreadwrite.h"
 #include "libavutil/lfg.h"
 #include "libavutil/md5.h"
+#include "libavutil/murmur3.h"
 #include "libavutil/lls.h"
 #include "libavutil/log.h"
 #include "libavutil/mastering_display_metadata.h"
@@ -7668,6 +7669,66 @@ static void aes_ctr_records(void)
     av_aes_ctr_free(ctr);
 }
 
+static void murmur3_records(void)
+{
+    static const uint64_t seeds[] = { 0, 1, UINT64_C(0xdeadbeef), UINT64_MAX };
+    static const int lengths[] = { 0, 1, 15, 16, 17, 31, 32, 64, 255, 512 };
+    uint8_t hash[16];
+    struct AVMurMur3 *ctx = av_murmur3_alloc();
+
+    for (unsigned i = 0; i < sizeof(seeds) / sizeof(*seeds); i++) {
+        for (unsigned j = 0; j < sizeof(lengths) / sizeof(*lengths); j++) {
+            av_murmur3_init_seeded(ctx, seeds[i]);
+            av_murmur3_update(ctx, data, lengths[j]);
+            av_murmur3_final(ctx, hash);
+            printf("murmur %016" PRIx64 " %d ", seeds[i], lengths[j]);
+            print_hex(hash, sizeof(hash));
+            printf("\n");
+        }
+    }
+    av_free(ctx);
+
+    static const int default_lengths[] = { 0, 1, 15, 16, 17, 512 };
+    for (unsigned i = 0; i < sizeof(default_lengths) / sizeof(*default_lengths); i++) {
+        ctx = av_murmur3_alloc();
+        av_murmur3_init(ctx);
+        av_murmur3_update(ctx, data, default_lengths[i]);
+        av_murmur3_final(ctx, hash);
+        printf("murmurdefault %d ", default_lengths[i]);
+        print_hex(hash, sizeof(hash));
+        printf("\n");
+        av_free(ctx);
+    }
+
+    static const int chunks[][4] = {
+        { 1, 15, 16, 32 },
+        { 5, 11, 20, 28 },
+        { 17, 1, 14, 32 },
+        { 16, 0, 16, 32 },
+    };
+    static const uint64_t chunk_seeds[] = {
+        0, UINT64_C(0x725acc55daddca55), UINT64_MAX,
+    };
+    for (unsigned i = 0; i < sizeof(chunks) / sizeof(*chunks); i++) {
+        for (unsigned j = 0; j < sizeof(chunk_seeds) / sizeof(*chunk_seeds); j++) {
+            int pos = 0;
+            ctx = av_murmur3_alloc();
+            av_murmur3_init_seeded(ctx, chunk_seeds[j]);
+            printf("murmurchunks %016" PRIx64, chunk_seeds[j]);
+            for (int k = 0; k < 4; k++) {
+                av_murmur3_update(ctx, data + pos, chunks[i][k]);
+                pos += chunks[i][k];
+                printf(" %d", chunks[i][k]);
+            }
+            av_murmur3_final(ctx, hash);
+            printf(" ");
+            print_hex(hash, sizeof(hash));
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -7893,6 +7954,7 @@ int main(void)
     hmac_records();
     aes_records();
     aes_ctr_records();
+    murmur3_records();
     lfg_records();
 
     return 0;

@@ -18,13 +18,13 @@ scripts here, run locally and in review.
 
 ## Status
 
-Progress: 2.08%
+Progress: 2.12%
 
 | Area | State |
 | --- | --- |
-| `ffmpeg-rust-avutil` — `adler32`, `aes`, `aes_ctr`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `hmac`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `sha`, `sha512`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 278 unit tests and 101 compiled-C reference tests passing, 101 manifest rows `verified` |
+| `ffmpeg-rust-avutil` — `adler32`, `aes`, `aes_ctr`, `audio_fifo`, `avstring`, `avutil`, `base64`, `bprint`, `bswap`, `buffer`, `channel_layout`, `common`, `cpu`, `crc`, `csp`, `dict`, `display`, `error`, `eval`, `ffmath`, `fifo`, `frame`, `hmac`, `imgutils`, `intfloat`, `intmath`, `intreadwrite`, `lfg`, `lls`, `log`, `mastering_display_metadata`, `mathematics`, `md5`, `mem`, `murmur3`, `opt`, `parseutils`, `pixdesc`, `pixfmt`, `qsort`, `rational`, `samplefmt`, `sha`, `sha512`, `side_data`, `stereo3d`, `timecode`, `timestamp`, `utils`, `uuid`, `version`, `video_enc_params` | Ported, 282 unit tests and 102 compiled-C reference tests passing, 103 manifest rows `verified` |
 | Assembly build — `libavutil/x86/{cpuid,emms,lls,crc}.asm` | Assembled by `build.rs` and linked; 6 differential tests passing |
-| Compiled-C reference — `tests/data/avutil-reference.txt` | 17,084 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
+| Compiled-C reference — `tests/data/avutil-reference.txt` | 17,142 records from the original `libavutil.a`, replayed by `tests/c_reference.rs` |
 | `asm/` (430 files) | Copied and verified byte-identical; win64 selection is the only one wired |
 | `DEPENDENCY-MAP.csv` | 10,938 cross-subsystem includes at the baseline |
 | All other crates | Organizational boundaries only, no ported behavior |
@@ -37,6 +37,7 @@ Progress: 2.08%
 | `libavutil/{sha.c,sha.h}` | SHA-1, SHA-224 and SHA-256 with the original buffering, padding and big-endian digests; `verified` (`Sha` owns its context and `finalize` consumes it; `av_sha_alloc` and `av_sha_size` have no Rust equivalent) |
 | `libavutil/{sha512.c,sha512.h}` | SHA-512/224, SHA-512/256, SHA-384 and SHA-512 with the original buffering, padding and big-endian digests; `verified` (`Sha512` owns its context and `finalize` consumes it; `av_sha512_alloc` and `av_sha512_size` have no Rust equivalent; the 128-bit length field keeps its high half zero because the original counts only 64 bits) |
 | `libavutil/{hmac.c,hmac.h}` | HMAC over MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512, including keys longer than the block size, the inner and outer pads, streaming updates and the output-length check; `verified` (`Hmac::new` combines `av_hmac_alloc` and `av_hmac_init`; dropping it replaces `av_hmac_free`; `av_hmac_calc` is a free function) |
+| `libavutil/{murmur3.c,murmur3.h}` | MurmurHash3 x64 128-bit with the default seed, seeded init, streaming updates and little-endian digest; `verified` (`Murmur3::new` replaces alloc and init; `new_seeded` takes a seed; `finalize` consumes the context; 58 records cover both init forms, block boundaries and chunked updates) |
 | `libavutil/{aes.c,aes.h}` | AES-128, AES-192 and AES-256 key expansion and block encryption/decryption in ECB and CBC modes; `verified` (`Aes::new` takes the key, width and direction; `crypt` and `crypt_in_place` cover separate and aliasing buffers; dropping the context replaces `av_free(ctx)`; the unused `av_aes_crypt` direction argument is not exposed) |
 | `libavutil/{aes_ctr.c,aes_ctr.h}` | AES-128 CTR with the original 8-byte IV and 8-byte block counter, counter increments, full-IV setters, chunked streaming and in-place use; `verified` (`AesCtr::new` replaces alloc and init; dropping it replaces `av_aes_ctr_free`; `set_random_iv` is not ported because it uses OS randomness, so callers supply the IV; short keys and outputs return `AVERROR(EINVAL)`) |
 | `libavutil/{lfg.c,lfg.h}` | Lagged Fibonacci and multiplicative generators seeded from a 32-bit seed or binary data, plus the Box-Muller Gaussian pair; `verified` (`Lfg` owns its state; `from_data` returns `Result` and rejects lengths over `UINT_MAX / 128` with `AVERROR(EINVAL)`) |
