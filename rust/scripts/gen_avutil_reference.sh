@@ -42,6 +42,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/audio_fifo.h"
 #include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
+#include "libavutil/avutil.h"
 #include "libavutil/base64.h"
 #include "libavutil/bprint.h"
 #include "libavutil/bswap.h"
@@ -6036,6 +6037,9 @@ static void frame_records(void)
             frame->width = crops[c].w;
             frame->height = crops[c].h;
             int get_ret = av_frame_get_buffer(frame, 0);
+            if (get_ret >= 0)
+                img_fill_pattern(frame->data[0],
+                                 (size_t)frame->linesize[0] * frame->height);
             uint8_t *base = frame->data[0];
             frame->crop_left = crops[c].left;
             frame->crop_top = crops[c].top;
@@ -7036,6 +7040,47 @@ static void print_hex_bytes(const void *data, size_t size)
         printf("%02x", bytes[i]);
 }
 
+static void avutil_core_records(void)
+{
+    for (int i = AVMEDIA_TYPE_UNKNOWN; i <= AVMEDIA_TYPE_NB + 1; i++) {
+        const char *name = av_get_media_type_string(i);
+        printf("medianame %d ", i);
+        if (name)
+            print_hex_string(name);
+        else
+            printf("-");
+        printf("\n");
+    }
+
+    for (int i = AV_PICTURE_TYPE_NONE; i <= AV_PICTURE_TYPE_BI + 1; i++)
+        printf("pictchar %d %d\n", i, (int)av_get_picture_type_char(i));
+
+    static const uint32_t fourccs[] = {
+        MKTAG('a', 'v', 'c', '1'), MKTAG('h', '2', '6', '4'),
+        MKTAG('0', '0', '0', '0'), MKTAG('.', ' ', '-', '_'),
+        MKTAG(0, 0, 0, 0), MKTAG(1, 255, 128, 32),
+    };
+    for (unsigned i = 0; i < FF_ARRAY_ELEMS(fourccs); i++) {
+        char buf[AV_FOURCC_MAX_STRING_SIZE];
+        av_fourcc_make_string(buf, fourccs[i]);
+        printf("fourccstr %u ", fourccs[i]);
+        print_hex_string(buf);
+        printf("\n");
+    }
+
+    AVRational tb = av_get_time_base_q();
+    printf("timebaseq %d %d\n", tb.num, tb.den);
+
+    printf("avutver %u\n", avutil_version());
+    printf("avutverparts %d %d %d\n", LIBAVUTIL_VERSION_MAJOR,
+           LIBAVUTIL_VERSION_MINOR, LIBAVUTIL_VERSION_MICRO);
+    printf("avutident ");
+    print_hex_string(LIBAVUTIL_IDENT);
+    printf("\n");
+
+    printf("nopts %" PRId64 "\n", (int64_t)AV_NOPTS_VALUE);
+}
+
 static void video_enc_params_records(void)
 {
     printf("veptype none %d\n", AV_VIDEO_ENC_PARAMS_NONE);
@@ -7500,6 +7545,7 @@ int main(void)
     stereo3d_records();
     qsort_records();
     video_enc_params_records();
+    avutil_core_records();
     frame_records();
     imgutils_records();
     intfloat_records();

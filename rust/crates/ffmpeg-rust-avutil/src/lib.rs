@@ -9,6 +9,7 @@
 pub mod adler32;
 pub mod audio_fifo;
 pub mod avstring;
+pub mod avutil;
 pub mod base64;
 pub mod bprint;
 pub mod bswap;
@@ -48,7 +49,9 @@ pub mod stereo3d;
 pub mod timecode;
 pub mod timecode_internal;
 pub mod timestamp;
+pub mod utils;
 pub mod uuid;
+pub mod version;
 pub mod video_enc_params;
 
 /// CPU detection and the retained x86 assembly bindings, present on x86

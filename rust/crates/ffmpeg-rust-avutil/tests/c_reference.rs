@@ -13,11 +13,11 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, audio_fifo, avstring, base64, bprint, bswap, buffer, channel_layout, common, crc, csp,
-    dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath, intreadwrite,
-    lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils, pixdesc, pixfmt,
-    qsort, rational, samplefmt, side_data, stereo3d, timecode, timecode_internal, timestamp, uuid,
-    video_enc_params,
+    adler32, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout, common,
+    crc, csp, dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath,
+    intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils,
+    pixdesc, pixfmt, qsort, rational, samplefmt, side_data, stereo3d, timecode, timecode_internal,
+    timestamp, utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7786,6 +7786,69 @@ fn mastering_display_metadata_matches_the_compiled_original() {
 }
 
 #[test]
+fn avutil_core_matches_the_compiled_original() {
+    for fields in required_cases("medianame") {
+        let value: i32 = fields[0].parse().unwrap();
+        let expected = if fields[1] == "-" {
+            None
+        } else {
+            Some(hex_field(fields[1]))
+        };
+        assert_eq!(
+            utils::av_get_media_type_string(value).map(|name| name.as_bytes().to_vec()),
+            expected
+        );
+    }
+
+    for fields in required_cases("pictchar") {
+        let value: i32 = fields[0].parse().unwrap();
+        assert_eq!(
+            utils::av_get_picture_type_char(value) as u32,
+            fields[1].parse::<u32>().unwrap()
+        );
+    }
+
+    for fields in required_cases("fourccstr") {
+        let fourcc: u32 = fields[0].parse().unwrap();
+        assert_eq!(
+            utils::av_fourcc_make_string(fourcc).as_bytes(),
+            hex_field(fields[1]).as_slice()
+        );
+    }
+
+    for fields in required_cases("timebaseq") {
+        assert_eq!(
+            utils::av_get_time_base_q(),
+            rational::Rational {
+                num: fields[0].parse().unwrap(),
+                den: fields[1].parse().unwrap(),
+            }
+        );
+    }
+
+    for fields in required_cases("avutver") {
+        assert_eq!(version::avutil_version(), fields[0].parse::<u32>().unwrap());
+    }
+
+    for fields in required_cases("avutverparts") {
+        assert_eq!(version::LIBAVUTIL_VERSION_MAJOR, fields[0].parse().unwrap());
+        assert_eq!(version::LIBAVUTIL_VERSION_MINOR, fields[1].parse().unwrap());
+        assert_eq!(version::LIBAVUTIL_VERSION_MICRO, fields[2].parse().unwrap());
+    }
+
+    for fields in required_cases("avutident") {
+        assert_eq!(
+            version::LIBAVUTIL_IDENT.as_bytes(),
+            hex_field(fields[0]).as_slice()
+        );
+    }
+
+    for fields in required_cases("nopts") {
+        assert_eq!(avutil::AV_NOPTS_VALUE, fields[0].parse::<i64>().unwrap());
+    }
+}
+
+#[test]
 fn video_enc_params_matches_the_compiled_original() {
     use video_enc_params::{
         AV_VIDEO_BLOCK_PARAMS_SIZE, AV_VIDEO_ENC_PARAMS_BLOCKS_OFFSET, AV_VIDEO_ENC_PARAMS_H264,
@@ -8341,6 +8404,7 @@ fn frame_cropping_matches_the_compiled_original() {
             frame::av_frame_get_buffer(&mut frame, 0).is_ok(),
             fields[8] == "0"
         );
+        fill_frame_plane(&mut frame, 0, height as usize);
         let base = frame.data(0).unwrap().as_ptr();
         frame.crop_left = fields[3].parse().unwrap();
         frame.crop_top = fields[4].parse().unwrap();
