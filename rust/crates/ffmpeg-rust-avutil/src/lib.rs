@@ -8,6 +8,7 @@
 
 pub mod adler32;
 pub mod aes;
+pub mod aes_ctr;
 pub mod audio_fifo;
 pub mod avstring;
 pub mod avutil;

@@ -13,11 +13,11 @@ use ffmpeg_rust_avutil::cpu;
 use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
-    adler32, aes, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout,
-    common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac, imgutils, intfloat,
-    intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt,
-    parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data, stereo3d,
-    timecode, timecode_internal, timestamp, utils, uuid, version, video_enc_params,
+    adler32, aes, aes_ctr, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer,
+    channel_layout, common, crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac,
+    imgutils, intfloat, intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics,
+    md5, mem, opt, parseutils, pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data,
+    stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7889,6 +7889,99 @@ fn aes_matches_the_compiled_original() {
             .err()
             .expect("invalid width accepted");
         assert_eq!(err, expected, "aes init {bits}");
+    }
+}
+
+#[test]
+fn aes_ctr_matches_the_compiled_original() {
+    let mut key = [0u8; aes_ctr::KEY_SIZE];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = (i * 7 + 3) as u8;
+    }
+    let mut input = [0u8; 64];
+    for (i, byte) in input.iter_mut().enumerate() {
+        *byte = (i * 11 + 5) as u8;
+    }
+    let mut iv = [0u8; aes_ctr::IV_SIZE];
+    for (i, byte) in iv.iter_mut().enumerate() {
+        *byte = (i * 3 + 1) as u8;
+    }
+    let mut full_iv = [0u8; 16];
+    for (i, byte) in full_iv.iter_mut().enumerate() {
+        *byte = (i * 5 + 2) as u8;
+    }
+
+    for kind in [
+        "aesctr",
+        "aesctrchunks",
+        "aesctrfull",
+        "aesctrinplace",
+        "aesctrinc",
+        "aesctrwrap",
+        "aesctrincwrap",
+    ] {
+        for fields in required_cases(kind) {
+            let out_len = match kind {
+                "aesctrfull" | "aesctrwrap" => 32,
+                "aesctrinc" | "aesctrincwrap" => 16,
+                _ => 64,
+            };
+            let mut out = [0u8; 64];
+            let mut ctr = aes_ctr::AesCtr::new(&key).unwrap();
+            match kind {
+                "aesctr" => {
+                    ctr.set_iv(&iv);
+                    ctr.crypt(&input[..out_len], &mut out[..out_len]).unwrap();
+                }
+                "aesctrchunks" => {
+                    ctr.set_iv(&iv);
+                    let mut pos = 0;
+                    for len in [5, 11, 20, 28] {
+                        ctr.crypt(&input[pos..pos + len], &mut out[pos..pos + len])
+                            .unwrap();
+                        pos += len;
+                    }
+                }
+                "aesctrfull" => {
+                    ctr.set_full_iv(&full_iv);
+                    ctr.crypt(&input[..out_len], &mut out[..out_len]).unwrap();
+                }
+                "aesctrinplace" => {
+                    ctr.set_iv(&iv);
+                    out.copy_from_slice(&input);
+                    ctr.crypt_in_place(&mut out);
+                }
+                "aesctrinc" => {
+                    ctr.set_iv(&iv);
+                    ctr.crypt(&input[..5], &mut out[..5]).unwrap();
+                    ctr.increment_iv();
+                    ctr.crypt(&input[5..16], &mut out[5..16]).unwrap();
+                }
+                "aesctrwrap" => {
+                    let mut wrap = [0u8; 16];
+                    wrap[8..].fill(0xff);
+                    wrap[15] = 0xfe;
+                    ctr.set_full_iv(&wrap);
+                    ctr.crypt(&input[..out_len], &mut out[..out_len]).unwrap();
+                }
+                "aesctrincwrap" => {
+                    ctr.set_full_iv(&[0xff; 16]);
+                    ctr.increment_iv();
+                    ctr.crypt(&input[..out_len], &mut out[..out_len]).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            assert_eq!(
+                &out[..out_len],
+                hex_field(fields[0]).as_slice(),
+                "{kind} output"
+            );
+            assert_eq!(
+                ctr.iv().as_slice(),
+                hex_field(fields[1]).as_slice(),
+                "{kind} counter"
+            );
+        }
     }
 }
 

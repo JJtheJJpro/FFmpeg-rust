@@ -40,6 +40,7 @@ cat > "$tmp/reference.c" <<'EOF'
 
 #include "libavutil/adler32.h"
 #include "libavutil/aes.h"
+#include "libavutil/aes_ctr.h"
 #include "libavutil/audio_fifo.h"
 #include "libavutil/avstring.h"
 #include "libavutil/avutil.h"
@@ -7563,6 +7564,110 @@ static void aes_records(void)
     }
 }
 
+static void aes_ctr_records(void)
+{
+    uint8_t key[16], in[64], out[64], buf[64];
+    uint8_t iv8[8], iv16[16], low_iv[16], top_iv[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = (uint8_t)(i * 7 + 3);
+    for (int i = 0; i < 64; i++)
+        in[i] = (uint8_t)(i * 11 + 5);
+    for (int i = 0; i < 8; i++)
+        iv8[i] = (uint8_t)(i * 3 + 1);
+    for (int i = 0; i < 16; i++)
+        iv16[i] = (uint8_t)(i * 5 + 2);
+    memset(low_iv, 0, sizeof(low_iv));
+    memset(low_iv + 8, 0xff, 8);
+    low_iv[15] = 0xfe;
+    memset(top_iv, 0xff, sizeof(top_iv));
+
+    struct AVAESCTR *ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_iv(ctr, iv8);
+    av_aes_ctr_crypt(ctr, out, in, 64);
+    printf("aesctr ");
+    print_hex(out, 64);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_iv(ctr, iv8);
+    static const int lens[] = { 5, 11, 20, 28 };
+    int pos = 0;
+    for (int i = 0; i < 4; i++) {
+        av_aes_ctr_crypt(ctr, out + pos, in + pos, lens[i]);
+        pos += lens[i];
+    }
+    printf("aesctrchunks ");
+    print_hex(out, 64);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_full_iv(ctr, iv16);
+    av_aes_ctr_crypt(ctr, out, in, 32);
+    printf("aesctrfull ");
+    print_hex(out, 32);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_iv(ctr, iv8);
+    memcpy(buf, in, 64);
+    av_aes_ctr_crypt(ctr, buf, buf, 64);
+    printf("aesctrinplace ");
+    print_hex(buf, 64);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_iv(ctr, iv8);
+    av_aes_ctr_crypt(ctr, out, in, 5);
+    av_aes_ctr_increment_iv(ctr);
+    av_aes_ctr_crypt(ctr, out + 5, in + 5, 11);
+    printf("aesctrinc ");
+    print_hex(out, 16);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_full_iv(ctr, low_iv);
+    av_aes_ctr_crypt(ctr, out, in, 32);
+    printf("aesctrwrap ");
+    print_hex(out, 32);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+
+    ctr = av_aes_ctr_alloc();
+    av_aes_ctr_init(ctr, key);
+    av_aes_ctr_set_full_iv(ctr, top_iv);
+    av_aes_ctr_increment_iv(ctr);
+    av_aes_ctr_crypt(ctr, out, in, 16);
+    printf("aesctrincwrap ");
+    print_hex(out, 16);
+    printf(" ");
+    print_hex(av_aes_ctr_get_iv(ctr), 16);
+    printf("\n");
+    av_aes_ctr_free(ctr);
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -7787,6 +7892,7 @@ int main(void)
     sha512_records();
     hmac_records();
     aes_records();
+    aes_ctr_records();
     lfg_records();
 
     return 0;
