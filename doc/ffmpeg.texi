@@ -1404,7 +1404,12 @@ Stop writing to the stream after @var{framecount} frames.
 @item -q[:@var{stream_specifier}] @var{q} (@emph{output,per-stream})
 @itemx -qscale[:@var{stream_specifier}] @var{q} (@emph{output,per-stream})
 Use fixed quality scale (VBR). The meaning of @var{q}/@var{qscale} is
-codec-dependent.
+codec-dependent. With MPEG-2 nonlinear quantization, @option{-q:v} selects
+the nearest quantizer step to the requested linear-equivalent quality.
+Set @option{qmax} to 28 or less to enable nonlinear quantization.
+@option{qmin} and @option{qmax} bound the initial code; VBV retries can use
+codes up to 31.
+
 If @var{qscale} is used without a @var{stream_specifier} then it applies only
 to the video stream, this is to maintain compatibility with previous behavior
 and as specifying the same codec specific value to 2 different codecs that is
@@ -2172,6 +2177,14 @@ It can either refer to an existing device created with @option{-init_hw_device}
 by name, or it can create a new device as if
 @samp{-init_hw_device} @var{type}:@var{hwaccel_device}
 were called immediately before.
+
+@item -hwaccel_output_format[:@var{stream_specifier}] @var{format} (@emph{input,per-stream})
+Request a pixel format for frames produced by hardware-accelerated decoding.
+Specify this option before the corresponding @option{-i}. For example,
+@code{-hwaccel cuda -hwaccel_output_format cuda -i input.mp4} keeps the
+decoded frames on the CUDA device for filters or encoders that accept CUDA
+frames. Specifying a software pixel format requests a download to system
+memory in that format. The device must support the requested transfer format.
 
 @item -hwaccels
 List all hardware acceleration components enabled in this build of ffmpeg.
