@@ -74,6 +74,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/murmur3.h"
 #include "libavutil/lls.h"
 #include "libavutil/log.h"
+#include "libavutil/lzo.h"
 #include "libavutil/mastering_display_metadata.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
@@ -7865,6 +7866,53 @@ static void murmur3_records(void)
     }
 }
 
+static int lzo_unhex(const char *text, uint8_t *out)
+{
+    int len = strlen(text) / 2;
+    for (int i = 0; i < len; i++) {
+        unsigned int byte;
+        sscanf(text + 2 * i, "%2x", &byte);
+        out[i] = (uint8_t)byte;
+    }
+    return len;
+}
+
+static void lzo_records(void)
+{
+    static const char pattern[] =
+        "510b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc0126110000";
+    static const char zeros[] =
+        "02000000000020cb10000c000000000000000000000000000000110000";
+    static const char repeat[] =
+        "05414243444142434420c31c0000024142434441424344414243444142434441424344110000";
+    static const struct { const char *name; const char *data; int out_size; } cases[] = {
+        { "pattern64", pattern, 64 },
+        { "zeros256", zeros, 256 },
+        { "repeat256", repeat, 256 },
+        { "pattern32", pattern, 32 },
+        { "zeros16", zeros, 16 },
+        { "empty", "", 16 },
+        { "noout", pattern, 0 },
+        { "badback", "11040000", 16 },
+        { "baderror", "2041414141414141414141414141414100", 16 },
+    };
+    uint8_t in[1024] = { 0 }, out[1024] = { 0 };
+
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        int in_len = lzo_unhex(cases[i].data, in);
+        int out_len = cases[i].out_size;
+        int error = av_lzo1x_decode(out, &out_len, in, &in_len);
+        int produced = cases[i].out_size - out_len;
+        printf("lzo %s %d %d %d %d ", cases[i].name, cases[i].out_size, error,
+               in_len, out_len);
+        if (produced > 0)
+            print_hex(out, produced);
+        else
+            printf("-");
+        printf("\n");
+    }
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -8094,6 +8142,7 @@ int main(void)
     des_records();
     murmur3_records();
     lfg_records();
+    lzo_records();
 
     return 0;
 }

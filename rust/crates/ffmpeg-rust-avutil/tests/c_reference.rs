@@ -15,10 +15,10 @@ use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, aes, aes_ctr, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer,
     channel_layout, common, crc, csp, des, dict, display, error, eval, ffmath, fifo, frame, hmac,
-    imgutils, intfloat, intmath, intreadwrite, lfg, log, mastering_display_metadata, mathematics,
-    md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, rc4, samplefmt, sha,
-    sha512, side_data, stereo3d, timecode, timecode_internal, timestamp, utils, uuid, version,
-    video_enc_params,
+    imgutils, intfloat, intmath, intreadwrite, lfg, log, lzo, mastering_display_metadata,
+    mathematics, md5, mem, murmur3, opt, parseutils, pixdesc, pixfmt, qsort, rational, rc4,
+    samplefmt, sha, sha512, side_data, stereo3d, timecode, timecode_internal, timestamp, utils,
+    uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7974,6 +7974,39 @@ fn des_matches_the_compiled_original() {
             Some(expected),
             "{key_len}-byte key"
         );
+    }
+}
+
+#[test]
+fn lzo_matches_the_compiled_original() {
+    const PATTERN: &str = "510b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc0126110000";
+    const ZEROS: &str = "02000000000020cb10000c000000000000000000000000000000110000";
+    const REPEAT: &str =
+        "05414243444142434420c31c0000024142434441424344414243444142434441424344110000";
+
+    for fields in required_cases("lzo") {
+        let name = fields[0];
+        let out_size: usize = fields[1].parse().unwrap();
+        let expected_error: u32 = fields[2].parse().unwrap();
+        let expected_in_left: usize = fields[3].parse().unwrap();
+        let expected_out_left: usize = fields[4].parse().unwrap();
+        let expected_out = if fields[5] == "-" { "" } else { fields[5] };
+        let input = match name {
+            "pattern64" | "pattern32" | "noout" => hex_decode(PATTERN),
+            "zeros256" | "zeros16" => hex_decode(ZEROS),
+            "repeat256" => hex_decode(REPEAT),
+            "empty" => Vec::new(),
+            "badback" => hex_decode("11040000"),
+            "baderror" => hex_decode("2041414141414141414141414141414100"),
+            other => panic!("unknown LZO case: {other}"),
+        };
+
+        let mut out = vec![0u8; out_size];
+        let result = lzo::av_lzo1x_decode(&mut out, &input);
+        assert_eq!(result.error, expected_error, "{name}");
+        assert_eq!(input.len() - result.read, expected_in_left, "{name}");
+        assert_eq!(out_size - result.written, expected_out_left, "{name}");
+        assert_eq!(hex_encode(&out[..result.written]), expected_out, "{name}");
     }
 }
 
