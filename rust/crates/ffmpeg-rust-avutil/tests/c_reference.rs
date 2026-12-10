@@ -14,7 +14,7 @@ use ffmpeg_rust_avutil::crc::{AvCrcId, CrcTable};
 use ffmpeg_rust_avutil::lls::{self, LlsModel};
 use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout, common,
-    crc, csp, dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath,
+    crc, csp, dict, display, error, eval, ffmath, fifo, frame, hmac, imgutils, intfloat, intmath,
     intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils,
     pixdesc, pixfmt, qsort, rational, samplefmt, sha, sha512, side_data, stereo3d, timecode,
     timecode_internal, timestamp, utils, uuid, version, video_enc_params,
@@ -7738,6 +7738,91 @@ fn sha512_matches_the_compiled_original() {
             .err()
             .expect("invalid width accepted");
         assert_eq!(err, expected, "sha512 init {bits}");
+    }
+}
+
+fn hmac_type(name: &str) -> hmac::HmacType {
+    use hmac::HmacType;
+    match name {
+        "md5" => HmacType::Md5,
+        "sha1" => HmacType::Sha1,
+        "sha224" => HmacType::Sha224,
+        "sha256" => HmacType::Sha256,
+        "sha384" => HmacType::Sha384,
+        "sha512" => HmacType::Sha512,
+        other => panic!("unknown HMAC type in the reference file: {other}"),
+    }
+}
+
+#[test]
+fn hmac_matches_the_compiled_original() {
+    let data = data();
+    let mut key = [0u8; 512];
+    for (i, byte) in key.iter_mut().enumerate() {
+        *byte = (i * 13 + 7) as u8;
+    }
+
+    for fields in required_cases("hmaccalc") {
+        let kind = hmac_type(fields[0]);
+        let key_len: usize = fields[1].parse().unwrap();
+        let len: usize = fields[2].parse().unwrap();
+        let written: usize = fields[3].parse().unwrap();
+        let mut out = [0u8; 64];
+        let ret = hmac::av_hmac_calc(kind, &key[..key_len], &data[..len], &mut out).unwrap();
+        assert_eq!(ret, written, "hmac {kind:?} key {key_len} len {len}");
+        assert_eq!(
+            &out[..ret],
+            hex_field(fields[4]).as_slice(),
+            "hmac {kind:?} key {key_len} len {len}"
+        );
+    }
+
+    for fields in required_cases("hmacstream") {
+        let kind = hmac_type(fields[0]);
+        let key_len: usize = fields[1].parse().unwrap();
+        let len: usize = fields[2].parse().unwrap();
+        let chunk: usize = fields[3].parse().unwrap();
+        let written: usize = fields[4].parse().unwrap();
+        let mut ctx = hmac::Hmac::new(kind, &key[..key_len]);
+        for piece in data[..len].chunks(chunk) {
+            ctx.update(piece);
+        }
+        let mut out = [0u8; 64];
+        let ret = ctx.finalize(&mut out).unwrap();
+        assert_eq!(ret, written, "hmac {kind:?} stream chunk {chunk}");
+        assert_eq!(
+            &out[..ret],
+            hex_field(fields[5]).as_slice(),
+            "hmac {kind:?} stream chunk {chunk}"
+        );
+    }
+
+    for fields in required_cases("hmacfinal") {
+        let kind = hmac_type(fields[0]);
+        let out_len: usize = fields[1].parse().unwrap();
+        let expected: i32 = fields[2].parse().unwrap();
+        let mut out = [0xaau8; 64];
+        let mut ctx = hmac::Hmac::new(kind, &key[..65]);
+        ctx.update(&data[..200]);
+        let ret = ctx.finalize(&mut out[..out_len]);
+        if expected < 0 {
+            assert_eq!(ret.unwrap_err(), expected, "hmac {kind:?} outlen {out_len}");
+            assert!(
+                out.iter().all(|byte| *byte == 0xaa),
+                "hmac {kind:?} outlen {out_len} wrote to out"
+            );
+        } else {
+            assert_eq!(
+                ret.unwrap(),
+                expected as usize,
+                "hmac {kind:?} outlen {out_len}"
+            );
+            assert_eq!(
+                &out[..expected as usize],
+                hex_field(fields[3]).as_slice(),
+                "hmac {kind:?} outlen {out_len}"
+            );
+        }
     }
 }
 

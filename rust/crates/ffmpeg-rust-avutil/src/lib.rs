@@ -26,6 +26,7 @@ pub mod eval;
 pub mod ffmath;
 pub mod fifo;
 pub mod frame;
+pub mod hmac;
 pub mod imgutils;
 pub mod intfloat;
 pub mod intmath;

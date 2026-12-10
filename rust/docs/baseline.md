@@ -19,14 +19,14 @@ allocation, copy and silence records, then with 74 frame and side-data records,
 then with 38 FIFO records, then with 45 audio-FIFO records, then with 98
 timecode records, then with 673 colorspace records, then with 22 display records, then with
 28 UUID records, then with 70 byte-order records, then with 35 logging
-records, then with 102 memory records, then with 29 intfloat records, then with 33 MD5 and LFG records, then with 30 timestamp records, then with 4 mastering-display metadata records, then with 40 ffmath records, then with 40 stereo3d records, then with 5 sorting records, then with 11 video-encoding parameter records, and now with 28 avutil core and version records, then with 48 SHA-1/224/256 records, then with 63 SHA-384/512 records. Earlier rebuilds matched their predecessors exactly and appended the new
+records, then with 102 memory records, then with 29 intfloat records, then with 33 MD5 and LFG records, then with 30 timestamp records, then with 4 mastering-display metadata records, then with 40 ffmath records, then with 40 stereo3d records, then with 5 sorting records, then with 11 video-encoding parameter records, and now with 28 avutil core and version records, then with 48 SHA-1/224/256 records, then with 63 SHA-384/512 records, then with 534 HMAC records. Earlier rebuilds matched their predecessors exactly and appended the new
 families. This rebuild also fills plane 0 in the crop test before hashing, so
 the five crop hashes no longer depend on uninitialized memory; two repeat
 rebuilds then matched exactly. The 2026-12-07 sync
 changed no recorded behavior: among ported sources only `common.h`'s C++ include
 ordering moved, the refreshed x86 assembly copies are not selected by the win64
 build, and rebuilding the original reproduced all prior records exactly; the
-file now holds 16,522 records.
+file now holds 17,056 records.
 
 ## Host toolchain
 
@@ -140,7 +140,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`cargo test` runs 370 libavutil tests: 266 unit tests, 98 records replayed from
+`cargo test` runs 375 libavutil tests: 270 unit tests, 99 records replayed from
 the compiled original (`tests/c_reference.rs`), and 6 assembly tests
 (`tests/x86_asm.rs`) that check CPUID against `core::arch`,
 `update_lls`/`evaluate_lls` against scalar references, and the kernels each set

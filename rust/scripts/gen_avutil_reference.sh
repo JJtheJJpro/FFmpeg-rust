@@ -61,6 +61,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/error.h"
 #include "libavutil/fifo.h"
 #include "libavutil/frame.h"
+#include "libavutil/hmac.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/imgutils_internal.h"
 #include "libavutil/intfloat.h"
@@ -7424,6 +7425,79 @@ static void sha512_records(void)
     }
 }
 
+static void hmac_records(void)
+{
+    uint8_t data[512], key[512];
+    for (int i = 0; i < 512; i++) {
+        data[i] = (uint8_t)(i * 37 + 11);
+        key[i]  = (uint8_t)(i * 13 + 7);
+    }
+
+    static const struct {
+        enum AVHMACType type;
+        const char *name;
+        int hashlen;
+    } types[] = {
+        { AV_HMAC_MD5,    "md5",    16 },
+        { AV_HMAC_SHA1,   "sha1",   20 },
+        { AV_HMAC_SHA224, "sha224", 28 },
+        { AV_HMAC_SHA256, "sha256", 32 },
+        { AV_HMAC_SHA384, "sha384", 48 },
+        { AV_HMAC_SHA512, "sha512", 64 },
+    };
+
+    static const int key_lens[] = { 0, 1, 64, 65, 128, 129, 200 };
+    static const int lengths[] = { 0, 1, 55, 56, 64, 65, 111, 112, 128, 129, 200, 512 };
+    for (unsigned t = 0; t < sizeof(types) / sizeof(*types); t++) {
+        for (unsigned k = 0; k < sizeof(key_lens) / sizeof(*key_lens); k++) {
+            for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+                AVHMAC *ctx = av_hmac_alloc(types[t].type);
+                uint8_t out[64];
+                int ret = av_hmac_calc(ctx, data, lengths[i], key, key_lens[k], out, sizeof(out));
+                printf("hmaccalc %s %d %d %d ", types[t].name, key_lens[k], lengths[i], ret);
+                print_hex(out, ret);
+                printf("\n");
+                av_hmac_free(ctx);
+            }
+        }
+    }
+
+    static const int chunks[] = { 1, 7, 64 };
+    for (unsigned t = 0; t < sizeof(types) / sizeof(*types); t++) {
+        for (unsigned c = 0; c < sizeof(chunks) / sizeof(*chunks); c++) {
+            AVHMAC *ctx = av_hmac_alloc(types[t].type);
+            uint8_t out[64];
+            av_hmac_init(ctx, key, 130);
+            for (int pos = 0; pos < 512; pos += chunks[c])
+                av_hmac_update(ctx, data + pos, FFMIN(chunks[c], 512 - pos));
+            int ret = av_hmac_final(ctx, out, sizeof(out));
+            printf("hmacstream %s 130 512 %d %d ", types[t].name, chunks[c], ret);
+            print_hex(out, ret);
+            printf("\n");
+            av_hmac_free(ctx);
+        }
+    }
+
+    for (unsigned t = 0; t < sizeof(types) / sizeof(*types); t++) {
+        const int outlens[] = { types[t].hashlen - 1, types[t].hashlen };
+        for (unsigned o = 0; o < 2; o++) {
+            AVHMAC *ctx = av_hmac_alloc(types[t].type);
+            uint8_t out[64];
+            memset(out, 0xAA, sizeof(out));
+            av_hmac_init(ctx, key, 65);
+            av_hmac_update(ctx, data, 200);
+            int ret = av_hmac_final(ctx, out, outlens[o]);
+            printf("hmacfinal %s %d %d ", types[t].name, outlens[o], ret);
+            if (ret > 0)
+                print_hex(out, ret);
+            else
+                printf("-");
+            printf("\n");
+            av_hmac_free(ctx);
+        }
+    }
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -7646,6 +7720,7 @@ int main(void)
     md5_records();
     sha_records();
     sha512_records();
+    hmac_records();
     lfg_records();
 
     return 0;
