@@ -79,6 +79,7 @@ cat > "$tmp/reference.c" <<'EOF'
 #include "libavutil/qsort.h"
 #include "libavutil/rational.h"
 #include "libavutil/samplefmt.h"
+#include "libavutil/sha.h"
 #include "libavutil/stereo3d.h"
 #include "libavutil/video_enc_params.h"
 #include "libavutil/side_data.h"
@@ -7330,6 +7331,52 @@ static void md5_records(void)
     }
 }
 
+static void sha_records(void)
+{
+    uint8_t buf[512];
+    for (int i = 0; i < 512; i++)
+        buf[i] = (uint8_t)(i * 37 + 11);
+
+    static const int bits[] = { 160, 224, 256 };
+    static const int lengths[] = { 0, 1, 3, 55, 56, 57, 63, 64, 65, 200, 511, 512 };
+    for (unsigned b = 0; b < sizeof(bits) / sizeof(*bits); b++) {
+        for (unsigned i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
+            struct AVSHA *ctx = av_sha_alloc();
+            uint8_t digest[32];
+            av_sha_init(ctx, bits[b]);
+            av_sha_update(ctx, buf, lengths[i]);
+            av_sha_final(ctx, digest);
+            printf("sha %d %d ", bits[b], lengths[i]);
+            print_hex(digest, bits[b] / 8);
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+
+    static const int chunks[] = { 1, 7, 64 };
+    for (unsigned b = 0; b < sizeof(bits) / sizeof(*bits); b++) {
+        for (unsigned i = 0; i < sizeof(chunks) / sizeof(*chunks); i++) {
+            struct AVSHA *ctx = av_sha_alloc();
+            uint8_t digest[32];
+            av_sha_init(ctx, bits[b]);
+            for (int pos = 0; pos < 512; pos += chunks[i])
+                av_sha_update(ctx, buf + pos, FFMIN(chunks[i], 512 - pos));
+            av_sha_final(ctx, digest);
+            printf("shachunks %d 512 %d ", bits[b], chunks[i]);
+            print_hex(digest, bits[b] / 8);
+            printf("\n");
+            av_free(ctx);
+        }
+    }
+
+    static const int bad_bits[] = { 0, 128, 512 };
+    for (unsigned i = 0; i < sizeof(bad_bits) / sizeof(*bad_bits); i++) {
+        struct AVSHA *ctx = av_sha_alloc();
+        printf("shaerr %d %d\n", bad_bits[i], av_sha_init(ctx, bad_bits[i]));
+        av_free(ctx);
+    }
+}
+
 static void lfg_records(void)
 {
     static const unsigned seeds[] = { 0, 1, 0xdeadbeef, 0xffffffff };
@@ -7550,6 +7597,7 @@ int main(void)
     imgutils_records();
     intfloat_records();
     md5_records();
+    sha_records();
     lfg_records();
 
     return 0;

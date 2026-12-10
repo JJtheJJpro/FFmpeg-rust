@@ -16,8 +16,8 @@ use ffmpeg_rust_avutil::{
     adler32, audio_fifo, avstring, avutil, base64, bprint, bswap, buffer, channel_layout, common,
     crc, csp, dict, display, error, eval, ffmath, fifo, frame, imgutils, intfloat, intmath,
     intreadwrite, lfg, log, mastering_display_metadata, mathematics, md5, mem, opt, parseutils,
-    pixdesc, pixfmt, qsort, rational, samplefmt, side_data, stereo3d, timecode, timecode_internal,
-    timestamp, utils, uuid, version, video_enc_params,
+    pixdesc, pixfmt, qsort, rational, samplefmt, sha, side_data, stereo3d, timecode,
+    timecode_internal, timestamp, utils, uuid, version, video_enc_params,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7656,6 +7656,46 @@ fn md5_matches_the_compiled_original() {
             hex_field(fields[2]).as_slice(),
             "md5 {len} in {chunk}-byte chunks"
         );
+    }
+}
+
+#[test]
+fn sha_matches_the_compiled_original() {
+    let data = data();
+    for fields in required_cases("sha") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let len: usize = fields[1].parse().unwrap();
+        let mut ctx = sha::Sha::new(bits).unwrap();
+        ctx.update(&data[..len]);
+        let digest = ctx.finalize();
+        assert_eq!(
+            &digest[..bits as usize / 8],
+            hex_field(fields[2]).as_slice(),
+            "sha{bits} len {len}"
+        );
+    }
+
+    for fields in required_cases("shachunks") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let len: usize = fields[1].parse().unwrap();
+        let chunk: usize = fields[2].parse().unwrap();
+        let mut ctx = sha::Sha::new(bits).unwrap();
+        for piece in data[..len].chunks(chunk) {
+            ctx.update(piece);
+        }
+        let digest = ctx.finalize();
+        assert_eq!(
+            &digest[..bits as usize / 8],
+            hex_field(fields[3]).as_slice(),
+            "sha{bits} {len} in {chunk}-byte chunks"
+        );
+    }
+
+    for fields in required_cases("shaerr") {
+        let bits: u32 = fields[0].parse().unwrap();
+        let expected: i32 = fields[1].parse().unwrap();
+        let err = sha::Sha::new(bits).err().expect("invalid width accepted");
+        assert_eq!(err, expected, "sha init {bits}");
     }
 }
 
